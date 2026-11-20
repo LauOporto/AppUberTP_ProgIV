@@ -1,0 +1,176 @@
+{
+  "label": "E0 línea de base (control 20/11)",
+  "measuredAt": "2026-11-20T14:25:37.775Z",
+  "parameters": {
+    "baseUrl": "http://localhost:3100",
+    "runs": 3,
+    "durationSeconds": 30,
+    "connections": 10,
+    "heavyRate": 20
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "platform": "Windows_NT 10.0.26300 (x64)",
+    "cpu": "12th Gen Intel(R) Core(TM) i3-12100",
+    "cores": 8,
+    "totalMemoryGb": 15.8
+  },
+  "runs": [
+    {
+      "run": 1,
+      "health": {
+        "requests": 445582,
+        "requestsPerSecond": 14852.8,
+        "latencyMs": {
+          "p50": 0.58,
+          "p95": 1.1,
+          "p99": 1.7,
+          "max": 14.64
+        },
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      "estimate": {
+        "requests": 620,
+        "requestsPerSecond": 20,
+        "latencyMs": {
+          "p50": 2.97,
+          "p95": 5.82,
+          "p99": 14.87,
+          "max": 19.04
+        },
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      "server": {
+        "lagMs": {
+          "min": 9.03,
+          "mean": 10.2,
+          "p50": 10.04,
+          "p90": 10.54,
+          "p99": 15.76,
+          "max": 20.69
+        },
+        "utilization": 0.967,
+        "rssMb": 122.9,
+        "heapUsedMb": 31.3,
+        "serverRequestsPerSecond": 14379.9,
+        "rateLimited": 0,
+        "locationIndexEntries": {
+          "before": 0,
+          "after": 0
+        },
+        "locationReportsReceived": {
+          "before": 0,
+          "after": 0
+        }
+      }
+    },
+    {
+      "run": 2,
+      "health": {
+        "requests": 444473,
+        "requestsPerSecond": 14816.8,
+        "latencyMs": {
+          "p50": 0.58,
+          "p95": 1.08,
+          "p99": 1.6,
+          "max": 9.3
+        },
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      "estimate": {
+        "requests": 620,
+        "requestsPerSecond": 20,
+        "latencyMs": {
+          "p50": 2.14,
+          "p95": 5.23,
+          "p99": 9.66,
+          "max": 11.61
+        },
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      "server": {
+        "lagMs": {
+          "min": 9.02,
+          "mean": 10.19,
+          "p50": 10.03,
+          "p90": 10.53,
+          "p99": 15.87,
+          "max": 24.84
+        },
+        "utilization": 0.967,
+        "rssMb": 122.7,
+        "heapUsedMb": 32.3,
+        "serverRequestsPerSecond": 14350.4,
+        "rateLimited": 0,
+        "locationIndexEntries": {
+          "before": 0,
+          "after": 0
+        },
+        "locationReportsReceived": {
+          "before": 0,
+          "after": 0
+        }
+      }
+    },
+    {
+      "run": 3,
+      "health": {
+        "requests": 445900,
+        "requestsPerSecond": 14863.5,
+        "latencyMs": {
+          "p50": 0.58,
+          "p95": 1.07,
+          "p99": 1.57,
+          "max": 11.13
+        },
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      "estimate": {
+        "requests": 600,
+        "requestsPerSecond": 20,
+        "latencyMs": {
+          "p50": 2.66,
+          "p95": 4.55,
+          "p99": 7.5,
+          "max": 8.35
+        },
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      "server": {
+        "lagMs": {
+          "min": 9.08,
+          "mean": 10.07,
+          "p50": 10.02,
+          "p90": 10.49,
+          "p99": 11.94,
+          "max": 17.71
+        },
+        "utilization": 1,
+        "rssMb": 125.3,
+        "heapUsedMb": 37,
+        "serverRequestsPerSecond": 14879.7,
+        "rateLimited": 0,
+        "locationIndexEntries": {
+          "before": 0,
+          "after": 0
+        },
+        "locationReportsReceived": {
+          "before": 0,
+          "after": 0
+        }
+      }
+    }
+  ]
+}

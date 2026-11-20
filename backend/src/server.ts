@@ -28,6 +28,7 @@ async function bootstrap() {
       logger.info(`📘 Documentación OpenAPI Scalar disponible en: http://localhost:${config.port}/docs`, 'Bootstrap');
       logger.info(`🩺 Endpoint de salud: http://localhost:${config.port}/health`, 'Bootstrap');
       logger.info(`📈 Métricas del event loop: http://localhost:${config.port}/metrics`, 'Bootstrap');
+      logger.info(`📍 Índice de ubicaciones: LOCATION_MODE=${config.location.mode}`, 'Bootstrap');
     });
 
     // Manejo de apagado graceful

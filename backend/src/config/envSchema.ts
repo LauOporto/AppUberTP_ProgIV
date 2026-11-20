@@ -49,7 +49,10 @@ const EnvSchema = z
     AUTH_RATE_LIMIT_MAX: positiveInt(20),
     // Opcional: si se define, /metrics exige `Authorization: Bearer <token>`; si no, solo acepta loopback.
     METRICS_TOKEN: z.string().trim().min(16, 'debe tener al menos 16 caracteres').optional(),
-    SHUTDOWN_TIMEOUT_MS: positiveInt(10_000)
+    SHUTDOWN_TIMEOUT_MS: positiveInt(10_000),
+    // Tarea pesada (§6.6, ADR-0005): `optimized` en uso normal; `naive` solo para medir y comparar.
+    LOCATION_MODE: z.enum(['naive', 'optimized']).default('optimized'),
+    LOCATION_GRID_CELL_METERS: z.coerce.number().int().min(50).max(50_000).default(1_000)
   })
   .superRefine((env, ctx) => {
     if (env.JWT_SECRET === env.JWT_REFRESH_SECRET) {
@@ -77,6 +80,7 @@ export interface EnvironmentConfig {
   rateLimit: { windowMs: number; max: number; authMax: number };
   metrics: { token: string | undefined };
   shutdownTimeoutMs: number;
+  location: { mode: 'naive' | 'optimized'; gridCellMeters: number };
 }
 
 export interface ConfigIssue {
@@ -124,6 +128,7 @@ export function parseEnvironment(env: Record<string, string | undefined>): Envir
     security: { bcryptCost: e.BCRYPT_COST },
     rateLimit: { windowMs: e.RATE_LIMIT_WINDOW_MS, max: e.RATE_LIMIT_MAX, authMax: e.AUTH_RATE_LIMIT_MAX },
     metrics: { token: e.METRICS_TOKEN },
-    shutdownTimeoutMs: e.SHUTDOWN_TIMEOUT_MS
+    shutdownTimeoutMs: e.SHUTDOWN_TIMEOUT_MS,
+    location: { mode: e.LOCATION_MODE, gridCellMeters: e.LOCATION_GRID_CELL_METERS }
   };
 }

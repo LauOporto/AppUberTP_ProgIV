@@ -12,6 +12,7 @@ import { ChatService } from '../../application/services/ChatService.js';
 import { dbContext } from '../database/primary/DatabaseClient.js';
 import { config } from '../../config/environment.js';
 import { NaiveLocationLog } from '../location/NaiveLocationLog.js';
+import { GridLocationIndex } from '../location/GridLocationIndex.js';
 import { DriverLocationIndex } from '../../domain/ports/driverLocationIndex.js';
 import { runtimeMetrics } from '../observability/runtimeMetrics.js';
 
@@ -23,8 +24,11 @@ class DependencyContainer {
   public readonly tokenService = new JwtTokenService();
   public readonly passwordHasher = new BcryptPasswordHasher(config.security.bcryptCost);
 
-  // Tarea pesada (§6.6): por ahora la versión INGENUA (HT-02). La optimizada (HT-03) se cambia acá.
-  public readonly locationIndex: DriverLocationIndex = new NaiveLocationLog();
+  // Tarea pesada (§6.6, ADR-0005): LOCATION_MODE elige el adaptador. `naive` existe solo para medir y comparar.
+  public readonly locationIndex: DriverLocationIndex =
+    config.location.mode === 'naive'
+      ? new NaiveLocationLog()
+      : new GridLocationIndex({ cellSizeMeters: config.location.gridCellMeters });
 
   // Capa de Aplicación (Servicios de Dominio / Casos de Uso)
   public readonly authService: AuthService;
@@ -54,6 +58,8 @@ class DependencyContainer {
     );
 
     runtimeMetrics.registerGauge('locationIndexEntries', () => this.locationIndex.size());
+    // Con la grilla el índice no crece; este contador permite comparar escenarios "después de N reportes".
+    runtimeMetrics.registerGauge('locationReportsReceived', () => this.driverLocationService.reportsReceived);
 
     this.chatService = new ChatService(this.rideRepository);
   }

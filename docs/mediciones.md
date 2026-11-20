@@ -25,7 +25,7 @@ El costo de cada búsqueda crece con la cantidad de reportes recibidos, no con l
 **Escenarios:**
 - **E0 — Línea de base:** sin simulador, misma carga de cotizaciones y medición de `/health`.
 - **E1 — Ingenua:** con el simulador corriendo (el log crece ~250 entradas/s).
-- **E2 — Optimizada:** pendiente (HT-03).
+- **E2 — Optimizada:** con el simulador corriendo, índice por grilla (HT-03). Ver §1.8.
 
 Cada escenario: 3 corridas de 30 s.
 
@@ -152,10 +152,175 @@ Limitaciones de esta medición:
 
 ### 1.7 Pendiente para la versión final
 
-- Versión optimizada (E2, HT-03): última posición por chofer + índice espacial, y su ADR (ADR-0005).
+- ~~Versión optimizada (E2, HT-03)~~ → §1.8.
 - Tiempo hasta la asignación (§6.6): todavía no hay asignación automática por ofertas (TAR-03).
 - Medir `POST /rides` además de la cotización cuando la API corra sobre PostgreSQL.
 - Repetir en Linux/Docker y con Node 22 (la máquina de desarrollo tiene Node 26 y Windows).
+
+### 1.8 Versión optimizada (E2, HT-03)
+
+#### 1.8.1 Qué cambia
+
+**Versión optimizada (`GridLocationIndex`, se elige con `LOCATION_MODE=optimized`):** se guarda solo la
+**última posición de cada chofer** (un reporte nuevo reemplaza al anterior en lugar de agregarse) y los choferes se
+reparten en una **grilla de celdas** de tamaño fijo. Para buscar cercanos se miran solo las celdas que tocan el
+radio de búsqueda. El costo de cada búsqueda pasa a depender de cuántos choferes hay cerca, no de cuántos reportes
+se recibieron. La decisión y las alternativas están en [ADR-0005](adr/0005-buscamos-choferes-cercanos-con-ultima-posicion-y-grilla-en-memoria.md).
+
+Para que E1 y E2 sean comparables, E2 se mide **después de que el servidor recibió al menos 50 000 reportes**,
+como E1. En E1 eso se veía en el tamaño del log; con la grilla el índice ya no crece, así que el servidor expone un
+contador aparte (`gauges.locationReportsReceived` en `/metrics`) y el bench espera con `--min-location-reports`.
+
+#### 1.8.2 Hipótesis (escrita el 20/11/2026 a las 11:20, antes de implementar la versión optimizada y antes de medir)
+
+**Control:** la línea de base E0 se vuelve a medir el mismo día. Si los pedidos/s o el p99 de `/health` difieren
+más de un 10 % de los del 11/11, la máquina no está en las mismas condiciones y hay que repetir también E1.
+
+Con 500 choferes y después de ≥ 50 000 reportes recibidos, esperamos que en E2:
+
+1. la cotización tenga **p95 < 15 ms** (el mismo umbral que pusimos para E0; en E1 fue 78–129 ms);
+2. la cotización **no empeore de corrida en corrida**: p95 de la corrida 3 ≤ 1,2 × el de la corrida 1;
+3. el índice tenga **como máximo 500 entradas** todo el tiempo (una por chofer);
+4. el p99 de `/health` sea **como mucho 1,5 veces** el de E0 (en E1 fue ×2,15);
+5. los pedidos/s de `/health` caigan **como mucho un 15 %** respecto de E0 (en E1, −25,6 %). No esperamos volver
+   al nivel de E0: el simulador sigue mandando ~250 pedidos/s al mismo proceso y compite por la misma CPU;
+6. el **lag máximo** del event loop quede **por debajo de 50 ms** (en E1, 98–159 ms);
+7. el **RSS no crezca más de 10 MB** entre la primera y la tercera corrida;
+8. el simulador vea un **p95 menor a 15 ms** en los reportes de ubicación (antes de E1 era 8–10 ms; durante E1, 54–112 ms).
+
+Lo que **no** esperamos que mejore mucho en este escenario: el simulador reparte a los choferes en un círculo de 5 km
+y la cotización busca en un radio de 5 km desde el centro, así que casi todos los choferes caen dentro del radio. La
+grilla casi no descarta celdas: la ganancia viene de recorrer 500 posiciones en lugar de 50 000–76 000 reportes.
+La grilla se nota cuando la ciudad es mucho más grande que el radio de búsqueda.
+
+#### 1.8.3 Entorno (medición del 20/11/2026)
+
+Igual que en §1.3 (misma máquina, Windows 11, **Node v26.12.1**, sin Docker, API en memoria, todo en la misma CPU,
+logs JSON a archivo, rate limit subido solo para medir). Cambios:
+
+| Ítem | Valor |
+|---|---|
+| Selección de versión | `LOCATION_MODE=naive` (E1) / `LOCATION_MODE=optimized` (E2); el servidor lo informa al arrancar |
+| Tamaño de celda (E2) | 1 000 m (`LOCATION_GRID_CELL_METERS`, default) |
+| Momento de la medición | después de ≥ 50 000 reportes recibidos (`--min-location-reports 50000`), en E1 y en E2 |
+| Código | rama `feat/F1-cimientos` (sin commit al momento de medir) |
+
+Como el control de E0 dio distinto que el 11/11 (ver §1.8.5), **E0, E1 y E2 se midieron los tres el 20/11**, y la
+comparación usa solo esas tres. Las corridas del 11/11 quedan en §1.5 como antecedente.
+
+#### 1.8.4 Comandos exactos
+
+Desde `backend/`. Cada escenario con **una instancia nueva del servidor** (la API todavía está en memoria):
+
+```bash
+# E0 — control del día (el modo da igual: sin simulador no hay ubicaciones)
+PORT=3100 RATE_LIMIT_MAX=100000000 AUTH_RATE_LIMIT_MAX=1000000 LOCATION_MODE=optimized npx tsx src/server.ts > server.log 2>&1
+npm run bench -- --base-url http://localhost:3100 --label "E0 línea de base (control 20/11)" --runs 3 --duration 30 --output ../docs/mediciones/e0-baseline-2026-11-20.json
+
+# E2 — misma instancia que E0. Terminal 2: simulador; Terminal 3: bench
+npm run simulate -- --base-url http://localhost:3100 --drivers 500 --interval 2000 --duration 600 --fresh
+npm run bench -- --base-url http://localhost:3100 --label "E2 optimizada (500 choferes)" --runs 3 --duration 30 --min-location-reports 50000 --output ../docs/mediciones/e2-optimized.json
+# Control: el mismo E2 pero SIN cotizaciones, para separar el costo del simulador del de la búsqueda
+npm run bench -- --base-url http://localhost:3100 --label "E2 control: simulador sin cotizaciones" --runs 1 --duration 30 --heavy-rate 0 --output ../docs/mediciones/e2-control-sin-cotizaciones.json
+
+# E1 — instancia nueva en modo ingenuo, mismo simulador y mismo bench
+PORT=3100 RATE_LIMIT_MAX=100000000 AUTH_RATE_LIMIT_MAX=1000000 LOCATION_MODE=naive npx tsx src/server.ts > server.log 2>&1
+npm run simulate -- --base-url http://localhost:3100 --drivers 500 --interval 2000 --duration 600 --fresh
+npm run bench -- --base-url http://localhost:3100 --label "E1 ingenua (500 choferes, repetida 20/11)" --runs 3 --duration 30 --min-location-reports 50000 --output ../docs/mediciones/e1-naive-2026-11-20.json
+```
+
+**Antes de levantar cada instancia, comprobar que no quede ningún simulador vivo** (ver el incidente en §1.8.5) y que
+`GET /metrics` muestre `locationReportsReceived: 0` unos segundos después de arrancar.
+
+#### 1.8.5 Resultados
+
+**Control de E0.** Hoy `/health` dio 14 844 pedidos/s (el 11/11, 13 424: +10,6 %) y un p99 de 1,62 ms (antes 2,14:
+−24 %). Supera el 10 % fijado en la hipótesis, así que se repitió E1 el mismo día.
+
+**Endpoint liviano `GET /health`** (10 conexiones, 30 s por corrida; los tres escenarios del 20/11):
+
+| Escenario | Corrida | p50 (ms) | p95 (ms) | p99 (ms) | Pedidos/s |
+|---|---|---|---|---|---|
+| E0 línea de base | 1 / 2 / 3 | 0,58 / 0,58 / 0,58 | 1,10 / 1,08 / 1,07 | 1,70 / 1,60 / 1,57 | 14 853 / 14 817 / 14 864 |
+| **E0 promedio** | | **0,58** | **1,08** | **1,62** | **14 844** |
+| E1 ingenua | 1 / 2 / 3 | 0,60 / 0,60 / 0,61 | 1,24 / 1,28 / 1,29 | 5,02 / 5,16 / 5,17 | 11 103 / 10 768 / 10 445 |
+| **E1 promedio** | | **0,60** | **1,27** | **5,12** | **10 772** |
+| E2 optimizada | 1 / 2 / 3 | 0,60 / 0,60 / 0,60 | 1,16 / 1,17 / 1,17 | 3,08 / 3,07 / 3,02 | 13 704 / 13 638 / 13 659 |
+| **E2 promedio** | | **0,60** | **1,17** | **3,06** | **13 667** |
+| E2 control sin cotizaciones | 1 | 0,60 | 1,18 | 2,80 | 13 717 |
+
+**Búsqueda de candidatos `POST /api/v1/rides/estimate`** (20 pedidos/s). Las dos versiones se midieron con la misma
+cantidad de reportes recibidos:
+
+| Escenario | Corrida | Reportes recibidos (inicio → fin) | Entradas en el índice | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---|---|---|---|---|---|
+| E0 | 1 / 2 / 3 | 0 | 0 | 2,97 / 2,14 / 2,66 | 5,82 / 5,23 / 4,55 | 14,87 / 9,66 / 7,50 |
+| E1 | 1 | 50 865 → 58 345 | = reportes | 57,41 | 80,25 | 88,13 |
+| E1 | 2 | 59 650 → 67 108 | = reportes | 62,14 | 90,17 | 109,57 |
+| E1 | 3 | 68 400 → 75 916 | = reportes | 64,09 | 98,24 | 107,39 |
+| E2 | 1 | 50 847 → 58 561 | 500 | 3,91 | 8,37 | 12,17 |
+| E2 | 2 | 59 847 → 67 308 | 500 | 4,86 | 8,09 | 10,34 |
+| E2 | 3 | 68 592 → 76 053 | 500 | 4,55 | 7,88 | 9,61 |
+
+**Servidor:**
+
+| Escenario | Corrida | Lag p99 (ms) | Lag máx (ms) | ELU | RSS (MB) | Heap usado (MB) |
+|---|---|---|---|---|---|---|
+| E0 | 1 / 2 / 3 | 15,76 / 15,87 / 11,94 | 20,69 / 24,84 / 17,71 | 0,97 / 0,97 / 1,00 | 122,9 / 122,7 / 125,3 | 31,3 / 32,3 / 37,0 |
+| E1 | 1 / 2 / 3 | 71,04 / 79,30 / 86,57 | 104,60 / 134,87 / 113,64 | 1,00 / 1,00 / 1,00 | 261,0 / 272,4 / 280,7 | 48,6 / 66,3 / 51,5 |
+| E2 | 1 / 2 / 3 | 16,02 / 14,61 / 15,14 | 41,94 / 22,41 / 23,95 | 0,97 / 1,00 / 1,00 | 160,3 / 158,8 / 159,6 | 48,6 / 23,0 / 29,1 |
+| E2 control | 1 | 14,34 | 21,86 | 1,00 | 158,6 | 34,5 |
+
+**Lo que vio el simulador** (p95 de los reportes de ubicación, ventanas de 30 s, mientras corría el bench):
+E2 10,0 / 10,2 / 9,8 / 10,2 ms; E1 71,9 / 76,9 ms en las ventanas completas.
+
+**Incidente (primer intento de E1, descartado).** El primer E1 del día recibió ~500 reportes/s en lugar de 250. Al
+cortar el simulador del E2, Windows cerró el proceso `npm` pero **no su proceso hijo `node`**, que siguió mandando
+reportes hasta cumplir sus 600 s (sus tokens seguían siendo válidos porque el `JWT_SECRET` era el mismo). Las corridas
+1 y 2 de ese intento tuvieron hasta 1 000 choferes. Se cerraron todos los procesos, se verificó que el servidor nuevo
+recibía 0 reportes sin simulador y se repitió E1: lo que figura arriba es la repetición limpia. Se detectó gracias al
+contador `locationReportsReceived`: el índice ingenuo crecía al doble de lo esperado.
+
+#### 1.8.6 Conclusión
+
+**La hipótesis se cumplió en 7 de sus 8 puntos.** Falló la del p99 de `/health`:
+
+| Punto de la hipótesis | Esperado | Medido en E2 | |
+|---|---|---|---|
+| 1. Cotización p95 | < 15 ms | 7,9–8,4 ms (E1: 80–98 ms) | ✅ |
+| 2. No empeora de corrida en corrida | p95 corrida 3 ≤ 1,2 × corrida 1 | 7,88 / 8,37 = 0,94 | ✅ |
+| 3. Tamaño del índice | ≤ 500 | 500 (E1: 50 865 → 75 916) | ✅ |
+| 4. `/health` p99 | ≤ 1,5 × E0 | **×1,89** (3,06 vs 1,62 ms) | ❌ |
+| 5. `/health` pedidos/s | caída ≤ 15 % vs E0 | −7,9 % (E1: −27,4 %) | ✅ |
+| 6. Lag máximo | < 50 ms | 41,9 / 22,4 / 24,0 ms (E1: 105–135) | ✅ (justo en la corrida 1) |
+| 7. RSS entre corridas | crece ≤ 10 MB | −0,7 MB (E1: +19,7 MB) | ✅ |
+| 8. Simulador p95 | < 15 ms | ~10 ms (E1: 72–77 ms) | ✅ |
+
+**E2 frente a E1, con los mismos 500 choferes y los mismos reportes recibidos:**
+- la cotización tarda **unas 11 veces menos** en p95 (8,1 contra 89,6 ms en promedio) y, sobre todo, **ya no crece
+  con el tiempo**: en E1 empeora corrida a corrida porque recorre cada vez más reportes; en E2 el trabajo depende de
+  los choferes (500), que no cambian;
+- `/health` atiende un **27 % más de pedidos/s** (13 667 contra 10 772) y su p99 baja de 5,1 a 3,1 ms;
+- el lag máximo del event loop baja de 105–135 ms a 22–42 ms: el hilo ya no queda tomado por recorridos largos;
+- la memoria queda estable (~160 MB) en lugar de crecer ~20 MB por minuto y medio.
+
+**Por qué falló el punto 4.** El control sin cotizaciones lo explica: con el simulador solo, `/health` ya tiene un p99
+de **2,80 ms** (×1,73 de E0); las búsquedas agregan apenas 0,26 ms más. La suba no se debe a la búsqueda: viene de los
+~250 pedidos/s del simulador (cada uno verifica un JWT, actualiza tres estructuras y escribe una línea de log) y de que
+el simulador corre en la misma CPU. Al escribir la hipótesis subestimamos ese costo de fondo. La conclusión práctica es
+que, con la búsqueda ya resuelta, **lo que queda por mejorar es la ingesta**, no la búsqueda.
+
+Lo que la medición **no** muestra:
+- La ventaja de la grilla frente a una lista simple de "última posición por chofer": en este escenario casi todos los
+  choferes caen dentro del radio (ver §1.8.2), así que la ganancia medida viene sobre todo de no recorrer el historial.
+  La grilla importa con una ciudad mucho más grande que el radio. No lo medimos.
+- Varias instancias del backend: el índice vive en la memoria de un proceso (ADR-0005).
+
+Observaciones sin explicar todavía:
+- En **los dos** escenarios la latencia del simulador sube despacio antes de que arranque el bench (p95 de ~4 a ~8 ms en
+  3 minutos), así que no lo causa el índice. Candidatos: los logs a archivo o el GC con la API en memoria.
+- El RSS de E1 hoy (261–281 MB) es mucho mayor que el del 11/11 (167–172 MB) con un heap parecido (49–66 MB contra
+  43–69 MB). Puede ser el asignador de memoria de Node 26; no afecta la comparación del día.
 
 ---
 

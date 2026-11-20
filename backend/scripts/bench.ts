@@ -32,6 +32,7 @@ const { values: args } = parseArgs({
     'heavy-rate': { type: 'string', default: '20' },
     'pause': { type: 'string', default: '5' },
     'min-index-entries': { type: 'string', default: '0' },
+    'min-location-reports': { type: 'string', default: '0' },
     email: { type: 'string', default: 'pasajero@utn.edu.ar' },
     password: { type: 'string', default: 'Password123!' },
     'metrics-token': { type: 'string' },
@@ -50,6 +51,8 @@ if (args.help) {
   --heavy-rate <n>            Cotizaciones por segundo en paralelo (default 20; 0 = sin carga pesada)
   --pause <s>                 Pausa entre corridas (default 5)
   --min-index-entries <n>     Esperar a que el índice de ubicaciones tenga al menos n entradas antes de empezar
+  --min-location-reports <n>  Esperar a que el servidor haya recibido al menos n reportes de ubicación
+                              (sirve para la versión optimizada, cuyo índice no crece)
   --email / --password        Pasajero con el que se cotiza
   --metrics-token <token>     Si el servidor define METRICS_TOKEN
   --output <archivo.json>     Guardar todas las corridas`);
@@ -72,6 +75,7 @@ const CONNECTIONS = int('connections', args.connections);
 const HEAVY_RATE = int('heavy-rate', args['heavy-rate'], 0);
 const PAUSE = int('pause', args.pause, 0);
 const MIN_INDEX_ENTRIES = int('min-index-entries', args['min-index-entries'], 0);
+const MIN_LOCATION_REPORTS = int('min-location-reports', args['min-location-reports'], 0);
 const metricsHeaders: Record<string, string> = args['metrics-token']
   ? { Authorization: `Bearer ${args['metrics-token']}` }
   : {};
@@ -141,18 +145,23 @@ function runLoad(options: autocannon.Options): Promise<LoadResult> {
   });
 }
 
-async function waitForIndex(): Promise<void> {
-  if (MIN_INDEX_ENTRIES === 0) return;
-  process.stdout.write(`[bench] Esperando ≥ ${MIN_INDEX_ENTRIES} entradas en el índice de ubicaciones`);
+async function waitForGauge(gauge: string, minimum: number, description: string): Promise<void> {
+  if (minimum === 0) return;
+  process.stdout.write(`[bench] Esperando ≥ ${minimum} ${description}`);
   for (;;) {
-    const current = (await metrics('/metrics')).gauges?.locationIndexEntries ?? 0;
-    if (current >= MIN_INDEX_ENTRIES) {
+    const current = (await metrics('/metrics')).gauges?.[gauge] ?? 0;
+    if (current >= minimum) {
       console.log(` → ${current}`);
       return;
     }
     process.stdout.write('.');
     await sleep(5_000);
   }
+}
+
+async function waitForIndex(): Promise<void> {
+  await waitForGauge('locationIndexEntries', MIN_INDEX_ENTRIES, 'entradas en el índice de ubicaciones');
+  await waitForGauge('locationReportsReceived', MIN_LOCATION_REPORTS, 'reportes de ubicación recibidos');
 }
 
 async function main(): Promise<void> {
@@ -166,7 +175,9 @@ async function main(): Promise<void> {
   for (let run = 1; run <= RUNS; run++) {
     const token = await login();
     await metrics('/metrics/reset');
-    const indexBefore = (await metrics('/metrics')).gauges?.locationIndexEntries ?? 0;
+    const gaugesBefore = (await metrics('/metrics')).gauges ?? {};
+    const indexBefore = gaugesBefore.locationIndexEntries ?? 0;
+    const reportsBefore = gaugesBefore.locationReportsReceived ?? 0;
 
     const light = runLoad({ url: `${BASE_URL}/health`, connections: CONNECTIONS, duration: DURATION });
     const heavy =
@@ -199,7 +210,8 @@ async function main(): Promise<void> {
         heapUsedMb: server.memoryMb.heapUsed,
         serverRequestsPerSecond: server.http.requestsPerSecond,
         rateLimited: server.http.rateLimited,
-        locationIndexEntries: { before: indexBefore, after: server.gauges?.locationIndexEntries ?? 0 }
+        locationIndexEntries: { before: indexBefore, after: server.gauges?.locationIndexEntries ?? 0 },
+        locationReportsReceived: { before: reportsBefore, after: server.gauges?.locationReportsReceived ?? 0 }
       }
     };
     runs.push(entry);
@@ -212,6 +224,7 @@ async function main(): Promise<void> {
           : '') +
         ` | lag p99 ${server.eventLoop.lagMs.p99} máx ${server.eventLoop.lagMs.max} ms · ELU ${server.eventLoop.utilization}` +
         ` · RSS ${server.memoryMb.rss} MB · índice ${entry.server.locationIndexEntries.before}→${entry.server.locationIndexEntries.after}` +
+        ` · reportes ${entry.server.locationReportsReceived.before}→${entry.server.locationReportsReceived.after}` +
         (lightResult.non2xx || heavyResult?.non2xx ? ` · non2xx ${lightResult.non2xx}/${heavyResult?.non2xx ?? 0}` : '')
     );
 

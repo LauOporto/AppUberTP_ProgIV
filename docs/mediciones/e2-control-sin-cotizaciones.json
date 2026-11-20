@@ -1,0 +1,60 @@
+{
+  "label": "E2 control: simulador sin cotizaciones",
+  "measuredAt": "2026-11-20T14:33:36.769Z",
+  "parameters": {
+    "baseUrl": "http://localhost:3100",
+    "runs": 1,
+    "durationSeconds": 30,
+    "connections": 10,
+    "heavyRate": 0
+  },
+  "environment": {
+    "node": "v26.12.1",
+    "platform": "Windows_NT 10.0.26300 (x64)",
+    "cpu": "12th Gen Intel(R) Core(TM) i3-12100",
+    "cores": 8,
+    "totalMemoryGb": 15.8
+  },
+  "runs": [
+    {
+      "run": 1,
+      "health": {
+        "requests": 411492,
+        "requestsPerSecond": 13716.8,
+        "latencyMs": {
+          "p50": 0.6,
+          "p95": 1.18,
+          "p99": 2.8,
+          "max": 16.48
+        },
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      "estimate": null,
+      "server": {
+        "lagMs": {
+          "min": 9.03,
+          "mean": 10.19,
+          "p50": 10.04,
+          "p90": 10.65,
+          "p99": 14.34,
+          "max": 21.86
+        },
+        "utilization": 0.999,
+        "rssMb": 158.6,
+        "heapUsedMb": 34.5,
+        "serverRequestsPerSecond": 13957.6,
+        "rateLimited": 0,
+        "locationIndexEntries": {
+          "before": 500,
+          "after": 500
+        },
+        "locationReportsReceived": {
+          "before": 79410,
+          "after": 86886
+        }
+      }
+    }
+  ]
+}

@@ -39,7 +39,8 @@ export class NaiveLocationLog implements DriverLocationIndex {
       if (position.reportedAt.getTime() < oldestAllowed) continue;
       const distanceMeters = haversineDistanceMeters(origin, position.location);
       if (distanceMeters <= radiusMeters) {
-        candidates.push({ ...position, distanceMeters });
+        // Copia de la ubicación: devolver el objeto del log dejaría que quien llama modifique el índice.
+        candidates.push({ ...position, location: { ...position.location }, distanceMeters });
       }
     }
 

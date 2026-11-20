@@ -68,6 +68,13 @@ describe('Validación de variables de entorno (B3-01, B3-02)', () => {
     expect(issuesFor({ ...VALID_ENV, CORS_ORIGIN: '*' })[0].variable).toBe('CORS_ORIGIN');
   });
 
+  it('LOCATION_MODE usa la versión optimizada por defecto y solo acepta naive u optimized', () => {
+    expect(parseEnvironment(VALID_ENV).location).toEqual({ mode: 'optimized', gridCellMeters: 1_000 });
+    expect(parseEnvironment({ ...VALID_ENV, LOCATION_MODE: 'naive' }).location.mode).toBe('naive');
+    expect(issuesFor({ ...VALID_ENV, LOCATION_MODE: 'redis' })[0].variable).toBe('LOCATION_MODE');
+    expect(issuesFor({ ...VALID_ENV, LOCATION_GRID_CELL_METERS: '0' })[0].variable).toBe('LOCATION_GRID_CELL_METERS');
+  });
+
   it('informa todas las variables con problemas a la vez, no solo la primera', () => {
     expect(issuesFor({}).map(issue => issue.variable).sort()).toEqual(
       ['CORS_ORIGIN', 'DATABASE_URL', 'JWT_REFRESH_SECRET', 'JWT_SECRET', 'REDIS_URL']
