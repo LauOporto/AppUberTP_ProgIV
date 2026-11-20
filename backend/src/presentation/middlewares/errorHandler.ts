@@ -3,6 +3,7 @@ import { AppError, ProblemDetails } from '../../domain/errors/ProblemDetails.js'
 import { logger } from '../../infrastructure/logger/Logger.js';
 import { DomainError } from '../../domain/errors/DomainError.js';
 import { DOMAIN_ERROR_HTTP_STATUS } from './domainErrorMapping.js';
+import { currentRequestContext } from '../../infrastructure/observability/requestContext.js';
 
 /**
  * Errores que lanza `express.json()` (body-parser) antes de llegar a las rutas. Son culpa del cliente, así que no
@@ -30,8 +31,6 @@ export const errorHandler = (
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   next: NextFunction
 ): void => {
-  const correlationId = (req.headers['x-correlation-id'] as string) || undefined;
-
   let statusCode = 500;
   let code = 'INTERNAL_SERVER_ERROR';
   let type = 'https://api.uber-tpi.utn.edu.ar/errors/internal-error';
@@ -71,16 +70,14 @@ export const errorHandler = (
     logger.warn(
       `[${req.method} ${req.originalUrl}] ${code}: ${err.message}`,
       'ErrorHandler',
-      { statusCode, code, path: req.originalUrl, ...(invalidParams && { invalidParams }) },
-      correlationId
+      { statusCode, code, path: req.originalUrl, ...(invalidParams && { invalidParams }) }
     );
   } else {
     logger.error(
       `[${req.method} ${req.originalUrl}] Error: ${err.message}`,
       err,
       'ErrorHandler',
-      { statusCode, code, path: req.originalUrl },
-      correlationId
+      { statusCode, code, path: req.originalUrl }
     );
   }
 
@@ -92,6 +89,8 @@ export const errorHandler = (
     instance: req.originalUrl,
     code,
     timestamp: new Date().toISOString(),
+    // Con este id se encuentra la línea de log del error (que sí tiene el detalle y el stack).
+    requestId: currentRequestContext()?.requestId,
     ...(invalidParams && { invalidParams })
   };
 
@@ -106,7 +105,8 @@ export const notFoundHandler = (req: Request, res: Response): void => {
     detail: `La ruta '${req.originalUrl}' con método '${req.method}' no existe en esta API.`,
     instance: req.originalUrl,
     code: 'ROUTE_NOT_FOUND',
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    requestId: currentRequestContext()?.requestId
   };
 
   res.status(404).json(problemDetails);

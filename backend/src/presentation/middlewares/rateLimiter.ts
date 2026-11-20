@@ -2,6 +2,7 @@ import rateLimit, { type Options } from 'express-rate-limit';
 import { Request, Response } from 'express';
 import { config } from '../../config/environment.js';
 import { ProblemDetails } from '../../domain/errors/ProblemDetails.js';
+import { currentRequestContext } from '../../infrastructure/observability/requestContext.js';
 
 /**
  * Rate limiting (Bloque 5, B5-12).
@@ -28,7 +29,8 @@ function problemHandler(code: string, title: string, detail: string): Options['h
       instance: req.originalUrl,
       code,
       // Se calcula en cada respuesta (antes era un objeto fijo con la hora de arranque del servidor).
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      requestId: currentRequestContext()?.requestId
     };
     res.status(options.statusCode).json(body);
   };

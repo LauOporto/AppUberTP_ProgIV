@@ -8,6 +8,7 @@ import { apiReference } from '@scalar/express-api-reference';
 
 import { config } from './config/environment.js';
 import { requestLogger } from './presentation/middlewares/requestLogger.js';
+import { requestContext, REQUEST_ID_HEADER } from './presentation/middlewares/requestContext.js';
 import { errorHandler, notFoundHandler } from './presentation/middlewares/errorHandler.js';
 import { apiRateLimiter } from './presentation/middlewares/rateLimiter.js';
 import apiRoutes from './presentation/routes/index.js';
@@ -25,6 +26,10 @@ export const JSON_BODY_LIMIT = '10kb';
 // silencio en lugar de rechazarse.
 app.set('query parser', 'simple');
 
+// Contexto del pedido (requestId en AsyncLocalStorage): PRIMERO, para que todo lo que sigue —incluidos el parser
+// de JSON y el manejador de errores— lo herede (Bloque 4).
+app.use(requestContext);
+
 // Seguridad de cabeceras HTTP (OWASP - RT-04)
 app.use(
   helmet({
@@ -38,7 +43,9 @@ app.use(
     origin: config.corsOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID']
+    allowedHeaders: ['Content-Type', 'Authorization', REQUEST_ID_HEADER],
+    // Sin esto, el navegador no deja que el frontend lea el id para mostrarlo o reportarlo.
+    exposedHeaders: [REQUEST_ID_HEADER, 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'Retry-After']
   })
 );
 

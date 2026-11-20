@@ -9,6 +9,8 @@ export interface ProblemDetails {
   instance: string;
   code: string;
   timestamp: string;
+  /** Identificador de correlación del pedido: el mismo que el header X-Request-Id y que el de las líneas de log. */
+  requestId?: string;
   invalidParams?: Array<{
     name: string;
     reason: string;
