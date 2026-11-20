@@ -54,3 +54,5 @@ export const CoordinatesSchema = z
 export const RideIdParamsSchema = z
   .object({ rideId: z.string().uuid('rideId debe ser un UUID') })
   .strict();
+
+export type RideIdParams = z.infer<typeof RideIdParamsSchema>;

@@ -52,7 +52,9 @@ export const validateRequest = (schemas: RequestSchemas = {}): RequestHandler =>
     }
 
     req.params = parsed.params as Request['params'];
-    req.query = parsed.query as Request['query'];
+    // En Express 5 `req.query` es un getter del prototipo (se recalcula desde la URL) y no se puede asignar.
+    // Se define como propiedad propia del pedido, que tapa al getter, con los valores ya validados.
+    Object.defineProperty(req, 'query', { value: parsed.query, writable: true, configurable: true, enumerable: true });
     req.body = parsed.body;
     next();
   };
