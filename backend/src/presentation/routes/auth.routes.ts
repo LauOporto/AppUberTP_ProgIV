@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authController } from '../controllers/AuthController.js';
 import { authenticateJwt } from '../middlewares/authMiddleware.js';
-import { validateBody } from '../middlewares/requestValidator.js';
+import { validateRequest } from '../middlewares/requestValidator.js';
 import { authRateLimiter } from '../middlewares/rateLimiter.js';
 import {
   RegisterPassengerSchema,
@@ -16,27 +16,28 @@ const router = Router();
 router.post(
   '/register/passenger',
   authRateLimiter,
-  validateBody(RegisterPassengerSchema),
+  validateRequest({ body: RegisterPassengerSchema }),
   authController.registerPassenger
 );
 
 router.post(
   '/register/driver',
   authRateLimiter,
-  validateBody(RegisterDriverSchema),
+  validateRequest({ body: RegisterDriverSchema }),
   authController.registerDriver
 );
 
 router.post(
   '/login',
   authRateLimiter,
-  validateBody(LoginSchema),
+  validateRequest({ body: LoginSchema }),
   authController.login
 );
 
 router.post(
   '/refresh',
-  validateBody(RefreshTokenSchema),
+  authRateLimiter,
+  validateRequest({ body: RefreshTokenSchema }),
   authController.refreshToken
 );
 
@@ -44,6 +45,7 @@ router.post(
 router.get(
   '/me',
   authenticateJwt,
+  validateRequest(),
   authController.getProfile
 );
 

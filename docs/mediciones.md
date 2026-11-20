@@ -229,6 +229,11 @@ npm run simulate -- --base-url http://localhost:3100 --drivers 500 --interval 20
 npm run bench -- --base-url http://localhost:3100 --label "E1 ingenua (500 choferes, repetida 20/11)" --runs 3 --duration 30 --min-location-reports 50000 --output ../docs/mediciones/e1-naive-2026-11-20.json
 ```
 
+**Para repetir estas mediciones con el código actual** hay que agregar `RIDE_RATE_LIMIT_PER_MINUTE=100000000` al
+servidor. El límite por usuario en cotizaciones se agregó después de medir (20/11) y el bench cotiza 20 veces por
+segundo con un solo pasajero; con el default (30 por minuto) recibiría 429. El simulador no necesita cambios: cada
+chofer reporta 30 veces por minuto y su límite es 60.
+
 **Antes de levantar cada instancia, comprobar que no quede ningún simulador vivo** (ver el incidente en §1.8.5) y que
 `GET /metrics` muestre `locationReportsReceived: 0` unos segundos después de arrancar.
 

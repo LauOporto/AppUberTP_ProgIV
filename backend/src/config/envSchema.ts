@@ -47,6 +47,9 @@ const EnvSchema = z
     RATE_LIMIT_MAX: positiveInt(100),
     // Intentos de login/registro/refresh por IP y ventana (antes estaba fijo en el código).
     AUTH_RATE_LIMIT_MAX: positiveInt(20),
+    // Límites POR USUARIO en endpoints costosos (por minuto).
+    LOCATION_RATE_LIMIT_PER_MINUTE: positiveInt(60),
+    RIDE_RATE_LIMIT_PER_MINUTE: positiveInt(30),
     // Opcional: si se define, /metrics exige `Authorization: Bearer <token>`; si no, solo acepta loopback.
     METRICS_TOKEN: z.string().trim().min(16, 'debe tener al menos 16 caracteres').optional(),
     SHUTDOWN_TIMEOUT_MS: positiveInt(10_000),
@@ -77,7 +80,7 @@ export interface EnvironmentConfig {
   database: { url: string };
   redis: { url: string };
   security: { bcryptCost: number };
-  rateLimit: { windowMs: number; max: number; authMax: number };
+  rateLimit: { windowMs: number; max: number; authMax: number; locationPerMinute: number; ridePerMinute: number };
   metrics: { token: string | undefined };
   shutdownTimeoutMs: number;
   location: { mode: 'naive' | 'optimized'; gridCellMeters: number };
@@ -126,7 +129,13 @@ export function parseEnvironment(env: Record<string, string | undefined>): Envir
     database: { url: e.DATABASE_URL },
     redis: { url: e.REDIS_URL },
     security: { bcryptCost: e.BCRYPT_COST },
-    rateLimit: { windowMs: e.RATE_LIMIT_WINDOW_MS, max: e.RATE_LIMIT_MAX, authMax: e.AUTH_RATE_LIMIT_MAX },
+    rateLimit: {
+      windowMs: e.RATE_LIMIT_WINDOW_MS,
+      max: e.RATE_LIMIT_MAX,
+      authMax: e.AUTH_RATE_LIMIT_MAX,
+      locationPerMinute: e.LOCATION_RATE_LIMIT_PER_MINUTE,
+      ridePerMinute: e.RIDE_RATE_LIMIT_PER_MINUTE
+    },
     metrics: { token: e.METRICS_TOKEN },
     shutdownTimeoutMs: e.SHUTDOWN_TIMEOUT_MS,
     location: { mode: e.LOCATION_MODE, gridCellMeters: e.LOCATION_GRID_CELL_METERS }

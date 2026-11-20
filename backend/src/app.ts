@@ -16,6 +16,15 @@ import { isMetricsRequestAllowed } from './infrastructure/observability/metricsA
 
 const app = express();
 
+/** Tamaño máximo del body JSON. */
+export const JSON_BODY_LIMIT = '10kb';
+
+// Query string con el parser simple de Node: sin objetos anidados (`?a[b]=1` es la clave literal "a[b]", que la
+// validación rechaza por no estar declarada). TIENE que ir antes del primer app.use: Express 4 arma su router (y
+// fija el parser de query) en ese momento. Con el parser por defecto (qs), `?__proto__[x]=1` se descartaba en
+// silencio en lugar de rechazarse.
+app.set('query parser', 'simple');
+
 // Seguridad de cabeceras HTTP (OWASP - RT-04)
 app.use(
   helmet({
@@ -33,9 +42,11 @@ app.use(
   })
 );
 
-// Parsing de JSON y datos URL-encoded
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Entrada (Bloque 5):
+// - Solo JSON, con tamaño máximo. El body más grande legítimo (registro de chofer, mensaje de chat) no llega a
+//   5 KB; algo mayor se corta con 413 antes de parsearlo. Sin `urlencoded`: la API no recibe formularios, y su
+//   modo `extended` arma objetos anidados a partir de nombres de campo (`a[b][c]=1`).
+app.use(express.json({ limit: JSON_BODY_LIMIT }));
 
 // Trazabilidad y Logging estructurado (RT-10)
 app.use(requestLogger);

@@ -1,11 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import { container } from '../../infrastructure/di/container.js';
+import { ToggleOnlineDto, UpdateLocationDto } from '../../application/dtos/driver.dto.js';
 
 export class DriverController {
   public async updateLocation(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const driverId = req.user!.userId;
-      const { latitude, longitude } = req.body;
+      // Ya validado por UpdateLocationSchema (driver.routes.ts).
+      const { latitude, longitude } = req.body as UpdateLocationDto;
       await container.driverLocationService.updateLocation(driverId, { latitude, longitude });
       res.status(200).json({
         success: true,
@@ -19,11 +21,12 @@ export class DriverController {
   public async toggleOnline(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const driverId = req.user!.userId;
-      const { isOnline } = req.body;
-      await container.driverLocationService.toggleOnline(driverId, Boolean(isOnline));
+      // Ya validado por ToggleOnlineSchema: es un booleano real (antes, Boolean("false") daba true).
+      const { isOnline } = req.body as ToggleOnlineDto;
+      await container.driverLocationService.toggleOnline(driverId, isOnline);
       res.status(200).json({
         success: true,
-        isOnline: Boolean(isOnline)
+        isOnline
       });
     } catch (error) {
       next(error);

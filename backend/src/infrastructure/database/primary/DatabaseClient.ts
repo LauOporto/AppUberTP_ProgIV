@@ -93,7 +93,8 @@ class DatabaseContext {
     this.users.set(admin.id, admin);
 
     // 4. Viaje Semilla en Historial
-    const completedRideId = 'ride-sample-completed-1';
+    // UUID como todos los ids: las rutas rechazan /rides/:rideId con otro formato.
+    const completedRideId = '44444444-4444-4444-4444-444444444444';
     const completedRide: Ride = {
       id: completedRideId,
       passengerId,
