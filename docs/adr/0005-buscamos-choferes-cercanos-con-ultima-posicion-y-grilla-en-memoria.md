@@ -1,8 +1,15 @@
 # ADR-0005: Buscamos choferes cercanos con la última posición de cada chofer en una grilla en memoria, en lugar de sacar el trabajo del hilo principal
 
 - **Estado:** propuesto (pasa a aceptado cuando lo revisen los dos integrantes)
-- **Fecha:** 20/11/2026
+- **Fecha:** 20/11/2026 (actualizado el 26/11/2026, ver "Actualización")
 - **Participantes:** _completar_
+
+> **Actualización 26/11/2026.** El proyecto ya no tiene Redis: se quitó del `docker-compose.yml`, del código y de las
+> dependencias (decisión en el [ADR 0008](0008-quitamos-redis-postgresql-para-lo-persistente-y-memoria-para-lo-efimero.md)).
+> La opción B de abajo se conserva tal como se evaluó el 20/11; hoy elegirla implicaría además volver a agregar el
+> servicio. La decisión de este ADR no cambia: la grilla en memoria es la que usa el sistema, sin ningún almacén
+> auxiliar. También cambió la ingesta: cada reporte de ubicación hace una sola consulta a la base (estado del chofer y
+> viaje activo), actualiza la grilla y solo escribe en la base el punto del recorrido si el chofer tiene un viaje activo.
 
 ## Contexto
 
@@ -117,12 +124,13 @@ diferencia que queda entre E2 y E0 viene de recibir los reportes, no de buscar.
 
 - Ganamos: la búsqueda cuesta lo mismo a los 5 minutos que a las 5 horas; memoria acotada; el lag del event loop
   vuelve a valores cercanos a la línea de base; sin dependencias nuevas.
-- Perdemos: el sistema **no puede correr en más de una instancia** sin cambiar de adaptador. Hay que declararlo en el
+- Perdemos: el sistema **no puede correr en más de una instancia** sin cambiar de adaptador. Está declarado en el
   README.
 - Queda más difícil: compartir las posiciones con otro proceso (por ejemplo, un worker que asigne ofertas). Si se
   necesita, es momento de pasar a Redis.
 - Lo que queda por mejorar ya no es la búsqueda sino la **ingesta** (verificar el JWT, actualizar presencia y perfil
-  y escribir un log por cada reporte, 250 veces por segundo).
+  y escribir un log por cada reporte, 250 veces por segundo). Al 26/11 la ingesta ya se redujo a una consulta por
+  reporte (ver "Actualización"); falta volver a medirla.
 - La grilla casi no descarta celdas en nuestro escenario de medición (la zona del simulador mide lo mismo que el
   radio de búsqueda): la ganancia medida viene sobre todo de guardar solo la última posición. La grilla importa
   cuando la ciudad es mucho más grande que el radio; no lo medimos.

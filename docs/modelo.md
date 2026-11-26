@@ -1,49 +1,81 @@
 # Modelo de dominio
 
 > Enunciado §2.5: entidades, invariantes y estados, con diagrama.
-> Código: `backend/src/domain/` (reglas puras, sin Express ni base de datos) y `backend/db/migrations/` (esquema).
+> Código: `backend/src/domain/` (reglas puras, sin Express ni base de datos), casos de uso en
+> `backend/src/application/use-cases/` y esquema en `backend/db/migrations/` (`001_initial_schema.sql`,
+> `002_offers_payments_tracking.sql`).
 
 ## 1. Glosario
 
 | Término | Significado |
 |---|---|
-| **Viaje** | Pedido de un pasajero para ir de un origen a un destino. Avanza por la máquina de estados de §4. |
-| **Viaje activo** | Viaje en `REQUESTED`, `ASSIGNED`, `DRIVER_EN_ROUTE` o `IN_PROGRESS` (para el chofer no cuenta `REQUESTED`). |
+| **Viaje** | Pedido de un pasajero para ir de un origen a un destino. Avanza por la máquina de estados de §5. |
+| **Viaje activo** | Para el pasajero: `REQUESTED`, `ASSIGNED`, `DRIVER_EN_ROUTE` o `IN_PROGRESS`. Para el chofer: los mismos salvo `REQUESTED` (todavía no tiene chofer). |
 | **Chofer habilitado** | Chofer con `approval_status = APPROVED`, otorgado por un administrador. |
-| **Chofer disponible** | Chofer habilitado con `availability = AVAILABLE`: puede recibir y aceptar viajes. |
-| **Candidato** | Chofer disponible con una posición reciente dentro del radio de búsqueda. |
-| **Oferta** | Propuesta de un viaje a un candidato, con tiempo límite de aceptación. _Pendiente (TAR-03)._ |
-| **Tarifa** | Precio en centavos, calculado siempre en el servidor con una versión de `fare_config`. |
+| **Chofer disponible** | Chofer habilitado con `availability = AVAILABLE`: puede recibir y aceptar ofertas. |
+| **Candidato** | Chofer disponible, con una posición de hace menos de `DRIVER_LOCATION_MAX_AGE_SECONDS` (30 s) dentro de `DRIVER_SEARCH_RADIUS_METERS` (5 km) del origen, sin otra oferta pendiente y al que todavía no se le ofreció ese viaje. |
+| **Oferta** | Propuesta de un viaje a un candidato, con vencimiento (`OFFER_TIMEOUT_SECONDS`, 20 s). Se emiten por tandas (`wave`) de `OFFERS_PER_WAVE` (1) choferes, del más cercano al más lejano. |
+| **Barredor** | Job del servidor (`OfferSweeperJob`) que cada `OFFER_SWEEP_INTERVAL_MS` (1 s) vence las ofertas cuyo plazo pasó y vuelve a despachar los viajes que quedaron sin ofertas pendientes. |
+| **Tarifa** | Precio en centavos, calculado siempre en el servidor por `calculateFare` con una versión de `fare_config`. |
+| **Recorrido** | Posiciones del chofer registradas mientras tiene un viaje activo (`ride_locations`). |
 
 ## 2. Roles
 
 | Rol | Puede |
 |---|---|
-| `PASSENGER` | Cotizar, pedir viaje, cancelar el propio, seguir su viaje, ver su historial. |
-| `DRIVER` | Declararse disponible, reportar ubicación, aceptar viajes, avanzar el estado del suyo, ver su historial. |
-| `OPERATOR` | Ver viajes en curso y cancelarlos con motivo. |
-| `ADMIN` | Habilitar choferes y configurar tarifas, zonas y parámetros. |
+| `PASSENGER` | Registrarse, cotizar, pedir un viaje, cancelar el propio, ver y seguir su viaje, ver su historial. |
+| `DRIVER` | Registrarse (queda pendiente de habilitación), declararse disponible, reportar ubicación, ver y responder sus ofertas, avanzar y cancelar el viaje que tiene asignado, ver su historial. |
+| `OPERATOR` | Ver y buscar viajes (panel), ver cualquier viaje y su seguimiento, cancelarlos con motivo. |
+| `ADMIN` | Habilitar o suspender choferes, publicar versiones de la tarifa, ver el panel y cualquier viaje. |
 
-## 3. Entidades
+La tabla de permisos por endpoint está en el [README](../README.md#roles-y-permisos).
+
+## 3. Entidades e invariantes
+
+| Entidad | Tabla | Qué es | Invariantes | Qué las garantiza |
+|---|---|---|---|---|
+| **User** | `users` | Cuenta de cualquier rol. | Email único sin distinguir mayúsculas. Rol y estado dentro de su lista. La contraseña nunca se guarda en claro. | `users_email_unique ON lower(email)`; `CHECK` de `role` y `status`; bcrypt con costo `BCRYPT_COST` (12). |
+| **Driver** | `drivers` | Perfil de chofer de un `User` (vehículo, licencia, habilitación, disponibilidad). | Patente única. Solo un chofer `APPROVED` se pone `AVAILABLE` o acepta. Un chofer `BUSY` siempre tiene un viaje activo. | `drivers_plate_unique ON upper(vehicle_plate)`; `CHECK` de estados; `SetDriverAvailability` y `AcceptRide` con la fila bloqueada; `BUSY` solo lo cambian los casos de uso del viaje dentro de la misma transacción. |
+| **Ride** | `rides` | Viaje. Guarda origen, destino, estimación, tarifa final, versión de tarifa y marcas de tiempo por estado. | Un viaje tiene como máximo un chofer. Un chofer y un pasajero tienen como máximo un viaje activo cada uno. Estado y chofer son coherentes. Solo transiciones de la tabla. Montos ≥ 0 y coordenadas en rango. | Bloqueo de la fila (ADR 0004); índices únicos parciales `rides_one_active_per_driver` y `rides_one_active_per_passenger`; `CHECK rides_driver_matches_status`; máquina de estados en código (`rideStateMachine.ts`); `CHECK` de montos y coordenadas. |
+| **RideOffer** | `ride_offers` | Oferta de un viaje a un chofer, con vencimiento. | A un chofer no se le ofrece dos veces el mismo viaje. Como máximo una oferta aceptada por viaje. Solo se acepta una oferta `PENDING` y no vencida. `expires_at > offered_at`. | `UNIQUE (ride_id, driver_id)`; `ride_offers_one_accepted_per_ride` (único parcial); `isOfferOpen` con el reloj del servidor sobre la oferta bloqueada; `CHECK`. |
+| **Payment** | `payments` | Cobro simulado de un viaje finalizado. | Un cobro por viaje. Nunca "a medias": `CAPTURED` o `FAILED`, explícito. | `UNIQUE (ride_id)`; se registra en la misma transacción que finaliza el viaje (`AdvanceRide`); `CHECK` de `status` y monto. |
+| **RideLocation** | `ride_locations` | Punto del recorrido del chofer durante un viaje activo. | Solo se agrega (no se edita). Solo se registra si el chofer tiene un viaje activo. | Ningún caso de uso hace `UPDATE`/`DELETE`; `DriverService.reportLocation` escribe solo con viaje activo. Sin política de retención: es la exención del grupo de dos (ver README). |
+| **FareConfig** | `fare_config` | Versión de los parámetros de tarifa. | Nunca se edita: se inserta una versión nueva. Como máximo una activa. Cada viaje conserva la versión con la que se cotizó y la tarifa final usa la misma. | `fare_config_single_active` (único parcial sobre `active`); `activateNew` desactiva y activa en una transacción; `rides.fare_config_id NOT NULL`. |
+| **RideStatusHistory** | `ride_status_history` | Registro de cada transición: desde, hacia, quién, motivo y cuándo. | Solo se inserta. Toda transición queda registrada en la misma transacción que el cambio de estado. | Ningún caso de uso hace `UPDATE`/`DELETE`; cada caso de uso llama a `rideHistory.record` dentro de su unidad de trabajo. |
+
+Convenciones: montos en **centavos enteros** (nunca `number` con decimales), distancias en metros, duraciones en
+segundos, fechas `timestamptz` en UTC.
+
+La **última posición** de cada chofer disponible no es una entidad persistida: vive en el índice en memoria
+`GridLocationIndex` (ADR 0005) y se reconstruye sola con el próximo reporte de cada chofer.
+
+## 4. Diagrama entidad-relación
 
 ```mermaid
 erDiagram
-  USERS ||--o| DRIVERS : "tiene perfil (si es chofer)"
+  USERS ||--o| DRIVERS : "perfil (si es chofer)"
   USERS ||--o{ RIDES : "pide (pasajero)"
   DRIVERS ||--o{ RIDES : "atiende"
   FARE_CONFIG ||--o{ RIDES : "cotiza con"
+  USERS ||--o{ FARE_CONFIG : "publica (admin)"
+  RIDES ||--o{ RIDE_OFFERS : "se ofrece en"
+  DRIVERS ||--o{ RIDE_OFFERS : "recibe"
+  RIDES ||--o| PAYMENTS : "se cobra"
+  RIDES ||--o{ RIDE_LOCATIONS : "recorrido"
+  DRIVERS ||--o{ RIDE_LOCATIONS : "reporta"
   RIDES ||--o{ RIDE_STATUS_HISTORY : "registra"
+  USERS ||--o{ RIDE_STATUS_HISTORY : "dispara"
 
   USERS {
     uuid id PK
-    text email "único (sin mayúsculas)"
+    text email "único (lower)"
     text password_hash "bcrypt"
     text role "PASSENGER | DRIVER | OPERATOR | ADMIN"
     text status "ACTIVE | BLOCKED"
   }
   DRIVERS {
     uuid user_id PK, FK
-    text vehicle_plate "única"
+    text vehicle_plate "única (upper)"
     text approval_status "PENDING | APPROVED | SUSPENDED"
     text availability "OFFLINE | AVAILABLE | BUSY"
   }
@@ -54,55 +86,77 @@ erDiagram
     int per_minute_cents
     int minimum_fare_cents
     int max_distance_meters
-    bool active "como máximo una activa"
+    int average_speed_kmh
+    bool active "como máximo una"
   }
   RIDES {
     uuid id PK
     uuid passenger_id FK
-    uuid driver_id FK "nulo hasta que se asigna"
+    uuid driver_id FK "nulo en REQUESTED / NO_DRIVERS_AVAILABLE"
     text status
     int estimated_fare_cents
     int final_fare_cents
+    int final_distance_meters
     int fare_config_id FK
     int version
+  }
+  RIDE_OFFERS {
+    uuid id PK
+    uuid ride_id FK "único con driver_id"
+    uuid driver_id FK
+    text status "PENDING | ACCEPTED | REJECTED | EXPIRED | CANCELLED"
+    int wave
+    timestamptz expires_at
+  }
+  PAYMENTS {
+    uuid id PK
+    uuid ride_id FK "único"
+    int amount_cents
+    text status "CAPTURED | FAILED"
+  }
+  RIDE_LOCATIONS {
+    bigint id PK
+    uuid ride_id FK
+    uuid driver_id FK
+    float lat
+    float lng
+    timestamptz recorded_at
   }
   RIDE_STATUS_HISTORY {
     bigint id PK
     uuid ride_id FK
     text from_status
     text to_status
-    text actor_role
+    text actor_role "PASSENGER | DRIVER | OPERATOR | SYSTEM"
     text reason
   }
 ```
 
-Convenciones: montos en **centavos enteros** (nunca `number` con decimales), distancias en metros, duraciones en segundos,
-fechas `timestamptz` en UTC. `fare_config` nunca se edita: se inserta una versión nueva y se activa; cada viaje guarda con
-qué versión se cotizó para poder explicar su precio después.
+## 5. Máquina de estados del viaje
 
-## 4. Máquina de estados del viaje
-
-Definida en `backend/src/domain/rides/rideStateMachine.ts` como una tabla explícita *desde → hacia → quién puede*.
-Una transición que no está en la tabla se rechaza (`INVALID_RIDE_TRANSITION`, 409); una que existe pero la dispara un rol
-que no corresponde se rechaza con `RIDE_TRANSITION_NOT_ALLOWED_FOR_ACTOR` (403).
+Definida en `backend/src/domain/rides/rideStateMachine.ts` como una tabla explícita *desde → hacia → quién puede*
+(`TRANSITIONS`), única fuente de verdad. Una transición que no está en la tabla se rechaza con
+`INVALID_RIDE_TRANSITION` (409); una que existe pero la dispara un rol que no corresponde, con
+`RIDE_TRANSITION_NOT_ALLOWED_FOR_ACTOR` (403). Que el pasajero sea el dueño o el chofer sea el asignado lo verifica
+el caso de uso (autorización por recurso), no la tabla.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> REQUESTED: pasajero pide
-  REQUESTED --> ASSIGNED: chofer acepta
-  REQUESTED --> NO_DRIVERS_AVAILABLE: sistema (se agotan candidatos)
-  REQUESTED --> CANCELLED_BY_PASSENGER
-  REQUESTED --> CANCELLED_BY_OPERATOR
-  ASSIGNED --> DRIVER_EN_ROUTE: chofer sale
-  ASSIGNED --> CANCELLED_BY_PASSENGER
-  ASSIGNED --> CANCELLED_BY_DRIVER
-  ASSIGNED --> CANCELLED_BY_OPERATOR
-  DRIVER_EN_ROUTE --> IN_PROGRESS: pasajero a bordo
-  DRIVER_EN_ROUTE --> CANCELLED_BY_PASSENGER
-  DRIVER_EN_ROUTE --> CANCELLED_BY_DRIVER
-  DRIVER_EN_ROUTE --> CANCELLED_BY_OPERATOR
-  IN_PROGRESS --> COMPLETED: chofer finaliza
-  IN_PROGRESS --> CANCELLED_BY_OPERATOR: incidente
+  [*] --> REQUESTED: PASSENGER pide (POST /rides)
+  REQUESTED --> ASSIGNED: DRIVER con oferta vigente acepta
+  REQUESTED --> NO_DRIVERS_AVAILABLE: SYSTEM (sin candidatos al agotarse el tiempo de búsqueda)
+  REQUESTED --> CANCELLED_BY_PASSENGER: PASSENGER dueño
+  REQUESTED --> CANCELLED_BY_OPERATOR: OPERATOR, con motivo
+  ASSIGNED --> DRIVER_EN_ROUTE: DRIVER asignado
+  ASSIGNED --> CANCELLED_BY_PASSENGER: PASSENGER dueño
+  ASSIGNED --> CANCELLED_BY_DRIVER: DRIVER asignado
+  ASSIGNED --> CANCELLED_BY_OPERATOR: OPERATOR, con motivo
+  DRIVER_EN_ROUTE --> IN_PROGRESS: DRIVER asignado (pasajero a bordo)
+  DRIVER_EN_ROUTE --> CANCELLED_BY_PASSENGER: PASSENGER dueño
+  DRIVER_EN_ROUTE --> CANCELLED_BY_DRIVER: DRIVER asignado
+  DRIVER_EN_ROUTE --> CANCELLED_BY_OPERATOR: OPERATOR, con motivo
+  IN_PROGRESS --> COMPLETED: DRIVER asignado
+  IN_PROGRESS --> CANCELLED_BY_OPERATOR: OPERATOR, con motivo (incidente)
   COMPLETED --> [*]
   CANCELLED_BY_PASSENGER --> [*]
   CANCELLED_BY_DRIVER --> [*]
@@ -110,38 +164,90 @@ stateDiagram-v2
   NO_DRIVERS_AVAILABLE --> [*]
 ```
 
-| Desde | Hacia | Quién | Efectos |
-|---|---|---|---|
-| REQUESTED | ASSIGNED | DRIVER (habilitado y disponible) | Chofer → `BUSY` |
-| REQUESTED | NO_DRIVERS_AVAILABLE | SYSTEM | Se avisa al pasajero (pendiente TAR-03) |
-| REQUESTED / ASSIGNED / DRIVER_EN_ROUTE | CANCELLED_BY_PASSENGER | PASSENGER dueño | Si había chofer → `AVAILABLE` |
-| ASSIGNED / DRIVER_EN_ROUTE | CANCELLED_BY_DRIVER | DRIVER asignado | Chofer → `AVAILABLE` |
-| cualquiera no terminal | CANCELLED_BY_OPERATOR | OPERATOR, con motivo | Si había chofer → `AVAILABLE` |
-| ASSIGNED | DRIVER_EN_ROUTE | DRIVER asignado | — |
-| DRIVER_EN_ROUTE | IN_PROGRESS | DRIVER asignado | — |
-| IN_PROGRESS | COMPLETED | DRIVER asignado | Tarifa final con la misma función; chofer → `AVAILABLE` |
+| Desde | Hacia | Quién | Caso de uso | Efectos |
+|---|---|---|---|---|
+| — | REQUESTED | PASSENGER | `RequestRide` | Tarifa estimada recalculada en el servidor; se despacha la primera oferta. |
+| REQUESTED | ASSIGNED | DRIVER habilitado, disponible y con oferta vigente | `AcceptRide` | Chofer → `BUSY`; su oferta → `ACCEPTED`; las demás pendientes → `CANCELLED`. |
+| REQUESTED | NO_DRIVERS_AVAILABLE | SYSTEM | `DispatchOffers` | Se avisa al pasajero (`ride:updated`). |
+| REQUESTED / ASSIGNED / DRIVER_EN_ROUTE | CANCELLED_BY_PASSENGER | PASSENGER dueño | `CancelRide` | Si había chofer → `AVAILABLE`; ofertas pendientes → `CANCELLED`. |
+| ASSIGNED / DRIVER_EN_ROUTE | CANCELLED_BY_DRIVER | DRIVER asignado | `CancelRide` | Chofer → `AVAILABLE`. |
+| cualquiera no terminal | CANCELLED_BY_OPERATOR | OPERATOR, motivo obligatorio | `CancelRide` | Si había chofer → `AVAILABLE`; ofertas pendientes → `CANCELLED`. |
+| ASSIGNED | DRIVER_EN_ROUTE | DRIVER asignado | `AdvanceRide` | — |
+| DRIVER_EN_ROUTE | IN_PROGRESS | DRIVER asignado | `AdvanceRide` | Desde acá cuenta la duración real. |
+| IN_PROGRESS | COMPLETED | DRIVER asignado | `AdvanceRide` | Tarifa final con la misma función y versión de tarifa; cobro simulado (`CAPTURED`/`FAILED`); chofer → `AVAILABLE`. |
 
-Decisiones a confirmar por el grupo:
-- `CANCELLED_BY_OPERATOR` no está en la lista del enunciado; se agrega para distinguir la cancelación del operador en la auditoría.
+Decisiones del grupo:
+- `CANCELLED_BY_OPERATOR` no está en la lista del enunciado (§6.2); se agrega para distinguir la cancelación del
+  operador en la auditoría.
 - Con el pasajero a bordo (`IN_PROGRESS`) solo el operador puede cortar el viaje.
-- La cancelación del chofer es terminal (el pasajero tiene que volver a pedir); la reasignación automática no forma parte de nuestra variante.
+- La cancelación del chofer es terminal (el pasajero tiene que volver a pedir); la reasignación automática no forma
+  parte del alcance (es la variante H, que no es la nuestra).
+- Sin candidatos, el viaje no pasa a `NO_DRIVERS_AVAILABLE` en el acto: espera hasta `RIDE_SEARCH_TIMEOUT_SECONDS`
+  (60 s) desde que se pidió, por si aparece un chofer.
 
-## 5. Invariantes
+**Tarifa estimada vs. final.** Las dos usan `calculateFare` con la misma versión de `fare_config`. La estimación usa
+la distancia en línea recta (haversine) y una duración derivada de `averageSpeedKmh`. La final usa la distancia del
+recorrido registrado (si hay al menos dos puntos; si no, la estimada), con tope en `maxDistanceMeters`, y la duración
+real entre `IN_PROGRESS` y `COMPLETED`. Esa es la explicación de la diferencia.
+
+## 6. Ciclo de vida de una oferta
+
+Definido en `backend/src/domain/rides/offer.ts`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> PENDING: DispatchOffers crea la tanda (al pedir, al rechazar o en el barredor)
+  PENDING --> ACCEPTED: el chofer acepta (AcceptRide)
+  PENDING --> REJECTED: el chofer rechaza (RejectOffer)
+  PENDING --> EXPIRED: el barredor del servidor (expires_at <= ahora)
+  PENDING --> CANCELLED: otro chofer ganó el viaje o el viaje se canceló
+  ACCEPTED --> [*]
+  REJECTED --> [*]
+  EXPIRED --> [*]
+  CANCELLED --> [*]
+```
+
+- **Quién la vence:** el servidor. `OfferSweeperJob` corre cada `OFFER_SWEEP_INTERVAL_MS` y ejecuta una sola sentencia
+  `UPDATE ride_offers SET status = 'EXPIRED' WHERE status = 'PENDING' AND expires_at <= now`. No depende de que el chofer
+  tenga la aplicación abierta ni de que avise (§6.5). Ver ADR 0007.
+- **Vencida pero todavía no barrida:** `AcceptRide` y `RejectOffer` deciden con `isOfferOpen(offer, now)` usando el reloj
+  del servidor sobre la oferta bloqueada. Una oferta `PENDING` cuyo `expires_at` ya pasó se rechaza con `OFFER_EXPIRED`
+  aunque el barredor no la haya marcado.
+- **Siguiente candidato:** cuando un viaje `REQUESTED` se queda sin ofertas pendientes (vencieron o se rechazaron),
+  `DispatchOffers` emite la tanda siguiente al próximo candidato más cercano al que todavía no se le ofreció. Si no
+  queda ninguno y pasó el tiempo de búsqueda, el viaje pasa a `NO_DRIVERS_AVAILABLE`.
+- **Una tanda a la vez:** `DispatchOffers` trabaja con el viaje bloqueado y no hace nada si ya hay ofertas pendientes, así
+  que llamarlo dos veces a la vez (p. ej. un rechazo y el barredor) no abre dos tandas.
+- **Aviso al chofer:** `offer:new` al crearse y `offer:closed` al cerrarse con motivo `EXPIRED`, `TAKEN` o
+  `RIDE_CANCELLED`. El rechazo propio no genera aviso.
+
+## 7. Disponibilidad del chofer
+
+```mermaid
+stateDiagram-v2
+  [*] --> OFFLINE
+  OFFLINE --> AVAILABLE: el chofer se conecta (solo si está APPROVED)
+  AVAILABLE --> OFFLINE: el chofer se desconecta
+  AVAILABLE --> BUSY: acepta un viaje (AcceptRide)
+  BUSY --> AVAILABLE: finaliza o se cancela su viaje
+```
+
+Un chofer `BUSY` no puede desconectarse (`DRIVER_HAS_ACTIVE_RIDE`). Para reportar ubicación tiene que estar
+`AVAILABLE` o `BUSY`.
+
+## 8. Invariantes y tests que las verifican
 
 | # | Invariante | Cómo se garantiza | Test |
 |---|---|---|---|
-| 1 | Un viaje tiene como máximo un chofer asignado | Lock de la fila del viaje en `AcceptRide` (ADR-0004) | `acceptRide.postgres.test.ts` (50 simultáneas) |
-| 2 | Un chofer tiene como máximo un viaje activo | Lock de la fila del chofer + índice único parcial `rides_one_active_per_driver` | `acceptRide.postgres.test.ts` (10 viajes a la vez + red de seguridad) |
-| 3 | Un pasajero tiene como máximo un viaje activo | Índice único parcial `rides_one_active_per_passenger` | `acceptRide.postgres.test.ts` |
-| 4 | Un chofer `BUSY` siempre tiene un viaje activo | Solo los casos de uso del viaje cambian `BUSY`, dentro de la misma transacción | `cancelVsAccept.postgres.test.ts` (sin choferes huérfanos) |
-| 5 | Estado y chofer son coherentes (asignado ⇒ hay chofer; solicitado ⇒ no hay) | `CHECK rides_driver_matches_status` | — |
-| 6 | Solo choferes habilitados y disponibles aceptan viajes | Verificación con la fila bloqueada en `AcceptRide` | `acceptRide.test.ts` |
-| 7 | Un estado terminal no cambia | Máquina de estados (sin transiciones de salida) | `rideStateMachine.test.ts` (324 combinaciones) |
-| 8 | La tarifa la calcula el servidor; estimación y cierre usan la misma función | `calculateFare` pura, en centavos | `fare.test.ts` (bordes: distancia 0, máximo, redondeo) |
-| 9 | El historial de estados no se edita | Tabla solo de inserción; ningún caso de uso hace UPDATE/DELETE sobre ella | — |
-
-## 6. Estado de implementación
-
-El modelo de este documento ya existe en el dominio (`domain/rides`, `domain/drivers`, `domain/ports`) y en el esquema
-(`001_initial_schema.sql`), con los casos de uso `AcceptRide` y `CancelRide` sobre PostgreSQL. La API HTTP todavía usa
-el modelo anterior en memoria (`domain/entities`, `RideService`) hasta que se migre.
+| 1 | Un viaje tiene como máximo un chofer asignado | Lock de la fila del viaje en `AcceptRide` + `ride_offers_one_accepted_per_ride` (ADR 0004) | `tests/concurrency/acceptRide.postgres.test.ts` (50 aceptaciones simultáneas) |
+| 2 | Un chofer tiene como máximo un viaje activo | Lock de la fila del chofer + `rides_one_active_per_driver` | `acceptRide.postgres.test.ts` (10 viajes a la vez, chofer con viaje activo, red de seguridad) |
+| 3 | Un pasajero tiene como máximo un viaje activo | `rides_one_active_per_passenger` (sin consulta previa: el `INSERT` viola el índice) | `acceptRide.postgres.test.ts`, `tests/integration/rideFlow.test.ts` |
+| 4 | Un chofer `BUSY` siempre tiene un viaje activo | Solo los casos de uso del viaje cambian `BUSY`, en la misma transacción | `tests/concurrency/cancelVsAccept.postgres.test.ts` (sin choferes huérfanos) |
+| 5 | Estado y chofer son coherentes | `CHECK rides_driver_matches_status` | — (lo hace cumplir la base) |
+| 6 | Solo acepta un chofer habilitado, disponible y con oferta vigente | Verificación sobre filas bloqueadas en `AcceptRide`, con el reloj del servidor | `tests/domain/acceptRide.test.ts` |
+| 7 | Las ofertas vencen sin intervención del chofer | `OfferSweeperJob` + `expireDue` | `tests/integration/offerExpiry.test.ts` |
+| 8 | Un estado terminal no cambia; no se saltean estados | Máquina de estados (sin transiciones de salida) | `tests/domain/rideStateMachine.test.ts` (todas las combinaciones) |
+| 9 | La tarifa la calcula el servidor; estimación y cierre usan la misma función | `calculateFare` pura, en centavos; esquemas que no aceptan precio | `tests/domain/fare.test.ts`, `rideFlow.test.ts` |
+| 10 | Un viaje se cobra una sola vez | `UNIQUE (payments.ride_id)` + `Idempotency-Key` en `complete` | `rideFlow.test.ts` (cobro registrado) |
+| 11 | La ubicación del chofer solo la ve su pasajero (y soporte) | Autorización por recurso en `RideService.tracking` y en `ride:subscribe` | `rideFlow.test.ts` (otro pasajero → 404) |
+| 12 | El historial de estados no se edita | Tabla solo de inserción | — |
