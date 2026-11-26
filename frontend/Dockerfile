@@ -14,7 +14,8 @@ ARG VITE_SOCKET_URL=/
 ENV VITE_SOCKET_URL=${VITE_SOCKET_URL}
 RUN npm run build -w frontend
 
-FROM nginx:1.27-alpine AS runner
+# nginx-unprivileged: corre como usuario sin privilegios (no root) y escucha en el 8080 en lugar del 80.
+FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
-EXPOSE 80
+EXPOSE 8080

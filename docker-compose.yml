@@ -97,7 +97,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - "${FRONTEND_PORT:-8080}:8080"
 
   # Grafana Alloy: lleva métricas, logs y trazas del backend a Grafana Cloud (Tema 6, docs/observabilidad.md).
   # OPCIONAL: solo arranca con  docker compose --profile observability up -d
