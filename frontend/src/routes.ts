@@ -4,5 +4,6 @@ import type { UserRole } from './types';
 export function homeFor(role: UserRole): string {
   if (role === 'PASSENGER') return '/pasajero';
   if (role === 'DRIVER') return '/chofer';
-  return '/estado';
+  if (role === 'ADMIN') return '/admin';
+  return '/operador';
 }

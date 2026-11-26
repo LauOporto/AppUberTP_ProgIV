@@ -5,13 +5,18 @@ import { parseApiError, type ApiErrorInfo } from '../services/api';
 import { Button, Card, ErrorAlert, Field, inputClass } from '../components/common/ui';
 import { homeFor } from '../routes';
 
-/** Usuarios que crea el backend al arrancar (DatabaseClient.initializeSeedData, repositorios en memoria). */
+/** Usuarios de prueba que crea `npm run seed` (documentados en el README). */
 const DEMO_USERS = [
-  { label: 'Pasajero demo', email: 'pasajero@utn.edu.ar' },
-  { label: 'Chofer demo', email: 'conductor@utn.edu.ar' },
-  { label: 'Admin demo', email: 'admin@utn.edu.ar' }
+  { label: 'Pasajera 1', email: 'pasajero1@demo.local' },
+  { label: 'Pasajero 2', email: 'pasajero2@demo.local' },
+  { label: 'Chofer 1', email: 'chofer1@demo.local' },
+  { label: 'Chofer 2', email: 'chofer2@demo.local' },
+  { label: 'Chofer 3', email: 'chofer3@demo.local' },
+  { label: 'Operador', email: 'operador@demo.local' },
+  { label: 'Admin', email: 'admin@demo.local' },
+  { label: 'Chofer pendiente', email: 'chofer.pendiente@demo.local' }
 ];
-const DEMO_PASSWORD = 'Password123!';
+const DEMO_PASSWORD = 'Demo1234!';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -70,7 +75,7 @@ export function LoginPage() {
           Contraseña <code>{DEMO_PASSWORD}</code>. Tip: cada pestaña del navegador tiene su propia sesión, así que podés
           abrir una pestaña como pasajero y otra como chofer.
         </p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {DEMO_USERS.map(u => (
             <Button key={u.email} variant="secondary" disabled={loading} onClick={() => void doLogin(u.email, DEMO_PASSWORD)}>
               {u.label}

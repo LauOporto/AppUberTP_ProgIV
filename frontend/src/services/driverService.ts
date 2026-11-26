@@ -1,25 +1,25 @@
 import { apiClient } from './api';
-import type { Coordinates } from '../types';
+import type { Coordinates, DriverApproval, DriverAvailability, DriverSummary, FareConfig, Offer, Ride } from '../types';
 
-export interface LiveDriver {
-  driverId: string;
-  isOnline: boolean;
-  isAvailable: boolean;
-  location: Coordinates;
-  updatedAt: string;
-}
+type Envelope<T> = { success: boolean; data: T };
+const data = <T>(p: Promise<{ data: Envelope<T> }>) => p.then(r => r.data.data);
 
 export const driverService = {
-  async setOnline(isOnline: boolean): Promise<void> {
-    await apiClient.post('/driver/online', { isOnline });
-  },
+  me: () => data<DriverSummary>(apiClient.get('/driver/me')),
+  setOnline: (isOnline: boolean) => data<{ availability: DriverAvailability }>(apiClient.post('/driver/online', { isOnline })),
+  sendLocation: (location: Coordinates) => data<{ recorded: boolean; activeRideId: string | null }>(apiClient.post('/driver/location', location)),
+  offers: () => data<Offer[]>(apiClient.get('/driver/offers'))
+};
 
-  async sendLocation(location: Coordinates): Promise<void> {
-    await apiClient.post('/driver/location', location);
-  },
+export const operatorService = {
+  activeRides: () => data<Ride[]>(apiClient.get('/operator/rides'))
+};
 
-  async getLiveDrivers(): Promise<LiveDriver[]> {
-    const res = await apiClient.get<{ success: boolean; data: LiveDriver[] }>('/driver/available');
-    return res.data.data;
-  }
+export const adminService = {
+  drivers: (approvalStatus?: DriverApproval) =>
+    data<DriverSummary[]>(apiClient.get('/admin/drivers', { params: approvalStatus ? { approvalStatus } : {} })),
+  setApproval: (userId: string, approvalStatus: DriverApproval) =>
+    data<DriverSummary>(apiClient.patch(`/admin/drivers/${userId}/approval`, { approvalStatus })),
+  fare: () => data<FareConfig>(apiClient.get('/admin/fare-config')),
+  setFare: (fare: Omit<FareConfig, 'id' | 'createdAt'>) => data<FareConfig>(apiClient.post('/admin/fare-config', fare))
 };

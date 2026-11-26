@@ -1,15 +1,12 @@
 import { apiClient } from './api';
-import type { Ride, Coordinates, RideStatus } from '../types';
+import type { Coordinates, Ride, RideStatus, TrackPoint } from '../types';
 
-export interface FareEstimateResult {
-  distanceKm: number;
-  estimatedMinutes: number;
-  fareAmount: number;
-  pickup: {
-    nearbyDrivers: number;
-    nearestDriverMeters: number | null;
-    nearestDriverEtaMinutes: number | null;
-  };
+export interface Quote {
+  distanceMeters: number;
+  durationSeconds: number;
+  fareConfigId: number;
+  fare: { baseCents: number; distanceCents: number; timeCents: number; minimumApplied: boolean; totalCents: number };
+  pickup: { nearbyDrivers: number; nearestDriverMeters: number | null };
 }
 
 export interface CreateRidePayload {
@@ -28,56 +25,27 @@ export interface PaginatedRides {
 }
 
 type Envelope<T> = { success: boolean; data: T };
+const data = <T>(p: Promise<{ data: Envelope<T> }>) => p.then(r => r.data.data);
+
+export const ACTIVE_STATUSES: RideStatus[] = ['REQUESTED', 'ASSIGNED', 'DRIVER_EN_ROUTE', 'IN_PROGRESS'];
+export const isActive = (status: RideStatus) => ACTIVE_STATUSES.includes(status);
 
 export const rideService = {
-  async estimateFare(originLocation: Coordinates, destinationLocation: Coordinates): Promise<FareEstimateResult> {
-    const res = await apiClient.post<Envelope<FareEstimateResult>>('/rides/estimate', {
-      originLocation,
-      destinationLocation
-    });
-    return res.data.data;
-  },
-
-  async requestRide(payload: CreateRidePayload): Promise<Ride> {
-    const res = await apiClient.post<Envelope<Ride>>('/rides', payload);
-    return res.data.data;
-  },
-
-  async getActiveRide(): Promise<Ride | null> {
-    const res = await apiClient.get<Envelope<Ride | null>>('/rides/active');
-    return res.data.data;
-  },
-
-  async getRide(rideId: string): Promise<Ride> {
-    const res = await apiClient.get<Envelope<Ride>>(`/rides/${rideId}`);
-    return res.data.data;
-  },
-
-  async getPendingRides(): Promise<Ride[]> {
-    const res = await apiClient.get<Envelope<Ride[]>>('/rides/pending');
-    return res.data.data;
-  },
-
-  async acceptRide(rideId: string): Promise<Ride> {
-    const res = await apiClient.post<Envelope<Ride>>(`/rides/${rideId}/accept`);
-    return res.data.data;
-  },
-
-  async updateRideStatus(
-    rideId: string,
-    status: Exclude<RideStatus, 'REQUESTED'>,
-    cancellationReason?: string
-  ): Promise<Ride> {
-    // Sin campos undefined: el backend valida con .strict() y no acepta claves de más.
-    const body = cancellationReason ? { status, cancellationReason } : { status };
-    const res = await apiClient.patch<Envelope<Ride>>(`/rides/${rideId}/status`, body);
-    return res.data.data;
-  },
-
-  async getRideHistory(page = 1, limit = 10): Promise<PaginatedRides> {
-    const res = await apiClient.get<PaginatedRides & { success: boolean }>('/rides/history', {
-      params: { page, limit }
-    });
-    return res.data;
-  }
+  estimate: (originLocation: Coordinates, destinationLocation: Coordinates) =>
+    data<Quote>(apiClient.post('/rides/estimate', { originLocation, destinationLocation })),
+  request: (payload: CreateRidePayload) => data<Ride>(apiClient.post('/rides', payload)),
+  active: () => data<Ride | null>(apiClient.get('/rides/active')),
+  get: (rideId: string) => data<Ride>(apiClient.get(`/rides/${rideId}`)),
+  tracking: (rideId: string) =>
+    data<{ rideId: string; status: RideStatus; driverLocation: TrackPoint | null }>(apiClient.get(`/rides/${rideId}/tracking`)),
+  accept: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/accept`)),
+  reject: (rideId: string) => data<{ rideId: string }>(apiClient.post(`/rides/${rideId}/reject`)),
+  enRoute: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/en-route`)),
+  start: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/start`)),
+  complete: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/complete`)),
+  // Sin campos vacíos: el backend valida con .strict() y un reason vacío no pasa la validación.
+  cancel: (rideId: string, reason?: string) =>
+    data<Ride>(apiClient.post(`/rides/${rideId}/cancel`, reason?.trim() ? { reason: reason.trim() } : {})),
+  history: (page = 1, limit = 10) =>
+    apiClient.get<PaginatedRides & { success: boolean }>('/rides/history', { params: { page, limit } }).then(r => r.data)
 };

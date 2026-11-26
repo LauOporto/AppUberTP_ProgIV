@@ -1,44 +1,85 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Navigation, Power, RefreshCw, Inbox, X } from 'lucide-react';
-import type { Coordinates, Ride, RideStatus } from '../types';
-import { PLACES, distanceMeters, formatCoords, jitter, stepTowards } from '../lib/places';
-import { formatMoney, formatTime, shortId } from '../lib/format';
-import { rideService } from '../services/rideService';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Navigation, Power, Inbox, X, Radio, ShieldAlert } from 'lucide-react';
+import type { Coordinates, DriverSummary, Offer, Ride } from '../types';
+import { PLACES, formatCoords, jitter, stepTowards } from '../lib/places';
+import { formatCents, formatMeters, formatSeconds, formatTime } from '../lib/format';
+import { isActive, rideService } from '../services/rideService';
 import { driverService } from '../services/driverService';
 import { parseApiError, type ApiErrorInfo } from '../services/api';
 import { usePolling } from '../hooks/usePolling';
+import { useRideChannel, useSocketEvent } from '../hooks/useRealtime';
 import { RideDetails } from '../components/ride/RideDetails';
 import { Button, Card, Empty, ErrorAlert, inputClass } from '../components/common/ui';
 
-const POLL_MS = 3000;
-/** Cada cuánto se reporta la ubicación en modo automático. El backend limita a 60 reportes/min por chofer. */
-const LOCATION_EVERY_MS = 5000;
+/** Cada cuánto se reporta la ubicación en modo automático (§6.4 sugiere 2 a 5 s). */
+const LOCATION_EVERY_MS = 3000;
 
-type NextStep = { status: Exclude<RideStatus, 'REQUESTED' | 'CANCELLED'>; label: string };
-const NEXT_STEP: Partial<Record<RideStatus, NextStep>> = {
-  ACCEPTED: { status: 'DRIVER_ARRIVED', label: 'Llegué al origen' },
-  DRIVER_ARRIVED: { status: 'IN_PROGRESS', label: 'Iniciar viaje' },
-  IN_PROGRESS: { status: 'COMPLETED', label: 'Finalizar viaje' }
+type Step = { action: 'enRoute' | 'start' | 'complete'; label: string };
+const NEXT_STEP: Partial<Record<Ride['status'], Step>> = {
+  ASSIGNED: { action: 'enRoute', label: 'Voy en camino' },
+  DRIVER_EN_ROUTE: { action: 'start', label: 'Pasajero a bordo: iniciar' },
+  IN_PROGRESS: { action: 'complete', label: 'Finalizar viaje' }
 };
 
+function Countdown({ until }: { until: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, []);
+  const left = Math.max(0, Math.ceil((new Date(until).getTime() - now) / 1000));
+  return <span className={`font-mono font-semibold ${left <= 5 ? 'text-rose-600' : 'text-slate-700'}`}>{left}s</span>;
+}
+
 export function DriverPage() {
-  const [online, setOnline] = useState<boolean | null>(null);
+  const [me, setMe] = useState<DriverSummary | null>(null);
   const [position, setPosition] = useState<Coordinates>(PLACES[0].location);
   const [autoReport, setAutoReport] = useState(false);
   const [lastReport, setLastReport] = useState<{ at: string; ok: boolean; count: number } | null>(null);
-  const [pending, setPending] = useState<Ride[]>([]);
-  const [activeRide, setActiveRide] = useState<Ride | null>(null);
-  const [finishedRide, setFinishedRide] = useState<Ride | null>(null);
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [initialRide, setInitialRide] = useState<Ride | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<ApiErrorInfo | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
-  const lastActiveId = useRef<string | null>(null);
-  // El simulador de movimiento corre en un timer: lee posición y viaje desde refs para no usar valores viejos.
+
+  const { ride, connected } = useRideChannel(initialRide?.id ?? null, initialRide);
+  const active = ride !== null && isActive(ride.status);
+
   const positionRef = useRef(position);
-  const activeRef = useRef(activeRide);
+  const rideRef = useRef(ride);
   useLayoutEffect(() => {
     positionRef.current = position;
-    activeRef.current = activeRide;
+    rideRef.current = ride;
+  });
+
+  const refresh = useCallback(async () => {
+    const [profile, pending, current] = await Promise.all([driverService.me(), driverService.offers(), rideService.active()]);
+    setMe(profile);
+    setOffers(pending);
+    if (current) setInitialRide(current);
+  }, []);
+
+  useEffect(() => {
+    refresh().catch(err => setError(parseApiError(err)));
+  }, [refresh]);
+
+  // Respaldo por si se perdió un evento: el estado de verdad está en el servidor.
+  usePolling(async () => {
+    try {
+      setOffers(await driverService.offers());
+      setMe(await driverService.me());
+    } catch {
+      /* los errores se muestran en las acciones */
+    }
+  }, 10_000);
+
+  // Ofertas en tiempo real.
+  useSocketEvent<Offer>('offer:new', offer => setOffers(list => (list.some(o => o.id === offer.id) ? list : [...list, offer])));
+  useSocketEvent<{ offerId: string; reason: string }>('offer:closed', event => {
+    setOffers(list => list.filter(o => o.id !== event.offerId));
+    const reasons: Record<string, string> = { EXPIRED: 'venció', TAKEN: 'la tomó otro chofer', RIDE_CANCELLED: 'el pasajero canceló' };
+    setNotice(`Una oferta se cerró: ${reasons[event.reason] ?? event.reason}.`);
   });
 
   const run = async (key: string, fn: () => Promise<void>) => {
@@ -53,24 +94,6 @@ export function DriverPage() {
     }
   };
 
-  // Viajes pendientes + viaje activo propio.
-  usePolling(async () => {
-    try {
-      const [ride, list] = await Promise.all([rideService.getActiveRide(), rideService.getPendingRides()]);
-      setActiveRide(ride);
-      setPending(list);
-      if (ride) {
-        lastActiveId.current = ride.id;
-      } else if (lastActiveId.current) {
-        const id = lastActiveId.current;
-        lastActiveId.current = null;
-        setFinishedRide(await rideService.getRide(id));
-      }
-    } catch (err) {
-      setError(parseApiError(err));
-    }
-  }, POLL_MS);
-
   const sendLocation = async (loc: Coordinates) => {
     try {
       await driverService.sendLocation(loc);
@@ -82,17 +105,18 @@ export function DriverPage() {
     }
   };
 
-  // Simulación de movimiento: sin viaje, el chofer "da vueltas"; con viaje, avanza hacia el origen
-  // (ACCEPTED) o hacia el destino (IN_PROGRESS).
+  // Simulación de movimiento: sin viaje da vueltas; con viaje va hacia el origen y después hacia el destino.
   usePolling(
     async () => {
-      const ride = activeRef.current;
+      const current = rideRef.current;
       const here = positionRef.current;
-      let next: Coordinates;
-      if (ride?.status === 'ACCEPTED') next = stepTowards(here, ride.originLocation, 0.35);
-      else if (ride?.status === 'IN_PROGRESS') next = stepTowards(here, ride.destinationLocation, 0.25);
-      else if (ride?.status === 'DRIVER_ARRIVED') next = here;
-      else next = jitter(here, 120);
+      const target =
+        current?.status === 'ASSIGNED' || current?.status === 'DRIVER_EN_ROUTE'
+          ? current.origin
+          : current?.status === 'IN_PROGRESS'
+            ? current.destination
+            : null;
+      const next = target ? stepTowards(here, target, 0.3) : jitter(here, 120);
       setPosition(next);
       await sendLocation(next);
     },
@@ -103,55 +127,82 @@ export function DriverPage() {
   const toggleOnline = (value: boolean) =>
     run('online', async () => {
       await driverService.setOnline(value);
-      setOnline(value);
-      if (!value) setAutoReport(false);
+      if (value) {
+        await sendLocation(positionRef.current);
+        setAutoReport(true);
+      } else {
+        setAutoReport(false);
+      }
+      setMe(await driverService.me());
     });
 
   const accept = (rideId: string) =>
     run(`accept:${rideId}`, async () => {
-      const ride = await rideService.acceptRide(rideId);
-      setActiveRide(ride);
-      setFinishedRide(null);
-      lastActiveId.current = ride.id;
-      setPending(p => p.filter(r => r.id !== rideId));
+      setInitialRide(await rideService.accept(rideId));
+      setOffers(list => list.filter(o => o.rideId !== rideId));
+      setMe(await driverService.me());
     });
 
-  const advance = (status: Exclude<RideStatus, 'REQUESTED'>) =>
+  const reject = (rideId: string) =>
+    run(`reject:${rideId}`, async () => {
+      await rideService.reject(rideId);
+      setOffers(list => list.filter(o => o.rideId !== rideId));
+    });
+
+  const advance = (action: Step['action']) =>
     run('advance', async () => {
-      if (!activeRide) return;
-      const ride = await rideService.updateRideStatus(
-        activeRide.id,
-        status,
-        status === 'CANCELLED' ? cancelReason.trim() || undefined : undefined
-      );
-      if (status === 'COMPLETED' || status === 'CANCELLED') {
-        lastActiveId.current = null;
-        setActiveRide(null);
-        setFinishedRide(ride);
-        setCancelReason('');
-      } else {
-        setActiveRide(ride);
-      }
+      if (!ride) return;
+      setInitialRide(await rideService[action](ride.id));
+      if (action === 'complete') setMe(await driverService.me());
     });
 
-  const next = activeRide ? NEXT_STEP[activeRide.status] : undefined;
+  const cancel = () =>
+    run('cancel', async () => {
+      if (!ride) return;
+      setInitialRide(await rideService.cancel(ride.id, cancelReason));
+      setCancelReason('');
+      setMe(await driverService.me());
+    });
+
+  const next = active && ride ? NEXT_STEP[ride.status] : undefined;
+  const availabilityLabel = { OFFLINE: 'fuera de línea', AVAILABLE: 'disponible', BUSY: 'en un viaje' } as const;
 
   return (
     <div className="grid lg:grid-cols-2 gap-4 items-start">
       <div className="space-y-4">
-        <Card title={<><Power className="w-4 h-4" /> Disponibilidad</>}>
+        <Card
+          title={<><Power className="w-4 h-4" /> Mi estado</>}
+          actions={
+            <span className={`text-xs flex items-center gap-1 ${connected ? 'text-emerald-600' : 'text-rose-600'}`}>
+              <Radio className="w-3 h-3" /> {connected ? 'en vivo' : 'sin conexión en vivo'}
+            </span>
+          }
+        >
+          {me && me.approvalStatus !== 'APPROVED' && (
+            <div className="mb-3 rounded-lg bg-amber-50 border border-amber-200 p-2 text-sm text-amber-800 flex gap-2">
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Tu cuenta está <strong>{me.approvalStatus === 'PENDING' ? 'pendiente de habilitación' : 'suspendida'}</strong>. Un
+                administrador tiene que habilitarla (pantalla "Admin").
+              </span>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="success" onClick={() => toggleOnline(true)} loading={busy === 'online'} disabled={online === true}>
+            <Button variant="success" onClick={() => toggleOnline(true)} loading={busy === 'online'} disabled={me?.availability !== 'OFFLINE'}>
               Conectarme
             </Button>
-            <Button variant="secondary" onClick={() => toggleOnline(false)} disabled={online === false}>
+            <Button variant="secondary" onClick={() => toggleOnline(false)} disabled={me?.availability !== 'AVAILABLE'}>
               Desconectarme
             </Button>
             <span className="text-sm text-slate-600">
-              Estado:{' '}
-              <strong>{online === null ? 'sin informar en esta sesión' : online ? 'disponible' : 'no disponible'}</strong>
+              Estado: <strong>{me ? availabilityLabel[me.availability] : '…'}</strong>
             </span>
           </div>
+          {me && (
+            <p className="text-xs text-slate-500 mt-2">
+              {me.vehicleModel} {me.vehicleColor} · <code>{me.vehiclePlate}</code>
+            </p>
+          )}
         </Card>
 
         <Card title={<><Navigation className="w-4 h-4" /> Ubicación</>}>
@@ -183,11 +234,11 @@ export function DriverPage() {
             </div>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={autoReport} onChange={e => setAutoReport(e.target.checked)} />
-              Reportar automáticamente cada {LOCATION_EVERY_MS / 1000} s (simula movimiento)
+              Reportar cada {LOCATION_EVERY_MS / 1000} s (simula movimiento)
             </label>
             <p className="text-xs text-slate-500">
-              Para aparecer en la cotización del pasajero hay que haber reportado ubicación en los últimos 30 s y
-              estar a menos de 5 km del origen.
+              Para recibir ofertas: estar disponible y haber reportado ubicación hace poco, cerca del origen del viaje. Si
+              no respondés (o cerrás la pestaña), la oferta igual vence y pasa al siguiente chofer.
             </p>
             {lastReport && (
               <p className={`text-xs ${lastReport.ok ? 'text-emerald-700' : 'text-rose-700'}`}>
@@ -196,73 +247,77 @@ export function DriverPage() {
             )}
           </div>
         </Card>
+        {notice && (
+          <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700 flex justify-between">
+            {notice}
+            <button onClick={() => setNotice(null)} className="text-slate-400" aria-label="Cerrar">
+              ×
+            </button>
+          </div>
+        )}
         <ErrorAlert error={error} onClose={() => setError(null)} />
       </div>
 
       <div className="space-y-4">
-        <Card title="Mi viaje actual">
-          {activeRide ? (
-            <div className="space-y-4">
-              <RideDetails ride={activeRide} />
-              <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
-                {next && (
-                  <Button variant="success" onClick={() => advance(next.status)} loading={busy === 'advance'}>
-                    {next.label}
-                  </Button>
-                )}
-                {activeRide.status !== 'IN_PROGRESS' && (
-                  <div className="flex gap-2 flex-1 min-w-60">
-                    <input
-                      className={inputClass}
-                      placeholder="Motivo (opcional)"
-                      value={cancelReason}
-                      onChange={e => setCancelReason(e.target.value)}
-                    />
-                    <Button variant="danger" onClick={() => advance('CANCELLED')} disabled={busy === 'advance'}>
-                      <X className="w-4 h-4" /> Cancelar
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <Empty>No tenés un viaje asignado.</Empty>
-          )}
-        </Card>
-
-        {finishedRide && !activeRide && (
-          <Card title="Último viaje" actions={<Button variant="secondary" onClick={() => setFinishedRide(null)}>Ocultar</Button>}>
-            <RideDetails ride={finishedRide} />
-          </Card>
-        )}
-
-        <Card
-          title={<><Inbox className="w-4 h-4" /> Viajes pendientes ({pending.length})</>}
-          actions={<span className="text-xs text-slate-400 flex items-center gap-1"><RefreshCw className="w-3 h-3" /> cada {POLL_MS / 1000} s</span>}
-        >
-          {pending.length === 0 ? (
-            <Empty>No hay viajes esperando chofer.</Empty>
+        <Card title={<><Inbox className="w-4 h-4" /> Ofertas ({offers.length})</>}>
+          {offers.length === 0 ? (
+            <Empty>No tenés ofertas pendientes.</Empty>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {pending.map(r => (
-                <li key={r.id} className="py-2 flex items-center justify-between gap-3">
-                  <div className="text-sm min-w-0">
-                    <p className="font-medium truncate">
-                      {r.originAddress} → {r.destinationAddress}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {formatMoney(r.fareAmount)} · {r.estimatedDistanceKm} km · a{' '}
-                      {(distanceMeters(position, r.originLocation) / 1000).toFixed(1)} km de vos · pedido{' '}
-                      {formatTime(r.requestedAt)} · <span className="font-mono">{shortId(r.id)}</span>
-                    </p>
+              {offers.map(o => (
+                <li key={o.id} className="py-2 space-y-2">
+                  <div className="flex items-start justify-between gap-2 text-sm">
+                    <div>
+                      <p className="font-medium">
+                        {o.ride.origin.address} → {o.ride.destination.address}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {formatCents(o.ride.estimatedFareCents)} · {formatMeters(o.ride.estimatedDistanceMeters)} ·{' '}
+                        {formatSeconds(o.ride.estimatedDurationSeconds)} · estás a {formatMeters(o.distanceMeters)} · tanda {o.wave}
+                      </p>
+                    </div>
+                    <span className="text-xs text-slate-500 whitespace-nowrap">
+                      vence en <Countdown until={o.expiresAt} />
+                    </span>
                   </div>
-                  {/* No se deshabilita con viaje activo a propósito: así se ve el rechazo del backend (409). */}
-                  <Button onClick={() => accept(r.id)} loading={busy === `accept:${r.id}`}>
-                    Aceptar
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button variant="success" onClick={() => accept(o.rideId)} loading={busy === `accept:${o.rideId}`}>
+                      Aceptar
+                    </Button>
+                    <Button variant="secondary" onClick={() => reject(o.rideId)} loading={busy === `reject:${o.rideId}`}>
+                      Rechazar
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>
+          )}
+        </Card>
+
+        <Card title={active ? 'Mi viaje actual' : 'Último viaje'}>
+          {ride ? (
+            <div className="space-y-4">
+              <RideDetails ride={ride} />
+              {active && (
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+                  {next && (
+                    <Button variant="success" onClick={() => advance(next.action)} loading={busy === 'advance'}>
+                      {next.label}
+                    </Button>
+                  )}
+                  {ride.status !== 'IN_PROGRESS' && (
+                    <div className="flex gap-2 flex-1 min-w-60">
+                      <input className={inputClass} placeholder="Motivo (opcional)" value={cancelReason} onChange={e => setCancelReason(e.target.value)} />
+                      <Button variant="danger" onClick={cancel} loading={busy === 'cancel'}>
+                        <X className="w-4 h-4" /> Cancelar
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <Empty>No tenés un viaje asignado.</Empty>
           )}
         </Card>
       </div>

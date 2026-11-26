@@ -4,7 +4,7 @@ import { parseApiError, type ApiErrorInfo } from '../services/api';
 import { StatusBadge } from '../components/common/Badge';
 import { RideDetails } from '../components/ride/RideDetails';
 import { Button, Card, Empty, ErrorAlert } from '../components/common/ui';
-import { formatDateTime, formatMoney } from '../lib/format';
+import { formatCents, formatDateTime } from '../lib/format';
 import type { Ride } from '../types';
 
 const PAGE_SIZE = 10;
@@ -18,7 +18,7 @@ export function HistoryPage() {
   useEffect(() => {
     let cancelled = false;
     rideService
-      .getRideHistory(page, PAGE_SIZE)
+      .history(page, PAGE_SIZE)
       .then(r => !cancelled && setResult(r))
       .catch(err => !cancelled && setError(parseApiError(err)));
     return () => {
@@ -53,9 +53,9 @@ export function HistoryPage() {
                     >
                       <td className="py-2 pr-2 whitespace-nowrap">{formatDateTime(r.requestedAt)}</td>
                       <td className="py-2 pr-2">
-                        {r.originAddress} → {r.destinationAddress}
+                        {r.origin.address} → {r.destination.address}
                       </td>
-                      <td className="py-2 pr-2 whitespace-nowrap">{formatMoney(r.fareAmount)}</td>
+                      <td className="py-2 pr-2 whitespace-nowrap">{formatCents(r.finalFareCents ?? r.estimatedFareCents)}</td>
                       <td className="py-2">
                         <StatusBadge status={r.status} />
                       </td>

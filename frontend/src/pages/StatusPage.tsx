@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { systemService, type ProbeResult } from '../services/systemService';
-import { driverService, type LiveDriver } from '../services/driverService';
 import { usePolling } from '../hooks/usePolling';
-import { Card, Empty } from '../components/common/ui';
-import { formatCoords } from '../lib/places';
-import { formatTime, shortId } from '../lib/format';
+import { Card } from '../components/common/ui';
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000';
 
@@ -36,18 +33,12 @@ export function StatusPage() {
   const [health, setHealth] = useState<ProbeResult | null>(null);
   const [ready, setReady] = useState<ProbeResult | null>(null);
   const [info, setInfo] = useState<ProbeResult | null>(null);
-  const [drivers, setDrivers] = useState<LiveDriver[] | null>(null);
 
   usePolling(async () => {
     const [h, r, i] = await Promise.all([systemService.health(), systemService.ready(), systemService.info()]);
     setHealth(h);
     setReady(r);
     setInfo(i);
-    try {
-      setDrivers(await driverService.getLiveDrivers());
-    } catch {
-      setDrivers(null);
-    }
   }, 5000, true);
 
   return (
@@ -71,38 +62,12 @@ export function StatusPage() {
         <Probe title="GET /health" description="Liveness: el proceso responde. No consulta nada externo." result={health} />
         <Probe
           title="GET /ready"
-          description="Readiness: PostgreSQL conectado y migrado + almacén de presencia. 503 si falta algo (p. ej. sin docker compose up)."
+          description="Readiness: PostgreSQL conectado y sin migraciones pendientes. 503 si falta algo (p. ej. sin docker compose up o sin npm run setup)."
           result={ready}
         />
         <Probe title="GET /info" description="Metadatos de la API." result={info} />
       </div>
 
-      <Card title={`Choferes en vivo (GET /api/v1/driver/available)${drivers ? ` · ${drivers.length}` : ''}`}>
-        {!drivers || drivers.length === 0 ? (
-          <Empty>Ningún chofer reportó ubicación todavía.</Empty>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-slate-500 border-b">
-                <th className="py-2">Chofer</th>
-                <th className="py-2">Ubicación</th>
-                <th className="py-2">Disponible</th>
-                <th className="py-2">Actualizado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {drivers.map(d => (
-                <tr key={d.driverId} className="border-b border-slate-100">
-                  <td className="py-1.5 font-mono">{shortId(d.driverId)}</td>
-                  <td className="py-1.5 font-mono text-xs">{formatCoords(d.location)}</td>
-                  <td className="py-1.5">{d.isAvailable ? 'sí' : 'no'}</td>
-                  <td className="py-1.5">{formatTime(d.updatedAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
     </div>
   );
 }

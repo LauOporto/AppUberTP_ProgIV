@@ -122,6 +122,11 @@ export function RegisterPage() {
             </div>
           )}
 
+          {kind === 'DRIVER' && (
+            <p className="text-xs text-slate-500">
+              La cuenta de chofer queda pendiente hasta que un administrador la habilita (pantalla "Admin").
+            </p>
+          )}
           {/* Sin validación en el cliente a propósito: los errores que se ven son los del backend (zod). */}
           <ErrorAlert error={error} onClose={() => setError(null)} />
           <Button type="submit" loading={loading} className="w-full">

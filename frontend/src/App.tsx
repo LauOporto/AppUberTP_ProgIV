@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SocketProvider } from './context/SocketContext';
 import { Navbar } from './components/common/Navbar';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -8,6 +9,8 @@ import { PassengerPage } from './pages/PassengerPage';
 import { DriverPage } from './pages/DriverPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { StatusPage } from './pages/StatusPage';
+import { OperatorPage } from './pages/OperatorPage';
+import { AdminPage } from './pages/AdminPage';
 import { homeFor } from './routes';
 import type { UserRole } from './types';
 
@@ -32,6 +35,7 @@ function Home() {
 export default function App() {
   return (
     <AuthProvider>
+      <SocketProvider>
       <BrowserRouter>
         <div className="min-h-screen bg-slate-100 text-slate-900">
           <Navbar />
@@ -43,12 +47,15 @@ export default function App() {
               <Route path="/estado" element={<StatusPage />} />
               <Route path="/pasajero" element={<RequireRole roles={['PASSENGER']}><PassengerPage /></RequireRole>} />
               <Route path="/chofer" element={<RequireRole roles={['DRIVER']}><DriverPage /></RequireRole>} />
-              <Route path="/historial" element={<RequireRole><HistoryPage /></RequireRole>} />
+              <Route path="/historial" element={<RequireRole roles={['PASSENGER', 'DRIVER']}><HistoryPage /></RequireRole>} />
+              <Route path="/operador" element={<RequireRole roles={['OPERATOR', 'ADMIN']}><OperatorPage /></RequireRole>} />
+              <Route path="/admin" element={<RequireRole roles={['ADMIN']}><AdminPage /></RequireRole>} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
         </div>
       </BrowserRouter>
+      </SocketProvider>
     </AuthProvider>
   );
 }

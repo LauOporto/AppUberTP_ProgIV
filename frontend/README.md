@@ -1,42 +1,49 @@
 # Frontend de prueba (React + Vite)
 
-SPA mínima para **probar el backend a mano**. El frontend no es parte de lo que evalúa la cátedra: no tiene lógica
-de negocio ni valida permisos (todo eso lo decide el backend). Los errores que muestra son los `problem+json` del
-backend, con su `code` y `requestId`.
+Interfaz mínima para **probar y mostrar el backend** (el enunciado la permite para la demo, §1.4; no suma nota).
+No tiene lógica de negocio ni valida permisos: todo lo decide el backend. Los errores que muestra son los
+`problem+json` del backend, con su `code` y `requestId`.
 
 ## Levantarlo
 
 ```bash
-npm run dev            # desde la raíz: backend (3000) + frontend (5173)
+npm run setup          # desde la raíz, una vez: migraciones + usuarios de prueba
+npm run dev            # backend (3000) + frontend (5173)
 ```
 
-Abrir http://localhost:5173. Vite reenvía `/api`, `/health`, `/ready` e `/info` al backend (no hace falta CORS).
+Abrir http://localhost:5173. Vite reenvía `/api`, `/health`, `/ready` e `/info` al backend. El tiempo real
+(Socket.IO) se conecta directo a `http://localhost:3000` (`VITE_SOCKET_URL`).
 
 ## Probar un viaje completo
 
-La sesión se guarda en `sessionStorage`: **cada pestaña tiene su propia sesión**.
+La sesión se guarda en `sessionStorage`: **cada pestaña tiene su propia sesión**. Usuarios de `npm run seed`,
+todos con contraseña `Demo1234!`.
 
-1. Pestaña A → "Pasajero demo" → elegir origen/destino → **Cotizar** → **Pedir viaje**.
-2. Pestaña B → "Chofer demo" → en "Viajes pendientes", **Aceptar**.
-3. Pestaña B → **Llegué al origen** → **Iniciar viaje** → **Finalizar viaje**.
-   La pestaña A se actualiza sola (consulta `/rides/active` cada 3 s).
+1. Pestaña A → **Chofer 1** → queda disponible y reportando ubicación.
+2. Pestaña B → **Pasajera 1** → Cotizar → **Pedir viaje**.
+3. En la pestaña A aparece la **oferta en vivo** con cuenta regresiva → Aceptar → Voy en camino → Iniciar → Finalizar.
+   La pestaña B ve cada cambio y la posición del chofer en tiempo real. Al final: tarifa final (contra la estimada)
+   y cobro simulado.
 
-Usuarios semilla (repositorios en memoria del backend): `pasajero@utn.edu.ar`, `conductor@utn.edu.ar`,
-`admin@utn.edu.ar`, contraseña `Password123!`. Se pierden al reiniciar el backend.
+## Qué más se puede mostrar
 
-Otras cosas para probar:
+| Caso | Cómo |
+|---|---|
+| Oferta que vence y pasa al siguiente (§6.8) | Dos choferes conectados cerca del origen. El más cercano no responde (o cierra la pestaña): a los 20 s la oferta vence en el servidor y le llega al otro. |
+| Sin choferes disponibles | Pedir un viaje sin choferes conectados: a los 60 s pasa a `NO_DRIVERS_AVAILABLE`. |
+| Cancelación por soporte | **Operador** → Viajes en curso → elegir un viaje → cancelar (el motivo es obligatorio). |
+| Habilitar choferes | Registrar un chofer nuevo (queda pendiente y no puede conectarse) → **Admin** → Habilitar. |
+| Nueva tarifa | **Admin** → cambiar valores → se crea una versión nueva; los viajes ya cotizados conservan la suya. |
+| Reglas del backend | Pedir un segundo viaje (409), coordenadas fuera de rango con "Otra" (400 con el campo). |
+| Estado | `/health`, `/ready` (pestaña "Estado"). |
 
-- **Choferes cercanos en la cotización:** en el panel del chofer activar "Reportar automáticamente". La cotización
-  solo cuenta choferes con reporte en los últimos 30 s y a menos de 5 km.
-- **Varios choferes:** Registro → Chofer → "Autocompletar" crea uno nuevo en cada pestaña.
-- **Reglas del backend:** pedir un segundo viaje con uno activo (409), aceptar teniendo un viaje (409), coordenadas
-  fuera de rango con "Otra (coordenadas a mano)" (400 con el campo inválido).
-- **Estado:** `/health`, `/ready` y los choferes en vivo.
+## Tiempo real y reconexión
 
-## Limitaciones conocidas
+Cada pantalla se suscribe a su viaje (`ride:subscribe`) y recibe el estado completo en la respuesta. Si se corta la
+conexión, Socket.IO reconecta solo y la pantalla vuelve a suscribirse: recupera el estado actual aunque se hayan
+perdido eventos. Además hay un respaldo por polling cada 10–15 s en las listas (ofertas, panel del operador).
+
+## Limitaciones
 
 - Sin mapa: los lugares son una lista fija de puntos de Resistencia.
-- Polling en lugar de WebSocket: el backend todavía no emite eventos de viaje por Socket.IO.
-- Los estados del viaje son los que maneja hoy la API (`ACCEPTED`, `DRIVER_ARRIVED`…), no los de la máquina de
-  estados del dominio (`ASSIGNED`, `DRIVER_EN_ROUTE`…). Cuando la API pase a esos estados, actualizar
-  `src/types/index.ts`, `src/lib/rideStatus.ts` y `NEXT_STEP` en `src/pages/DriverPage.tsx`.
+- Los tokens se guardan en `sessionStorage` (vulnerable a XSS; aceptable para una interfaz de prueba).

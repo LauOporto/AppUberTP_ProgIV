@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 
 /**
  * Ejecuta `fn` ahora y cada `intervalMs` mientras `enabled` sea true.
- * Se usa polling porque el backend todavía no emite eventos de viaje por Socket.IO
- * (los métodos notify* del gateway existen pero nadie los llama).
+ * Es el respaldo del tiempo real: los cambios llegan por Socket.IO, y esto cubre eventos perdidos.
  * No solapa ejecuciones: si una tarda más que el intervalo, la siguiente espera.
  */
 export function usePolling(fn: () => Promise<void> | void, intervalMs: number, enabled = true): void {

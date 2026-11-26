@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { Car, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-const ROLE_LABEL = { PASSENGER: 'Pasajero', DRIVER: 'Chofer', ADMIN: 'Admin' } as const;
+const ROLE_LABEL = { PASSENGER: 'Pasajero', DRIVER: 'Chofer', OPERATOR: 'Operador', ADMIN: 'Admin' } as const;
 
 function Item({ to, children }: { to: string; children: string }) {
   return (
@@ -36,7 +36,9 @@ export function Navbar() {
         <nav className="flex items-center gap-1 overflow-x-auto">
           {role === 'PASSENGER' && <Item to="/pasajero">Pedir viaje</Item>}
           {role === 'DRIVER' && <Item to="/chofer">Panel chofer</Item>}
-          {user && <Item to="/historial">Historial</Item>}
+          {(role === 'OPERATOR' || role === 'ADMIN') && <Item to="/operador">Viajes en curso</Item>}
+          {role === 'ADMIN' && <Item to="/admin">Admin</Item>}
+          {(role === 'PASSENGER' || role === 'DRIVER') && <Item to="/historial">Historial</Item>}
           <Item to="/estado">Estado</Item>
         </nav>
 

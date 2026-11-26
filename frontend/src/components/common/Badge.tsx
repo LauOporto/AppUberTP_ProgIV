@@ -3,11 +3,14 @@ import { STATUS_LABELS } from '../../lib/rideStatus';
 
 const STYLES: Record<RideStatus, string> = {
   REQUESTED: 'bg-amber-100 text-amber-800 border-amber-300',
-  ACCEPTED: 'bg-blue-100 text-blue-800 border-blue-300',
-  DRIVER_ARRIVED: 'bg-purple-100 text-purple-800 border-purple-300',
+  ASSIGNED: 'bg-blue-100 text-blue-800 border-blue-300',
+  DRIVER_EN_ROUTE: 'bg-purple-100 text-purple-800 border-purple-300',
   IN_PROGRESS: 'bg-indigo-100 text-indigo-800 border-indigo-300',
   COMPLETED: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-  CANCELLED: 'bg-rose-100 text-rose-800 border-rose-300'
+  CANCELLED_BY_PASSENGER: 'bg-rose-100 text-rose-800 border-rose-300',
+  CANCELLED_BY_DRIVER: 'bg-rose-100 text-rose-800 border-rose-300',
+  CANCELLED_BY_OPERATOR: 'bg-rose-100 text-rose-800 border-rose-300',
+  NO_DRIVERS_AVAILABLE: 'bg-slate-200 text-slate-700 border-slate-300'
 };
 
 export function StatusBadge({ status }: { status: RideStatus }) {
