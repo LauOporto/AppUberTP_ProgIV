@@ -18,6 +18,16 @@ const secret = () => required().min(32, 'debe tener al menos 32 caracteres');
 
 const positiveInt = (defaultValue: number) => z.coerce.number().int().positive().default(defaultValue);
 
+/**
+ * Variable opcional donde "definida pero vacía" cuenta como NO definida. docker compose pasa `VAR: ${VAR:-}` como
+ * cadena vacía cuando la variable no está en .env; sin esto, una opcional vacía fallaría su validación.
+ */
+const optional = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess(value => (typeof value === 'string' && value.trim() === '' ? undefined : value), schema.optional());
+
+/** Formato de OTEL_EXPORTER_OTLP_HEADERS según la especificación de OpenTelemetry: `clave=valor,clave2=valor2`. */
+const OTLP_HEADERS = /^\s*[^=,\s]+=[^,]+(,\s*[^=,\s]+=[^,]+)*\s*$/;
+
 const duration = (defaultValue: string) =>
   z
     .string()
@@ -50,7 +60,12 @@ const EnvSchema = z
     LOCATION_RATE_LIMIT_PER_MINUTE: positiveInt(60),
     RIDE_RATE_LIMIT_PER_MINUTE: positiveInt(30),
     // Opcional: si se define, /metrics exige `Authorization: Bearer <token>`; si no, solo acepta loopback.
-    METRICS_TOKEN: z.string().trim().min(16, 'debe tener al menos 16 caracteres').optional(),
+    METRICS_TOKEN: optional(z.string().trim().min(16, 'debe tener al menos 16 caracteres')),
+    // Trazas OpenTelemetry (Tema 6). Sin endpoint, el SDK ni se carga (src/instrumentation.ts). Las tres variables
+    // son las ESTÁNDAR de OpenTelemetry: el exportador OTLP las lee él mismo; acá solo se validan al arrancar.
+    OTEL_EXPORTER_OTLP_ENDPOINT: optional(z.string().trim().url('debe ser una URL, p. ej. https://otlp-gateway-prod-sa-east-1.grafana.net/otlp')),
+    OTEL_EXPORTER_OTLP_HEADERS: optional(z.string().regex(OTLP_HEADERS, 'formato esperado: clave=valor[,clave=valor], p. ej. Authorization=Basic%20<base64>')),
+    OTEL_SERVICE_NAME: optional(z.string().trim().max(100)).transform(value => value ?? 'utndrive-backend'),
     SHUTDOWN_TIMEOUT_MS: positiveInt(10_000),
     // Tarea pesada (§6.6, ADR-0005): `optimized` en uso normal; `naive` solo para medir y comparar.
     LOCATION_MODE: z.enum(['naive', 'optimized']).default('optimized'),
@@ -87,6 +102,8 @@ export interface EnvironmentConfig {
   security: { bcryptCost: number };
   rateLimit: { windowMs: number; max: number; authMax: number; locationPerMinute: number; ridePerMinute: number };
   metrics: { token: string | undefined };
+  /** Trazas OpenTelemetry: `enabled` solo si hay endpoint OTLP configurado. */
+  tracing: { enabled: boolean; endpoint: string | undefined; serviceName: string };
   shutdownTimeoutMs: number;
   location: { mode: 'naive' | 'optimized'; gridCellMeters: number };
   dispatch: {
@@ -149,6 +166,11 @@ export function parseEnvironment(env: Record<string, string | undefined>): Envir
       ridePerMinute: e.RIDE_RATE_LIMIT_PER_MINUTE
     },
     metrics: { token: e.METRICS_TOKEN },
+    tracing: {
+      enabled: e.OTEL_EXPORTER_OTLP_ENDPOINT !== undefined,
+      endpoint: e.OTEL_EXPORTER_OTLP_ENDPOINT,
+      serviceName: e.OTEL_SERVICE_NAME
+    },
     shutdownTimeoutMs: e.SHUTDOWN_TIMEOUT_MS,
     location: { mode: e.LOCATION_MODE, gridCellMeters: e.LOCATION_GRID_CELL_METERS },
     dispatch: {

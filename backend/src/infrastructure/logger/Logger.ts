@@ -1,3 +1,4 @@
+import { isSpanContextValid, trace } from '@opentelemetry/api';
 import { currentRequestContext } from '../observability/requestContext.js';
 
 export type LogLevel = 'info' | 'warn' | 'error' | 'debug';
@@ -13,6 +14,12 @@ export interface StructuredLog {
   message: string;
   requestId?: string;
   userId?: string;
+  /**
+   * Trazas (Tema 6): si hay un span de OpenTelemetry activo, su traza. Con esto, desde una línea de log en Loki se
+   * salta a la traza completa en Tempo (y al revés). Con las trazas deshabilitadas no hay span y el campo no aparece.
+   */
+  traceId?: string;
+  spanId?: string;
   context?: string;
   data?: Record<string, unknown>;
   error?: {
@@ -31,12 +38,16 @@ class LoggerService {
     err?: Error
   ): StructuredLog {
     const request = currentRequestContext();
+    // Sin SDK registrado, la API de OpenTelemetry es no-op: getActiveSpan() devuelve undefined y esto no cuesta nada.
+    const span = trace.getActiveSpan()?.spanContext();
+    const traced = span && isSpanContextValid(span) ? span : undefined;
     return {
       timestamp: new Date().toISOString(),
       level,
       message,
       ...(request && { requestId: request.requestId }),
       ...(request?.userId && { userId: request.userId }),
+      ...(traced && { traceId: traced.traceId, spanId: traced.spanId }),
       context,
       data,
       ...(err && {

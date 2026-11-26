@@ -39,4 +39,6 @@ WORKDIR /app/backend
 USER node
 EXPOSE 3000
 # `node` directo (no `npm start`): así SIGTERM le llega al proceso y funciona el apagado ordenado (Bloque 3).
-CMD ["node", "dist/server.js"]
+# --import: carga primero las trazas de OpenTelemetry (no-op si OTEL_EXPORTER_OTLP_ENDPOINT no está definido).
+# Ver src/instrumentation.ts por qué tiene que ser un --import y no el primer import de server.ts.
+CMD ["node", "--import", "./dist/instrumentation.js", "dist/server.js"]

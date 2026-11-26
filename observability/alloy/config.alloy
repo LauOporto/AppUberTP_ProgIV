@@ -1,0 +1,154 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Grafana Alloy — recolector de telemetría de UTNDrive hacia Grafana Cloud (Tema 6).
+//
+// Una sola pieza, fuera de la aplicación, cubre las tres señales:
+//   1. MÉTRICAS: scrapea GET /metrics/prometheus del backend y hace remote_write a Grafana Cloud Prometheus (Mimir).
+//   2. LOGS:     lee la salida estándar del contenedor backend (líneas JSON) por la API de Docker y la manda a Loki.
+//   3. TRAZAS:   recibe OTLP/HTTP del backend en :4318 y lo reenvía al gateway OTLP de Grafana Cloud (Tempo).
+//
+// La app no sabe a dónde va su telemetría: escribe logs a stdout, expone métricas y manda trazas a "alloy:4318".
+// Cambiar de destino (otro stack, un Loki propio) es tocar este archivo, no el código.
+//
+// Todas las credenciales salen de variables de entorno (ver .env.example y docs/observabilidad.md).
+// Se levanta con:  docker compose --profile observability up -d
+// UI de depuración (grafo de componentes y su estado): http://localhost:12345
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ═══════════════════════════ 1. MÉTRICAS ═══════════════════════════
+
+prometheus.scrape "backend" {
+  // Nombre de servicio dentro de la red de docker compose.
+  targets         = [{"__address__" = "backend:3000"}]
+  metrics_path    = "/metrics/prometheus"
+  job_name        = "utndrive-backend"
+  scrape_interval = "15s"
+
+  // Alloy NO llega desde loopback (es otro contenedor, otra IP): el backend exige METRICS_TOKEN.
+  // Tiene que ser el MISMO valor en los dos servicios (ambos lo leen del .env).
+  bearer_token = sys.env("METRICS_TOKEN")
+
+  forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+}
+
+prometheus.remote_write "grafana_cloud" {
+  endpoint {
+    // p. ej. https://prometheus-prod-40-prod-sa-east-1.grafana.net/api/prom/push
+    url = sys.env("GRAFANA_CLOUD_PROMETHEUS_URL")
+
+    basic_auth {
+      // Usuario = número de instancia de Prometheus del stack; contraseña = token de Grafana Cloud.
+      username = sys.env("GRAFANA_CLOUD_PROMETHEUS_USER")
+      password = sys.env("GRAFANA_CLOUD_API_KEY")
+    }
+  }
+}
+
+// ═══════════════════════════ 2. LOGS ═══════════════════════════
+
+// Descubre SOLO el contenedor del servicio "backend" de este compose (no los de postgres ni frontend).
+discovery.docker "backend" {
+  host = "unix:///var/run/docker.sock"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.service=backend"]
+  }
+}
+
+// Etiqueta de contenedor legible ("/uber_backend_api" → "uber_backend_api").
+discovery.relabel "backend" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "backend" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.backend.targets
+  relabel_rules = discovery.relabel.backend.rules
+  // service_name es la etiqueta que usa Grafana (Logs Drilldown) para agrupar por servicio.
+  labels        = {"service_name" = "utndrive-backend"}
+  forward_to    = [loki.process.backend.receiver]
+}
+
+// Cada línea del backend es un objeto JSON (infrastructure/logger/Logger.ts). Se extraen algunos campos:
+//   - `level` como ETIQUETA: pocos valores posibles (info/warn/error/debug/fatal), sirve para filtrar rápido.
+//   - `requestId` y `traceId` como STRUCTURED METADATA, NO como etiquetas: tienen un valor distinto por pedido.
+//     En Loki cada combinación de etiquetas es un stream; etiquetar por id crearía millones de streams (el mismo
+//     problema de cardinalidad que se evita en las métricas). La metadata estructurada se puede filtrar igual:
+//       {service_name="utndrive-backend"} | requestId="..."
+//   - la hora del evento sale del campo `timestamp` de la línea, no de cuándo la leyó Alloy.
+loki.process "backend" {
+  stage.json {
+    expressions = {level = "", requestId = "", traceId = "", timestamp = ""}
+  }
+
+  stage.labels {
+    values = {level = ""}
+  }
+
+  stage.structured_metadata {
+    values = {requestId = "", traceId = ""}
+  }
+
+  stage.timestamp {
+    source = "timestamp"
+    format = "RFC3339Nano"
+  }
+
+  forward_to = [loki.write.grafana_cloud.receiver]
+}
+
+loki.write "grafana_cloud" {
+  endpoint {
+    // p. ej. https://logs-prod-024.grafana.net/loki/api/v1/push
+    url = sys.env("GRAFANA_CLOUD_LOKI_URL")
+
+    basic_auth {
+      // Usuario = número de instancia de Loki del stack.
+      username = sys.env("GRAFANA_CLOUD_LOKI_USER")
+      password = sys.env("GRAFANA_CLOUD_API_KEY")
+    }
+  }
+}
+
+// ═══════════════════════════ 3. TRAZAS ═══════════════════════════
+
+// El backend (en Docker) exporta a http://alloy:4318 (DOCKER_OTEL_EXPORTER_OTLP_ENDPOINT en .env).
+otelcol.receiver.otlp "default" {
+  http {
+    // 0.0.0.0: escuchar en la red de compose (por defecto Alloy solo escucha en localhost).
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+// Agrupa spans en lotes antes de mandarlos: menos pedidos HTTP a Grafana Cloud.
+otelcol.processor.batch "default" {
+  output {
+    traces = [otelcol.exporter.otlphttp.grafana_cloud.input]
+  }
+}
+
+otelcol.auth.basic "grafana_cloud" {
+  client_auth {
+    // Usuario = ID de instancia del stack (el que muestra la tarjeta "OpenTelemetry" del portal).
+    username = sys.env("GRAFANA_CLOUD_OTLP_USER")
+    password = sys.env("GRAFANA_CLOUD_API_KEY")
+  }
+}
+
+otelcol.exporter.otlphttp "grafana_cloud" {
+  client {
+    // p. ej. https://otlp-gateway-prod-sa-east-1.grafana.net/otlp (el exportador agrega /v1/traces)
+    endpoint = sys.env("GRAFANA_CLOUD_OTLP_ENDPOINT")
+    auth     = otelcol.auth.basic.grafana_cloud.handler
+  }
+}
