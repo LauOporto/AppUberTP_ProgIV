@@ -1,0 +1,391 @@
+###############################################################################
+# Colección de la demo (enunciado §2.4 paso 5 y §6.8)
+#
+# Formato: REST Client de VS Code (extensión humao.rest-client). Se ejecuta en
+# orden, de arriba hacia abajo, con "Send Request" sobre cada bloque. Los tokens
+# y el id del viaje se toman de las respuestas anteriores (# @name + variables).
+# En JetBrains HTTP Client las peticiones son las mismas, pero las referencias
+# {{nombre.response.body.$...}} hay que reemplazarlas por un script
+# `> {% client.global.set(...) %}`.
+#
+# Antes: `npm run setup` (usuarios del seed, contraseña Demo1234!) y servidor
+# levantado (`npm run dev` o `npm start`). Si el servidor no está en el puerto
+# 3000, cambiar @base.
+#
+# Importante: la búsqueda de choferes solo considera posiciones de los últimos
+# 30 s (DRIVER_LOCATION_MAX_AGE_SECONDS). Mandar la ubicación del chofer (paso 3)
+# justo antes de pedir el viaje (paso 5).
+###############################################################################
+
+@base = http://localhost:3000
+@api = {{base}}/api/v1
+@password = Demo1234!
+
+# Coordenadas de la demo: UTN FRRe (Resistencia) y alrededores
+@origenLat = -27.4514
+@origenLng = -58.9866
+@destinoLat = -27.4606
+@destinoLng = -58.9839
+
+
+###############################################################################
+# 1. Operación: el proceso está vivo y listo (§4.3, Bloque 3)
+###############################################################################
+
+### 1.1 /health — liveness: responde 200 sin consultar la base
+GET {{base}}/health
+
+### 1.2 /ready — readiness: 200 solo con la base conectada y migrada (503 si no)
+GET {{base}}/ready
+
+
+###############################################################################
+# 2. Login de cada rol (tabla de roles del README). Guarda los tokens.
+###############################################################################
+
+### 2.1 Chofer 1 (habilitado)
+# @name loginChofer1
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "chofer1@demo.local", "password": "{{password}}" }
+
+### 2.2 Chofer 2 (habilitado)
+# @name loginChofer2
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "chofer2@demo.local", "password": "{{password}}" }
+
+### 2.3 Pasajera 1
+# @name loginPasajero1
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "pasajero1@demo.local", "password": "{{password}}" }
+
+### 2.4 Pasajero 2 (el "otro" pasajero de las pruebas de acceso ajeno)
+# @name loginPasajero2
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "pasajero2@demo.local", "password": "{{password}}" }
+
+### 2.5 Operador (soporte)
+# @name loginOperador
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "operador@demo.local", "password": "{{password}}" }
+
+### 2.6 Administrador
+# @name loginAdmin
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin@demo.local", "password": "{{password}}" }
+
+@tokenChofer1 = {{loginChofer1.response.body.$.data.tokens.accessToken}}
+@tokenChofer2 = {{loginChofer2.response.body.$.data.tokens.accessToken}}
+@tokenPasajero1 = {{loginPasajero1.response.body.$.data.tokens.accessToken}}
+@tokenPasajero2 = {{loginPasajero2.response.body.$.data.tokens.accessToken}}
+@tokenOperador = {{loginOperador.response.body.$.data.tokens.accessToken}}
+@tokenAdmin = {{loginAdmin.response.body.$.data.tokens.accessToken}}
+
+
+###############################################################################
+# 3. El chofer se conecta y reporta su ubicación (§6.2, §6.4)
+###############################################################################
+
+### 3.1 Chofer 1 disponible (solo un chofer APPROVED puede; isOnline tiene que ser booleano)
+POST {{api}}/driver/online
+Authorization: Bearer {{tokenChofer1}}
+Content-Type: application/json
+
+{ "isOnline": true }
+
+### 3.2 Chofer 1 reporta su ubicación, a ~80 m del origen. El chofer sale del token, no del cuerpo.
+POST {{api}}/driver/location
+Authorization: Bearer {{tokenChofer1}}
+Content-Type: application/json
+
+{ "latitude": -27.4520, "longitude": -58.9870 }
+
+
+###############################################################################
+# 4. Cotizar antes de confirmar (§6.2, §6.5): precio y tiempo calculados en el
+#    servidor, en centavos, con la tarifa vigente. Informa choferes cercanos.
+###############################################################################
+
+### 4.1 Cotización
+POST {{api}}/rides/estimate
+Authorization: Bearer {{tokenPasajero1}}
+Content-Type: application/json
+
+{
+  "originLocation": { "latitude": {{origenLat}}, "longitude": {{origenLng}} },
+  "destinationLocation": { "latitude": {{destinoLat}}, "longitude": {{destinoLng}} }
+}
+
+
+###############################################################################
+# 5. Pedir el viaje (§6.2) con Idempotency-Key (§3.2, §4.6). El viaje queda
+#    REQUESTED y se le ofrece al chofer más cercano (evento offer:new).
+###############################################################################
+
+### 5.1 Pedir viaje — 201. La clave es única por intención (acá, por segundo).
+# @name pedirViaje
+POST {{api}}/rides
+Authorization: Bearer {{tokenPasajero1}}
+Content-Type: application/json
+Idempotency-Key: demo-pedir-{{$timestamp}}
+
+{
+  "originAddress": "UTN FRRe, French 414",
+  "originLocation": { "latitude": {{origenLat}}, "longitude": {{origenLng}} },
+  "destinationAddress": "Plaza 25 de Mayo",
+  "destinationLocation": { "latitude": {{destinoLat}}, "longitude": {{destinoLng}} }
+}
+
+@rideId = {{pedirViaje.response.body.$.data.id}}
+
+### 5.2 Ver la oferta del chofer 1 (vence a los OFFER_TIMEOUT_SECONDS = 20 s: aceptar antes)
+GET {{api}}/driver/offers
+Authorization: Bearer {{tokenChofer1}}
+
+
+###############################################################################
+# 6. Aceptar (problema central §6.3) y avanzar el viaje (máquina de estados §6.2)
+###############################################################################
+
+### 6.1 El chofer 1 acepta — 200 ASSIGNED. Sin cuerpo: el chofer sale del token.
+POST {{api}}/rides/{{rideId}}/accept
+Authorization: Bearer {{tokenChofer1}}
+Idempotency-Key: demo-aceptar-{{rideId}}
+
+### 6.2 En camino — 200 DRIVER_EN_ROUTE
+POST {{api}}/rides/{{rideId}}/en-route
+Authorization: Bearer {{tokenChofer1}}
+
+### 6.3 Ubicación con viaje activo: se guarda en el recorrido y se emite ride:driver_location al pasajero
+POST {{api}}/driver/location
+Authorization: Bearer {{tokenChofer1}}
+Content-Type: application/json
+
+{ "latitude": -27.4516, "longitude": -58.9867 }
+
+### 6.4 Pasajero a bordo — 200 IN_PROGRESS
+POST {{api}}/rides/{{rideId}}/start
+Authorization: Bearer {{tokenChofer1}}
+
+### 6.5 Ubicación durante el viaje (alimenta la distancia real de la tarifa final)
+POST {{api}}/driver/location
+Authorization: Bearer {{tokenChofer1}}
+Content-Type: application/json
+
+{ "latitude": -27.4560, "longitude": -58.9850 }
+
+
+###############################################################################
+# 7. Seguimiento y autorización por recurso (§4.5, §6.4, §6.8 "ubicación de un
+#    viaje ajeno, rechazado")
+###############################################################################
+
+### 7.1 Seguimiento como la pasajera del viaje — 200 con driverLocation
+GET {{api}}/rides/{{rideId}}/tracking
+Authorization: Bearer {{tokenPasajero1}}
+
+### 7.2 Seguimiento como OTRO pasajero — 404 RIDE_NOT_FOUND (igual que si no existiera)
+GET {{api}}/rides/{{rideId}}/tracking
+Authorization: Bearer {{tokenPasajero2}}
+
+### 7.3 El viaje visto por un chofer que no es el asignado — 404
+GET {{api}}/rides/{{rideId}}
+Authorization: Bearer {{tokenChofer2}}
+
+
+###############################################################################
+# 8. Finalizar: tarifa final con la misma función y versión de tarifa, cobro
+#    simulado y chofer libre (§6.2, §6.5). Idempotencia demostrada (§3.2).
+###############################################################################
+
+### 8.1 Finalizar — 200 COMPLETED, finalFareCents y payment CAPTURED
+POST {{api}}/rides/{{rideId}}/complete
+Authorization: Bearer {{tokenChofer1}}
+Idempotency-Key: demo-finalizar-{{rideId}}
+
+### 8.2 Repetir EXACTAMENTE el mismo pedido (misma clave): la misma respuesta guardada,
+###     con el encabezado Idempotency-Replayed: true. No hay segundo cobro.
+POST {{api}}/rides/{{rideId}}/complete
+Authorization: Bearer {{tokenChofer1}}
+Idempotency-Key: demo-finalizar-{{rideId}}
+
+### 8.3 Historial de la pasajera (paginado)
+GET {{api}}/rides/history?page=1&limit=5
+Authorization: Bearer {{tokenPasajero1}}
+
+### 8.4 Historial del chofer
+GET {{api}}/rides/history?page=1&limit=5
+Authorization: Bearer {{tokenChofer1}}
+
+
+###############################################################################
+# 9. Operador: panel y cancelación con motivo (§6.1)
+###############################################################################
+
+### 9.1 El chofer 1 vuelve a reportar ubicación (posición fresca para el próximo pedido)
+POST {{api}}/driver/location
+Authorization: Bearer {{tokenChofer1}}
+Content-Type: application/json
+
+{ "latitude": -27.4520, "longitude": -58.9870 }
+
+### 9.2 El pasajero 2 pide un viaje
+# @name pedirViaje2
+POST {{api}}/rides
+Authorization: Bearer {{tokenPasajero2}}
+Content-Type: application/json
+Idempotency-Key: demo-pedir2-{{$timestamp}}
+
+{
+  "originAddress": "Terminal de ómnibus",
+  "originLocation": { "latitude": -27.4700, "longitude": -58.9900 },
+  "destinationAddress": "Hospital Perrando",
+  "destinationLocation": { "latitude": -27.4450, "longitude": -58.9800 }
+}
+
+@rideId2 = {{pedirViaje2.response.body.$.data.id}}
+
+### 9.3 Panel del operador: viajes en curso
+GET {{api}}/operator/rides
+Authorization: Bearer {{tokenOperador}}
+
+### 9.4 El operador cancela SIN motivo — 400 VALIDATION_ERROR (body.reason)
+POST {{api}}/rides/{{rideId2}}/cancel
+Authorization: Bearer {{tokenOperador}}
+Content-Type: application/json
+
+{}
+
+### 9.5 El operador cancela con motivo — 200 CANCELLED_BY_OPERATOR; la oferta pendiente se cierra
+POST {{api}}/rides/{{rideId2}}/cancel
+Authorization: Bearer {{tokenOperador}}
+Content-Type: application/json
+
+{ "reason": "Pedido duplicado reportado por el pasajero" }
+
+
+###############################################################################
+# 10. Seguridad de la entrada (§4.5)
+###############################################################################
+
+### 10.1 Campo no declarado (intento de fijar el precio) — 400 con invalidParams "campo no permitido"
+POST {{api}}/rides
+Authorization: Bearer {{tokenPasajero1}}
+Content-Type: application/json
+Idempotency-Key: demo-campo-extra-{{$timestamp}}
+
+{
+  "originAddress": "UTN FRRe, French 414",
+  "originLocation": { "latitude": {{origenLat}}, "longitude": {{origenLng}} },
+  "destinationAddress": "Plaza 25 de Mayo",
+  "destinationLocation": { "latitude": {{destinoLat}}, "longitude": {{destinoLng}} },
+  "estimatedFareCents": 1
+}
+
+### 10.2 Cuerpo en una ruta que no lo acepta (asignación masiva: aceptar a nombre de otro) — 400
+POST {{api}}/rides/{{rideId}}/accept
+Authorization: Bearer {{tokenChofer2}}
+Content-Type: application/json
+Idempotency-Key: demo-masiva-{{$timestamp}}
+
+{ "driverId": "00000000-0000-0000-0000-000000000000" }
+
+### 10.3 Prototype pollution: __proto__ anidado — 400 (campo no declarado, sin listas negras)
+POST {{api}}/rides/estimate
+Authorization: Bearer {{tokenPasajero1}}
+Content-Type: application/json
+
+{
+  "originLocation": { "latitude": {{origenLat}}, "longitude": {{origenLng}}, "__proto__": { "isAdmin": true } },
+  "destinationLocation": { "latitude": {{destinoLat}}, "longitude": {{destinoLng}} }
+}
+
+### 10.4 Búsqueda con carga de inyección SQL (q = ' OR 1=1 --) — 200 sin efecto:
+###      se busca el texto literal, no devuelve "todo" ni rompe la consulta
+GET {{api}}/operator/rides?q=%27%20OR%201%3D1%20--
+Authorization: Bearer {{tokenOperador}}
+
+### 10.5 Otra carga típica (; DROP TABLE) — 200 sin efecto; la tabla sigue (9.3 sigue respondiendo)
+GET {{api}}/operator/rides?q=x%27%3B%20DROP%20TABLE%20rides%3B%20--
+Authorization: Bearer {{tokenOperador}}
+
+### 10.6 Autorización por rol: un pasajero en un endpoint de administración — 403 FORBIDDEN
+GET {{api}}/admin/fare-config
+Authorization: Bearer {{tokenPasajero1}}
+
+### 10.7 Sin token — 401 UNAUTHORIZED
+GET {{api}}/rides/active
+
+
+###############################################################################
+# 11. (Opcional, §6.8) Oferta que vence y pasa al siguiente chofer, con la
+#     "aplicación" del chofer 1 cerrada: el chofer 1 no hace nada y el servidor
+#     vence la oferta solo (barredor, ADR 0007).
+###############################################################################
+
+### 11.1 Chofer 2 disponible
+POST {{api}}/driver/online
+Authorization: Bearer {{tokenChofer2}}
+Content-Type: application/json
+
+{ "isOnline": true }
+
+### 11.2 Chofer 2 a ~600 m del origen (más lejos que el chofer 1)
+POST {{api}}/driver/location
+Authorization: Bearer {{tokenChofer2}}
+Content-Type: application/json
+
+{ "latitude": -27.4560, "longitude": -58.9900 }
+
+### 11.3 Chofer 1 refresca su posición (más cerca)
+POST {{api}}/driver/location
+Authorization: Bearer {{tokenChofer1}}
+Content-Type: application/json
+
+{ "latitude": -27.4520, "longitude": -58.9870 }
+
+### 11.4 El pasajero 2 pide un viaje: la oferta va al chofer 1 (el más cercano)
+# @name pedirViaje3
+POST {{api}}/rides
+Authorization: Bearer {{tokenPasajero2}}
+Content-Type: application/json
+Idempotency-Key: demo-pedir3-{{$timestamp}}
+
+{
+  "originAddress": "UTN FRRe, French 414",
+  "originLocation": { "latitude": {{origenLat}}, "longitude": {{origenLng}} },
+  "destinationAddress": "Plaza 25 de Mayo",
+  "destinationLocation": { "latitude": {{destinoLat}}, "longitude": {{destinoLng}} }
+}
+
+@rideId3 = {{pedirViaje3.response.body.$.data.id}}
+
+### 11.5 La oferta está en el chofer 1; el chofer 2 no tiene ninguna
+GET {{api}}/driver/offers
+Authorization: Bearer {{tokenChofer2}}
+
+### 11.6 ESPERAR ~25 s sin tocar nada y repetir: ahora la oferta está en el chofer 2
+GET {{api}}/driver/offers
+Authorization: Bearer {{tokenChofer2}}
+
+### 11.7 Y el chofer 1 ya no la tiene (venció: EXPIRED)
+GET {{api}}/driver/offers
+Authorization: Bearer {{tokenChofer1}}
+
+### 11.8 Limpieza: el pasajero 2 cancela su viaje
+POST {{api}}/rides/{{rideId3}}/cancel
+Authorization: Bearer {{tokenPasajero2}}
+Content-Type: application/json
+
+{ "reason": "Fin de la demo" }
