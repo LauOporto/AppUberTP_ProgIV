@@ -24,14 +24,27 @@ interface MigrationFile {
   version: string;
   sql: string;
   checksum: string;
+  /** Hashes de la MISMA migración con otros finales de línea: los que guardaron bases migradas antes de normalizar. */
+  equivalentChecksums: string[];
 }
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 async function readMigrationFiles(): Promise<MigrationFile[]> {
   const files = (await readdir(MIGRATIONS_DIR)).filter(name => MIGRATION_FILE.test(name)).sort();
   return Promise.all(
     files.map(async version => {
       const sql = await readFile(MIGRATIONS_DIR + version, 'utf8');
-      return { version, sql, checksum: createHash('sha256').update(sql).digest('hex') };
+      // El hash se calcula con finales de línea normalizados (LF): git en Windows puede convertir los archivos a CRLF
+      // al hacer checkout, y eso no es "editar una migración". Sin esto, la misma migración tendría dos hashes según
+      // la máquina y el ejecutor abortaría por un cambio que no existe.
+      const normalized = sql.replace(/\r\n/g, '\n');
+      return {
+        version,
+        sql,
+        checksum: sha256(normalized),
+        equivalentChecksums: [sha256(normalized.replace(/\n/g, '\r\n'))]
+      };
     })
   );
 }
@@ -66,7 +79,8 @@ export async function runMigrations(pool: Pool, log: (message: string) => void =
     for (const migration of await readMigrationFiles()) {
       const previousChecksum = applied.get(migration.version);
       if (previousChecksum !== undefined) {
-        if (previousChecksum !== migration.checksum) {
+        const unchanged = previousChecksum === migration.checksum || migration.equivalentChecksums.includes(previousChecksum);
+        if (!unchanged) {
           throw new Error(
             `La migración ${migration.version} ya fue aplicada y su archivo cambió. Creá una migración nueva en lugar de editarla.`
           );
