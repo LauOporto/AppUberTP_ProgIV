@@ -1,17 +1,20 @@
-FROM node:22-alpine AS builder
+# Imagen del frontend (TEMA 1: Docker). Contexto de build: la RAÍZ del repo (lockfile único del workspace).
+# Se compila con Vite y se sirve con nginx, que además hace de proxy hacia el backend: el navegador habla con un
+# solo origen (sin CORS) y el WebSocket de Socket.IO pasa por el mismo puerto.
 
+FROM node:22-alpine AS build
 WORKDIR /app
+COPY package.json package-lock.json ./
+COPY backend/package.json backend/
+COPY frontend/package.json frontend/
+RUN npm ci -w frontend --include-workspace-root=false --no-audit --no-fund
+COPY frontend frontend
+# "/" = mismo origen: nginx reenvía /socket.io al backend.
+ARG VITE_SOCKET_URL=/
+ENV VITE_SOCKET_URL=${VITE_SOCKET_URL}
+RUN npm run build -w frontend
 
-COPY package*.json ./
-RUN npm ci
-
-COPY . .
-RUN npm run build
-
-FROM nginx:alpine AS runner
-
-COPY --from=builder /app/dist /usr/share/nginx/html
-
+FROM nginx:1.27-alpine AS runner
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/frontend/dist /usr/share/nginx/html
 EXPOSE 80
-
-CMD ["nginx", "-g", "daemon off;"]

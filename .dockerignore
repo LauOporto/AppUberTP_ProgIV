@@ -1,0 +1,14 @@
+# El contexto de build es la raíz del repo: se excluye todo lo que no hace falta (y los secretos).
+**/node_modules
+**/dist
+.env
+.env.*
+!.env.example
+.git
+.claude
+docs (NO SUBIR ESTA CARPETA AL REPO)
+load/results
+playwright-report
+test-results
+.simulator
+**/*.log

@@ -41,7 +41,6 @@ Thumbs.db
 *.swo
 
 # Docker
-.dockerignore
 
 # Carpeta privada de planificación (no se sube al repo)
 /docs (NO SUBIR ESTA CARPETA AL REPO)/
