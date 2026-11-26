@@ -97,11 +97,11 @@ describe('Error provocado → respuesta sin detalles internos + línea de log co
   });
 
   it('promesa rechazada en un handler async (B4-02): 500 genérico al cliente, detalle y stack solo en el log', async () => {
-    vi.spyOn(container.presenceStore, 'ping').mockRejectedValue(
+    vi.spyOn(container.rideService, 'getActiveRide').mockRejectedValue(
       new Error('ECONNREFUSED 10.0.0.7:6379 — contraseña de redis: hunter2')
     );
 
-    const res = await request(app).get('/health');
+    const res = await request(app).get('/api/v1/rides/active').set('Authorization', `Bearer ${token}`);
 
     // No se colgó (supertest tiene timeout) ni tiró el proceso (este test sigue corriendo).
     expect(res.status).toBe(500);

@@ -233,8 +233,9 @@ npm run bench -- --base-url http://localhost:3100 --label "E1 ingenua (500 chofe
 servidor. El límite por usuario en cotizaciones se agregó después de medir (20/11) y el bench cotiza 20 veces por
 segundo con un solo pasajero; con el default (30 por minuto) recibiría 429. El simulador no necesita cambios: cada
 chofer reporta 30 veces por minuto y su límite es 60. Además, desde el 20/11 el servidor usa **Express 5** y
-**AsyncLocalStorage** (un contexto por pedido): una medición nueva no se puede comparar con las de esta sección sin
-repetir también E0.
+**AsyncLocalStorage** (un contexto por pedido), y `GET /health` —la carga liviana del bench— ya no consulta el
+repositorio ni el almacén de presencia (Bloque 3: esas comprobaciones pasaron a `/ready`). Una medición nueva no se
+puede comparar con las de esta sección sin repetir también E0.
 
 **Antes de levantar cada instancia, comprobar que no quede ningún simulador vivo** (ver el incidente en §1.8.5) y que
 `GET /metrics` muestre `locationReportsReceived: 0` unos segundos después de arrancar.

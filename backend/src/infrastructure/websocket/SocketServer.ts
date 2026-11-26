@@ -140,4 +140,15 @@ export class WebSocketGateway {
   public getIo(): Server {
     return this.io;
   }
+
+  /**
+   * Desconecta a todos los clientes (apagado ordenado). No usa `io.close()` porque ese método también cierra el
+   * servidor HTTP y espera a que se vacíe: el cierre del HTTP lo maneja el apagado, en su orden.
+   */
+  public async close(): Promise<void> {
+    const connected = this.io.engine.clientsCount;
+    this.io.disconnectSockets(true);
+    this.io.engine.close(); // también los clientes que todavía usan long-polling
+    logger.info(`WebSockets cerrados (${connected} clientes desconectados)`, 'WebSocketGateway');
+  }
 }

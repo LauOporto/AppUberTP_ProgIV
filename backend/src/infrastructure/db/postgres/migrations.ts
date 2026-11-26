@@ -97,9 +97,19 @@ export async function runMigrations(pool: Pool, log: (message: string) => void =
   }
 }
 
-/** Migraciones presentes en disco que todavía no se aplicaron (lo usa /ready). */
-export async function pendingMigrations(pool: Pool): Promise<string[]> {
-  await ensureMigrationsTable(pool);
-  const applied = await appliedMigrations(pool);
-  return (await readMigrationFiles()).map(m => m.version).filter(version => !applied.has(version));
+/**
+ * Migraciones presentes en disco que todavía no se aplicaron (lo usa /ready).
+ *
+ * Es una consulta de solo lectura: un chequeo de salud no debe crear tablas. Si `schema_migrations` no existe,
+ * nunca se migró y todas están pendientes. Solo compara nombres (no lee ni hashea los archivos): /ready se llama
+ * seguido y tiene que ser barato. Que una migración aplicada no haya cambiado lo controla `runMigrations`.
+ */
+export async function pendingMigrations(db: Queryable): Promise<string[]> {
+  const onDisk = (await readdir(MIGRATIONS_DIR)).filter(name => MIGRATION_FILE.test(name)).sort();
+
+  const { rows } = await db.query<{ exists: boolean }>("SELECT to_regclass('schema_migrations') IS NOT NULL AS exists");
+  if (!rows[0].exists) return onDisk;
+
+  const applied = await appliedMigrations(db);
+  return onDisk.filter(version => !applied.has(version));
 }

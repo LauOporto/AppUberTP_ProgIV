@@ -12,6 +12,7 @@ import { requestContext, REQUEST_ID_HEADER } from './presentation/middlewares/re
 import { errorHandler, notFoundHandler } from './presentation/middlewares/errorHandler.js';
 import { apiRateLimiter } from './presentation/middlewares/rateLimiter.js';
 import apiRoutes from './presentation/routes/index.js';
+import healthRoutes from './presentation/routes/health.routes.js';
 import { runtimeMetrics } from './infrastructure/observability/runtimeMetrics.js';
 import { isMetricsRequestAllowed } from './infrastructure/observability/metricsAccess.js';
 
@@ -131,8 +132,9 @@ app.use(
 // Montar Rutas de la API v1
 app.use('/api/v1', apiRoutes);
 
-// Alias directo para observabilidad y health check (/health, /info)
-app.use('/', apiRoutes);
+// Operación: /health, /ready, /info en la raíz (Bloque 3). Antes se montaba TODA la API también en '/', y así
+// GET /rides/history (sin /api) esquivaba el rate limit global, que está montado en /api.
+app.use('/', healthRoutes);
 
 // Manejo centralizado de errores (RFC 7807 Problem Details - RT-03)
 app.use(notFoundHandler);

@@ -15,8 +15,21 @@ import { NaiveLocationLog } from '../location/NaiveLocationLog.js';
 import { GridLocationIndex } from '../location/GridLocationIndex.js';
 import { DriverLocationIndex } from '../../domain/ports/driverLocationIndex.js';
 import { runtimeMetrics } from '../observability/runtimeMetrics.js';
+import { createPool } from '../db/postgres/pool.js';
+import { postgresReadinessCheck } from '../db/postgres/postgresReadinessCheck.js';
+import { ReadinessProbe } from '../lifecycle/readiness.js';
 
 class DependencyContainer {
+  /**
+   * Pool de PostgreSQL. Por ahora lo usa SOLO /ready (los repositorios siguen en memoria hasta la migración a
+   * PostgreSQL). Es chico a propósito. Crearlo no abre conexiones: la primera se abre en la primera consulta.
+   * Se cierra en el apagado ordenado (server.ts).
+   */
+  public readonly pool = createPool(config.database.url, { max: 2 });
+
+  /** ¿Puede el proceso atender tráfico? Base conectada y migrada + almacén de presencia (Bloque 3, B3-04). */
+  public readonly readiness: ReadinessProbe;
+
   // Infraestructura (Proveedores de Datos y Seguridad)
   public readonly userRepository = new SqliteUserRepository();
   public readonly rideRepository = new SqliteRideRepository();
@@ -62,6 +75,16 @@ class DependencyContainer {
     runtimeMetrics.registerGauge('locationReportsReceived', () => this.driverLocationService.reportsReceived);
 
     this.chatService = new ChatService(this.rideRepository);
+
+    this.readiness = new ReadinessProbe([
+      postgresReadinessCheck(this.pool),
+      {
+        name: 'presenceStore',
+        check: async () => {
+          if (!(await this.presenceStore.ping())) throw new Error('ping devolvió false');
+        }
+      }
+    ]);
   }
 
   public async initialize(): Promise<void> {

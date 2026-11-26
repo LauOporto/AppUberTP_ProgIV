@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "simulate": "tsx scripts/simulate-drivers.ts",
-    "bench": "tsx scripts/bench.ts"
+    "bench": "tsx scripts/bench.ts",
+    "demo:shutdown": "tsx scripts/demo-shutdown.ts"
   },
   "dependencies": {
     "@scalar/express-api-reference": "^0.10.17",

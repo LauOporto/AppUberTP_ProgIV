@@ -36,13 +36,14 @@ describe('Límite de intentos de autenticación por IP', () => {
 
 describe('Límite global de la API por IP', () => {
   it('el pedido 101 a /api desde la misma IP → 429 RATE_LIMIT_EXCEEDED', async () => {
-    // Ya se hicieron 22 pedidos a /api en este archivo (los de autenticación también cuentan).
+    // Ya se hicieron 22 pedidos a /api en este archivo (los de autenticación también cuentan). Una ruta
+    // inexistente bajo /api también cuenta: el límite se aplica antes del ruteo.
     for (let i = 23; i <= 100; i++) {
-      const res = await request(app).get('/api/v1/health');
-      expect(res.status, `pedido ${i}`).toBe(200);
+      const res = await request(app).get('/api/v1/no-existe');
+      expect(res.status, `pedido ${i}`).toBe(404);
     }
 
-    const blocked = await request(app).get('/api/v1/health');
+    const blocked = await request(app).get('/api/v1/no-existe');
 
     expect(blocked.status).toBe(429);
     expect(blocked.body.code).toBe('RATE_LIMIT_EXCEEDED');

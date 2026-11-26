@@ -200,15 +200,41 @@ paths:
         '200':
           description: Viaje asignado y aceptado
 
+  # Rutas de operación: están en la raíz del servidor, no bajo /api/v1, y no tienen rate limit global.
   /health:
+    servers:
+      - url: http://localhost:3000
     get:
-      summary: Health check y diagnóstico del sistema (RT-10)
+      summary: Liveness - el proceso está vivo (no consulta la base ni Redis)
       tags: [Observabilidad]
       responses:
         '200':
-          description: Estado de salud de los servicios y proveedores
+          description: Proceso vivo. Con la base caída sigue respondiendo 200.
+
+  /ready:
+    servers:
+      - url: http://localhost:3000
+    get:
+      summary: Readiness - puede atender tráfico (base conectada y migrada + almacén de presencia)
+      description: >
+        Cada chequeo tiene un timeout de 2 s. El motivo de una falla queda en el log del servidor (con el
+        requestId), nunca en la respuesta. Durante el apagado ordenado responde 503 con reason SHUTTING_DOWN.
+      tags: [Observabilidad]
+      responses:
+        '200':
+          description: Listo para recibir pedidos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+        '503':
+          description: No listo (alguna dependencia caída, migraciones pendientes o apagándose)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
 
   /info:
+    servers:
+      - url: http://localhost:3000
     get:
       summary: Metadatos y versiones de la API
       tags: [Observabilidad]
@@ -224,6 +250,36 @@ components:
       bearerFormat: JWT
 
   schemas:
+    Readiness:
+      type: object
+      required: [status, timestamp, checks]
+      properties:
+        status:
+          type: string
+          enum: [READY, NOT_READY]
+        timestamp:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          enum: [SHUTTING_DOWN]
+        checks:
+          type: object
+          description: Un chequeo por dependencia (database, presenceStore). Vacío durante el apagado.
+          additionalProperties:
+            type: object
+            properties:
+              status:
+                type: string
+                enum: [UP, DOWN]
+              durationMs:
+                type: number
+      example:
+        status: NOT_READY
+        timestamp: '2026-11-20T16:54:23.450Z'
+        checks:
+          database: { status: DOWN, durationMs: 2001.3 }
+          presenceStore: { status: UP, durationMs: 0.1 }
     RegisterPassengerRequest:
       type: object
       required: [name, email, password]

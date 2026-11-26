@@ -60,6 +60,18 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       BCRYPT_COST: ${BCRYPT_COST:-12}
       SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-10000}
+    # docker stop manda SIGTERM y, si el proceso no salió en este plazo, SIGKILL. Tiene que ser MAYOR que
+    # SHUTDOWN_TIMEOUT_MS (10 s): con el default de Docker (también 10 s) el SIGKILL podía llegar justo antes de
+    # que el apagado ordenado registrara su timeout.
+    stop_grace_period: 15s
+    # Sano = listo para atender (/ready: base conectada y migrada + Redis). Con migraciones pendientes queda
+    # "unhealthy" hasta correr `npm run migrate`. wget viene en la imagen node:alpine (busybox).
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/ready || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
 
   # Frontend Web (React + Vite)
   frontend:

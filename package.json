@@ -22,7 +22,8 @@
     "test": "npm run test --workspace=backend",
     "install:all": "npm install --workspace=backend && npm install --workspace=frontend",
     "simulate": "npm run simulate --workspace=backend --",
-    "bench": "npm run bench --workspace=backend --"
+    "bench": "npm run bench --workspace=backend --",
+    "demo:shutdown": "npm run demo:shutdown --workspace=backend --"
   },
   "keywords": [
     "react",
