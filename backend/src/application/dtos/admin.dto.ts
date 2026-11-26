@@ -1,0 +1,26 @@
+import { z } from 'zod';
+
+const approval = z.enum(['PENDING', 'APPROVED', 'SUSPENDED']);
+
+export const DriversQuerySchema = z.object({ approvalStatus: approval.optional() }).strict();
+
+export const DriverApprovalSchema = z.object({ approvalStatus: approval }).strict();
+
+export const UserIdParamsSchema = z.object({ userId: z.string().uuid('userId debe ser un UUID') }).strict();
+
+/** Montos en centavos (enteros): nunca number con decimales para dinero. */
+const cents = (label: string) =>
+  z.number({ required_error: `${label} es obligatorio`, invalid_type_error: `${label} debe ser un número` }).int(`${label} debe ser un entero (centavos)`).min(0).max(100_000_000);
+
+export const FareConfigSchema = z
+  .object({
+    baseCents: cents('baseCents'),
+    perKmCents: cents('perKmCents'),
+    perMinuteCents: cents('perMinuteCents'),
+    minimumFareCents: cents('minimumFareCents'),
+    maxDistanceMeters: z.number().int().min(1_000).max(1_000_000),
+    averageSpeedKmh: z.number().int().min(5).max(120)
+  })
+  .strict();
+
+export type FareConfigDto = z.infer<typeof FareConfigSchema>;

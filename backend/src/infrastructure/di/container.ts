@@ -1,95 +1,109 @@
-import { SqliteUserRepository } from '../database/primary/SqliteUserRepository.js';
-import { SqliteRideRepository } from '../database/primary/SqliteRideRepository.js';
-import { RedisOrMemoryPresenceStore } from '../database/secondary/RedisOrMemoryPresenceStore.js';
-import { JwtTokenService } from '../security/JwtTokenService.js';
-import { BcryptPasswordHasher } from '../security/BcryptPasswordHasher.js';
-
-import { AuthService } from '../../application/services/AuthService.js';
-import { RideService } from '../../application/services/RideService.js';
-import { DriverLocationService } from '../../application/services/DriverLocationService.js';
-import { ChatService } from '../../application/services/ChatService.js';
-
-import { dbContext } from '../database/primary/DatabaseClient.js';
 import { config } from '../../config/environment.js';
-import { NaiveLocationLog } from '../location/NaiveLocationLog.js';
-import { GridLocationIndex } from '../location/GridLocationIndex.js';
-import { DriverLocationIndex } from '../../domain/ports/driverLocationIndex.js';
-import { runtimeMetrics } from '../observability/runtimeMetrics.js';
 import { createPool } from '../db/postgres/pool.js';
 import { postgresReadinessCheck } from '../db/postgres/postgresReadinessCheck.js';
+import { PgUnitOfWork } from '../db/postgres/PgUnitOfWork.js';
+import { PgDriverDirectory, PgUserRepository } from '../db/postgres/PgUserRepository.js';
+import { PgRideQueries } from '../db/postgres/PgRideQueries.js';
+import { PgFareConfigRepository } from '../db/postgres/PgFareConfigRepository.js';
+import { PgOfferExpiry, PgRideTrackRepository } from '../db/postgres/PgRideTrack.js';
+import { JwtTokenService } from '../security/JwtTokenService.js';
+import { BcryptPasswordHasher } from '../security/BcryptPasswordHasher.js';
+import { SimulatedPaymentGateway } from '../external/SimulatedPaymentGateway.js';
+import { SocketIoRideEventPublisher } from '../realtime/SocketIoRideEventPublisher.js';
+import { NaiveLocationLog } from '../location/NaiveLocationLog.js';
+import { GridLocationIndex } from '../location/GridLocationIndex.js';
+import { SystemClock } from '../time/clocks.js';
+import { logger } from '../logger/Logger.js';
+import { runtimeMetrics } from '../observability/runtimeMetrics.js';
 import { ReadinessProbe } from '../lifecycle/readiness.js';
+import { OfferSweeperJob } from '../jobs/OfferSweeperJob.js';
+import { DriverLocationIndex } from '../../domain/ports/driverLocationIndex.js';
+import { AuthService } from '../../application/services/AuthService.js';
+import { RideService } from '../../application/services/RideService.js';
+import { DriverService } from '../../application/services/DriverService.js';
+import { AdminService } from '../../application/services/AdminService.js';
+import { QuoteRide } from '../../application/use-cases/QuoteRide.js';
+import { RequestRide } from '../../application/use-cases/RequestRide.js';
+import { AcceptRide } from '../../application/use-cases/AcceptRide.js';
+import { RejectOffer } from '../../application/use-cases/RejectOffer.js';
+import { CancelRide } from '../../application/use-cases/CancelRide.js';
+import { AdvanceRide } from '../../application/use-cases/AdvanceRide.js';
+import { DispatchOffers } from '../../application/use-cases/DispatchOffers.js';
+import { SetDriverAvailability } from '../../application/use-cases/SetDriverAvailability.js';
 
-class DependencyContainer {
-  /**
-   * Pool de PostgreSQL. Por ahora lo usa SOLO /ready (los repositorios siguen en memoria hasta la migración a
-   * PostgreSQL). Es chico a propósito. Crearlo no abre conexiones: la primera se abre en la primera consulta.
-   * Se cierra en el apagado ordenado (server.ts).
-   */
-  public readonly pool = createPool(config.database.url, { max: 2 });
+/**
+ * COMPOSICIÓN (Bloque 2): el único archivo que conoce los adaptadores concretos y los inyecta en la aplicación.
+ * Para cambiar un adaptador (p. ej. el cobro simulado por uno real, o Socket.IO por SSE) se toca solo este archivo.
+ * Los casos de uso reciben puertos por constructor y nunca importan este archivo.
+ */
+class Container {
+  // ── Infraestructura ──
+  /** Crearlo no abre conexiones: la primera se abre con la primera consulta. Se cierra en el apagado ordenado. */
+  readonly pool = createPool(config.database.url, { max: 20 });
+  readonly clock = new SystemClock();
+  readonly tokenService = new JwtTokenService();
+  readonly passwordHasher = new BcryptPasswordHasher(config.security.bcryptCost);
+  readonly events = new SocketIoRideEventPublisher();
+  readonly paymentGateway = new SimulatedPaymentGateway();
 
-  /** ¿Puede el proceso atender tráfico? Base conectada y migrada + almacén de presencia (Bloque 3, B3-04). */
-  public readonly readiness: ReadinessProbe;
-
-  // Infraestructura (Proveedores de Datos y Seguridad)
-  public readonly userRepository = new SqliteUserRepository();
-  public readonly rideRepository = new SqliteRideRepository();
-  public readonly presenceStore = new RedisOrMemoryPresenceStore();
-  public readonly tokenService = new JwtTokenService();
-  public readonly passwordHasher = new BcryptPasswordHasher(config.security.bcryptCost);
-
-  // Tarea pesada (§6.6, ADR-0005): LOCATION_MODE elige el adaptador. `naive` existe solo para medir y comparar.
-  public readonly locationIndex: DriverLocationIndex =
+  // Tarea pesada (§6.6, ADR 0005): LOCATION_MODE elige el adaptador. `naive` existe solo para medir y comparar.
+  readonly locationIndex: DriverLocationIndex =
     config.location.mode === 'naive'
       ? new NaiveLocationLog()
       : new GridLocationIndex({ cellSizeMeters: config.location.gridCellMeters });
 
-  // Capa de Aplicación (Servicios de Dominio / Casos de Uso)
-  public readonly authService: AuthService;
-  public readonly rideService: RideService;
-  public readonly driverLocationService: DriverLocationService;
-  public readonly chatService: ChatService;
+  readonly unitOfWork = new PgUnitOfWork(this.pool);
+  readonly users = new PgUserRepository(this.pool);
+  readonly driverDirectory = new PgDriverDirectory(this.pool);
+  readonly rideQueries = new PgRideQueries(this.pool);
+  readonly fareConfigs = new PgFareConfigRepository(this.pool);
+  readonly rideTrack = new PgRideTrackRepository(this.pool);
+  readonly offerExpiry = new PgOfferExpiry(this.pool);
+
+  // ── Aplicación ──
+  readonly authService = new AuthService(this.users, this.tokenService, this.passwordHasher);
+
+  readonly rideService = new RideService(
+    {
+      quote: new QuoteRide(this.fareConfigs),
+      request: new RequestRide(this.unitOfWork, new QuoteRide(this.fareConfigs), this.clock),
+      accept: new AcceptRide(this.unitOfWork, this.clock),
+      reject: new RejectOffer(this.unitOfWork, this.clock),
+      cancel: new CancelRide(this.unitOfWork, this.clock),
+      advance: new AdvanceRide(this.unitOfWork, this.clock, this.fareConfigs, this.rideTrack, this.paymentGateway),
+      dispatch: new DispatchOffers(this.unitOfWork, this.locationIndex, this.clock, config.dispatch)
+    },
+    this.rideQueries,
+    this.events,
+    this.offerExpiry,
+    this.locationIndex,
+    this.clock,
+    logger,
+    config.dispatch
+  );
+
+  readonly driverService = new DriverService(
+    new SetDriverAvailability(this.unitOfWork),
+    this.driverDirectory,
+    this.locationIndex,
+    this.rideTrack,
+    this.rideQueries,
+    this.events,
+    this.clock
+  );
+
+  readonly adminService = new AdminService(this.driverDirectory, this.fareConfigs);
+
+  readonly offerSweeper = new OfferSweeperJob(() => this.rideService.sweep(), config.dispatch.sweepIntervalMs, logger);
+
+  /** ¿Puede el proceso atender tráfico? Base conectada y sin migraciones pendientes (Bloque 3). */
+  readonly readiness = new ReadinessProbe([postgresReadinessCheck(this.pool)]);
 
   constructor() {
-    // Inyección explícita de dependencias (IoC / Dependency Injection)
-    this.authService = new AuthService(
-      this.userRepository,
-      this.tokenService,
-      this.passwordHasher
-    );
-
-    this.rideService = new RideService(
-      this.rideRepository,
-      this.userRepository,
-      this.presenceStore,
-      this.locationIndex
-    );
-
-    this.driverLocationService = new DriverLocationService(
-      this.presenceStore,
-      this.userRepository,
-      this.locationIndex
-    );
-
     runtimeMetrics.registerGauge('locationIndexEntries', () => this.locationIndex.size());
     // Con la grilla el índice no crece; este contador permite comparar escenarios "después de N reportes".
-    runtimeMetrics.registerGauge('locationReportsReceived', () => this.driverLocationService.reportsReceived);
-
-    this.chatService = new ChatService(this.rideRepository);
-
-    this.readiness = new ReadinessProbe([
-      postgresReadinessCheck(this.pool),
-      {
-        name: 'presenceStore',
-        check: async () => {
-          if (!(await this.presenceStore.ping())) throw new Error('ping devolvió false');
-        }
-      }
-    ]);
-  }
-
-  public async initialize(): Promise<void> {
-    await dbContext.initializeSeedData();
+    runtimeMetrics.registerGauge('locationReportsReceived', () => this.driverService.reportsReceived);
   }
 }
 
-export const container = new DependencyContainer();
+export const container = new Container();

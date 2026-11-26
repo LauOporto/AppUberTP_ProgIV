@@ -1,5 +1,7 @@
-import { RideStatusChange, TransactionalRepositories, UnitOfWork } from '../../domain/ports/unitOfWork.js';
+import { randomUUID } from 'crypto';
+import { PaymentRecord, RideStatusChange, TransactionalRepositories, UnitOfWork } from '../../domain/ports/unitOfWork.js';
 import { Ride } from '../../domain/rides/ride.js';
+import { RideOffer } from '../../domain/rides/offer.js';
 import { Driver } from '../../domain/drivers/driver.js';
 
 /**
@@ -12,11 +14,20 @@ import { Driver } from '../../domain/drivers/driver.js';
 export interface InMemoryStore {
   rides: Map<string, Ride>;
   drivers: Map<string, Driver>;
+  offers: Map<string, RideOffer>;
+  payments: PaymentRecord[];
   rideHistory: RideStatusChange[];
 }
 
 export function createInMemoryStore(): InMemoryStore {
-  return { rides: new Map(), drivers: new Map(), rideHistory: [] };
+  return { rides: new Map(), drivers: new Map(), offers: new Map(), payments: [], rideHistory: [] };
+}
+
+/** Atajo para los tests: deja una oferta pendiente de `rideId` para `driverId`. */
+export function seedOffer(store: InMemoryStore, rideId: string, driverId: string, expiresAt: Date, offeredAt = new Date(0)): RideOffer {
+  const offer: RideOffer = { id: randomUUID(), rideId, driverId, status: 'PENDING', wave: 1, distanceMeters: 100, offeredAt, expiresAt };
+  store.offers.set(offer.id, offer);
+  return offer;
 }
 
 export class InMemoryUnitOfWork implements UnitOfWork {
@@ -33,22 +44,54 @@ export class InMemoryUnitOfWork implements UnitOfWork {
   private async runIsolated<T>(work: (repositories: TransactionalRepositories) => Promise<T>): Promise<T> {
     const draft: InMemoryStore = structuredClone(this.store);
 
+    const mustRide = (id: string) => {
+      const ride = draft.rides.get(id);
+      if (!ride) throw new Error(`Viaje inexistente en memoria: ${id}`);
+      return ride;
+    };
+    const saveRide = (ride: Ride) => {
+      draft.rides.set(ride.id, ride);
+      return structuredClone(ride);
+    };
+    const setOfferStatus = (offerId: string, status: RideOffer['status']) => {
+      const offer = draft.offers.get(offerId);
+      if (offer) draft.offers.set(offerId, { ...offer, status });
+    };
+
     const result = await work({
       rides: {
+        insert: async ride =>
+          saveRide({
+            id: randomUUID(),
+            passengerId: ride.passengerId,
+            driverId: null,
+            status: 'REQUESTED',
+            estimatedDistanceMeters: ride.estimatedDistanceMeters,
+            estimatedDurationSeconds: ride.estimatedDurationSeconds,
+            estimatedFareCents: ride.estimatedFareCents,
+            version: 1,
+            requestedAt: ride.requestedAt,
+            assignedAt: null,
+            fareConfigId: ride.fareConfigId,
+            startedAt: null
+          }),
         findByIdForUpdate: async id => structuredClone(draft.rides.get(id) ?? null),
         assignDriver: async (id, driverId, at) => {
-          const ride = draft.rides.get(id);
-          if (!ride) throw new Error(`Viaje inexistente en memoria: ${id}`);
-          const updated: Ride = { ...ride, status: 'ASSIGNED', driverId, assignedAt: at, version: ride.version + 1 };
-          draft.rides.set(id, updated);
-          return structuredClone(updated);
+          const ride = mustRide(id);
+          return saveRide({ ...ride, status: 'ASSIGNED', driverId, assignedAt: at, version: ride.version + 1 });
         },
         updateStatus: async (id, update) => {
-          const ride = draft.rides.get(id);
-          if (!ride) throw new Error(`Viaje inexistente en memoria: ${id}`);
-          const updated: Ride = { ...ride, status: update.status, version: ride.version + 1 };
-          draft.rides.set(id, updated);
-          return structuredClone(updated);
+          const ride = mustRide(id);
+          return saveRide({
+            ...ride,
+            status: update.status,
+            startedAt: update.status === 'IN_PROGRESS' ? update.at : ride.startedAt,
+            version: ride.version + 1
+          });
+        },
+        complete: async id => {
+          const ride = mustRide(id);
+          return saveRide({ ...ride, status: 'COMPLETED', version: ride.version + 1 });
         }
       },
       drivers: {
@@ -59,6 +102,43 @@ export class InMemoryUnitOfWork implements UnitOfWork {
           draft.drivers.set(userId, { ...driver, availability });
         }
       },
+      offers: {
+        findForUpdate: async (rideId, driverId) =>
+          structuredClone([...draft.offers.values()].find(o => o.rideId === rideId && o.driverId === driverId) ?? null),
+        countPending: async rideId => [...draft.offers.values()].filter(o => o.rideId === rideId && o.status === 'PENDING').length,
+        lastWave: async rideId => Math.max(0, ...[...draft.offers.values()].filter(o => o.rideId === rideId).map(o => o.wave)),
+        eligibleDrivers: async (rideId, candidateIds) => {
+          const offers = [...draft.offers.values()];
+          return candidateIds.filter(id => {
+            const driver = draft.drivers.get(id);
+            return (
+              driver?.approvalStatus === 'APPROVED' &&
+              driver.availability === 'AVAILABLE' &&
+              !offers.some(o => o.rideId === rideId && o.driverId === id) &&
+              !offers.some(o => o.driverId === id && o.status === 'PENDING')
+            );
+          });
+        },
+        create: async newOffers =>
+          newOffers.map(offer => {
+            const created: RideOffer = { ...offer, id: randomUUID(), status: 'PENDING' };
+            draft.offers.set(created.id, created);
+            return structuredClone(created);
+          }),
+        markAccepted: async offerId => setOfferStatus(offerId, 'ACCEPTED'),
+        markRejected: async offerId => setOfferStatus(offerId, 'REJECTED'),
+        cancelPending: async rideId => {
+          const pending = [...draft.offers.values()].filter(o => o.rideId === rideId && o.status === 'PENDING');
+          pending.forEach(o => setOfferStatus(o.id, 'CANCELLED'));
+          return structuredClone(pending.map(o => ({ ...o, status: 'CANCELLED' as const })));
+        }
+      },
+      payments: {
+        record: async payment => {
+          if (draft.payments.some(p => p.rideId === payment.rideId)) throw new Error('Cobro duplicado para el viaje');
+          draft.payments.push(payment);
+        }
+      },
       rideHistory: {
         record: async change => {
           draft.rideHistory.push(change);
@@ -67,9 +147,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
     });
 
     // "COMMIT": recién ahora el estado nuevo reemplaza al anterior.
-    this.store.rides = draft.rides;
-    this.store.drivers = draft.drivers;
-    this.store.rideHistory = draft.rideHistory;
+    Object.assign(this.store, draft);
     return result;
   }
 }

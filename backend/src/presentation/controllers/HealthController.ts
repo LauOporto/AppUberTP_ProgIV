@@ -8,7 +8,7 @@ import { config } from '../../config/environment.js';
  * - GET /health (liveness): ¿el proceso está vivo y el event loop responde? No consulta NADA externo. Si la base
  *   se cae, /health sigue en 200: reiniciar el proceso no arregla la base, y un orquestador que reinicia ante
  *   cada caída de la base solo agrega caídas.
- * - GET /ready (readiness): ¿puede atender tráfico ahora? Base conectada y migrada + almacén de presencia.
+ * - GET /ready (readiness): ¿puede atender tráfico ahora? Base conectada y migrada.
  *   200 si sí, 503 si no (o si está apagándose). El balanceador usa este para decidir si le manda pedidos.
  */
 export class HealthController {
@@ -45,7 +45,7 @@ export class HealthController {
       docsUrl: '/docs',
       openapiJson: '/openapi.json',
       openapiYaml: '/openapi.yaml',
-      supportRoles: ['PASSENGER', 'DRIVER', 'ADMIN']
+      supportRoles: ['PASSENGER', 'DRIVER', 'OPERATOR', 'ADMIN']
     });
   }
 }

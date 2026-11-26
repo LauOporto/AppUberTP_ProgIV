@@ -21,21 +21,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # Proveedor de Datos Secundario para Presencia/Realtime (RT-02: Proveedor 2 - Redis)
-  redis-cache:
-    image: redis:7-alpine
-    container_name: uber_redis_cache
-    restart: always
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   # API Backend (Node.js + Express + TypeScript + Socket.io)
   backend:
     build:
@@ -46,15 +31,12 @@ services:
     depends_on:
       postgres-db:
         condition: service_healthy
-      redis-cache:
-        condition: service_healthy
     ports:
       - "3000:3000"
     environment:
       NODE_ENV: development
       PORT: 3000
       DATABASE_URL: postgresql://${DB_USER:-uber_user}:${DB_PASSWORD:?Falta DB_PASSWORD en .env}@postgres-db:5432/${DB_NAME:-uber_db}
-      REDIS_URL: redis://redis-cache:6379
       JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Falta JWT_REFRESH_SECRET en .env}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
@@ -64,7 +46,7 @@ services:
     # SHUTDOWN_TIMEOUT_MS (10 s): con el default de Docker (también 10 s) el SIGKILL podía llegar justo antes de
     # que el apagado ordenado registrara su timeout.
     stop_grace_period: 15s
-    # Sano = listo para atender (/ready: base conectada y migrada + Redis). Con migraciones pendientes queda
+    # Sano = listo para atender (/ready: base conectada y migrada). Con migraciones pendientes queda
     # "unhealthy" hasta correr `npm run migrate`. wget viene en la imagen node:alpine (busybox).
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/ready || exit 1"]
@@ -90,4 +72,3 @@ services:
 
 volumes:
   postgres_data:
-  redis_data:

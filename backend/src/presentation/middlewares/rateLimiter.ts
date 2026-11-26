@@ -1,7 +1,7 @@
 import rateLimit, { type Options } from 'express-rate-limit';
 import { Request, Response } from 'express';
 import { config } from '../../config/environment.js';
-import { ProblemDetails } from '../../domain/errors/ProblemDetails.js';
+import { ProblemDetails } from '../errors/httpErrors.js';
 import { currentRequestContext } from '../../infrastructure/observability/requestContext.js';
 
 /**

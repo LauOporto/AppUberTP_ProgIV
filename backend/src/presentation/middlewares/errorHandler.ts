@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { AppError, ProblemDetails } from '../../domain/errors/ProblemDetails.js';
+import { AppError, ProblemDetails } from '../errors/httpErrors.js';
 import { logger } from '../../infrastructure/logger/Logger.js';
 import { DomainError } from '../../domain/errors/DomainError.js';
 import { DOMAIN_ERROR_HTTP_STATUS } from './domainErrorMapping.js';

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import app from '../../src/app.js';
-import { container } from '../../src/infrastructure/di/container.js';
+import { USERS, seedHttpFixtures, tokenFor } from '../helpers/httpFixtures.js';
 
 /**
  * Rate limiting por usuario en endpoints costosos (B5-12, B5-13).
@@ -11,18 +11,15 @@ import { container } from '../../src/infrastructure/di/container.js';
  */
 
 const UTN = { latitude: -27.4514, longitude: -58.9866 };
-const token = (userId: string, role: 'DRIVER' | 'PASSENGER') =>
-  container.tokenService.generateTokens({ userId, email: `${userId}@test.local`, role }).accessToken;
-
-const DRIVER_A = token('aaaaaaaa-0000-4000-8000-000000000001', 'DRIVER');
-const DRIVER_B = token('bbbbbbbb-0000-4000-8000-000000000002', 'DRIVER');
-const PASSENGER = token('cccccccc-0000-4000-8000-000000000003', 'PASSENGER');
+const DRIVER_A = tokenFor(USERS.driver);
+const DRIVER_B = tokenFor(USERS.driver2);
+const PASSENGER = tokenFor(USERS.passenger);
 
 const reportLocation = (driverToken: string) =>
   request(app).post('/api/v1/driver/location').set('Authorization', `Bearer ${driverToken}`).send(UTN);
 
 beforeAll(async () => {
-  await container.initialize();
+  await seedHttpFixtures();
 });
 
 describe('Límite de reportes de ubicación POR CHOFER', () => {

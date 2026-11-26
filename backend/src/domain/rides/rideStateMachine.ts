@@ -3,11 +3,8 @@ import { DomainError } from '../errors/DomainError.js';
 /**
  * Máquina de estados del viaje (enunciado §6.2).
  *
- * Reemplaza al `RideStatus` legado de `domain/entities/Ride.ts`, que se migra en la Fase 2
- * cuando se reescriba RideService sobre PostgreSQL.
- *
  * CANCELLED_BY_OPERATOR no está en la lista del enunciado: se agrega para que la cancelación
- * del operador (§6.1) quede distinguible en la auditoría. Decisión a confirmar y documentar en docs/modelo.md.
+ * del operador (§6.1) quede distinguible en la auditoría. Documentado en docs/modelo.md.
  */
 export const RIDE_STATUSES = [
   'REQUESTED', // solicitado: buscando chofer

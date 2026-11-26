@@ -1,211 +1,220 @@
-import { IRideRepository, PaginationOptions, PaginatedResult } from '../../domain/interfaces/IRideRepository.js';
-import { IUserRepository } from '../../domain/interfaces/IUserRepository.js';
-import { ISecondaryPresenceStore } from '../../domain/interfaces/ISecondaryPresenceStore.js';
-import { Ride, RideStatus, Coordinates } from '../../domain/entities/Ride.js';
-import { CreateRideDto, EstimateFareDto, UpdateRideStatusDto } from '../dtos/ride.dto.js';
-import { ConflictError, NotFoundError, ForbiddenError, BadRequestError } from '../../domain/errors/ProblemDetails.js';
+import { RideQueries, Page, RideParticipants } from '../../domain/ports/rideQueries.js';
+import { RideEventPublisher } from '../../domain/ports/rideEvents.js';
+import { OfferExpiry } from '../../domain/ports/rideTrack.js';
 import { DriverLocationIndex } from '../../domain/ports/driverLocationIndex.js';
+import { Clock } from '../../domain/ports/clock.js';
+import { AppLogger } from '../../domain/ports/logger.js';
+import { RideView, TrackPoint } from '../../domain/rides/ride.js';
+import { RideOffer } from '../../domain/rides/offer.js';
+import { Coordinates } from '../../domain/rides/fare.js';
+import { UserRole } from '../../domain/users/user.js';
+import { DomainError } from '../../domain/errors/DomainError.js';
+import { QuoteRide, Quote } from '../use-cases/QuoteRide.js';
+import { RequestRide, RequestRideCommand } from '../use-cases/RequestRide.js';
+import { AcceptRide } from '../use-cases/AcceptRide.js';
+import { RejectOffer } from '../use-cases/RejectOffer.js';
+import { CancelRide } from '../use-cases/CancelRide.js';
+import { AdvanceRide, DriverStep } from '../use-cases/AdvanceRide.js';
+import { DispatchOffers, DispatchSettings } from '../use-cases/DispatchOffers.js';
 
-/** Parámetros de la búsqueda de candidatos para la cotización. */
-const PICKUP_SEARCH = { radiusMeters: 5_000, limit: 10, maxAgeMs: 30_000, averageSpeedKmh: 30 };
+export interface Actor {
+  userId: string;
+  role: UserRole;
+}
 
+export interface RideUseCases {
+  quote: QuoteRide;
+  request: RequestRide;
+  accept: AcceptRide;
+  reject: RejectOffer;
+  cancel: CancelRide;
+  advance: AdvanceRide;
+  dispatch: DispatchOffers;
+}
+
+/**
+ * Coordina los casos de uso de viajes con lo que pasa ALREDEDOR de cada transacción:
+ * - autorización por recurso en las lecturas (quién puede ver qué viaje),
+ * - eventos en tiempo real, que se publican SIEMPRE después del commit (nunca se avisa algo que después se deshizo),
+ * - el despacho de ofertas después de pedir, rechazar o vencer.
+ */
 export class RideService {
-  private readonly BASE_FARE = 1200; // Tarifa base en ARS
-  private readonly RATE_PER_KM = 350;  // Tarifa por km en ARS
-  private readonly RATE_PER_MIN = 80;  // Tarifa por minuto estimado
-
   constructor(
-    private readonly rideRepository: IRideRepository,
-    private readonly userRepository: IUserRepository,
-    private readonly presenceStore: ISecondaryPresenceStore,
-    private readonly locationIndex: DriverLocationIndex
+    private readonly useCases: RideUseCases,
+    private readonly queries: RideQueries,
+    private readonly events: RideEventPublisher,
+    private readonly offerExpiry: OfferExpiry,
+    private readonly locationIndex: DriverLocationIndex,
+    private readonly clock: Clock,
+    private readonly logger: AppLogger,
+    private readonly dispatchSettings: Pick<DispatchSettings, 'searchRadiusMeters' | 'locationMaxAgeMs'>
   ) {}
 
-  /**
-   * Cotización + choferes cercanos (tiempo estimado hasta que llegue el chofer más cercano).
-   * La búsqueda de candidatos es la parte "pesada" que se mide en la tarea pesada (§6.6).
-   */
-  public async estimateWithPickup(dto: EstimateFareDto) {
-    const estimate = this.estimateFare(dto);
+  // ───────────────────────── Comandos ─────────────────────────
+
+  async quote(origin: Coordinates, destination: Coordinates) {
+    const quote: Quote = await this.useCases.quote.execute(origin, destination);
     const nearby = await this.locationIndex.findNearby({
-      origin: dto.originLocation,
-      radiusMeters: PICKUP_SEARCH.radiusMeters,
-      limit: PICKUP_SEARCH.limit,
-      maxAgeMs: PICKUP_SEARCH.maxAgeMs,
-      now: new Date()
+      origin,
+      radiusMeters: this.dispatchSettings.searchRadiusMeters,
+      limit: 10,
+      maxAgeMs: this.dispatchSettings.locationMaxAgeMs,
+      now: this.clock.now()
     });
-    const nearest = nearby[0];
     return {
-      ...estimate,
-      pickup: {
-        nearbyDrivers: nearby.length,
-        nearestDriverMeters: nearest?.distanceMeters ?? null,
-        nearestDriverEtaMinutes: nearest
-          ? Math.max(1, Math.round(nearest.distanceMeters / ((PICKUP_SEARCH.averageSpeedKmh * 1000) / 60)))
-          : null
-      }
+      ...quote,
+      pickup: { nearbyDrivers: nearby.length, nearestDriverMeters: nearby[0]?.distanceMeters ?? null }
     };
   }
 
-  public calculateDistanceKm(c1: Coordinates, c2: Coordinates): number {
-    const R = 6371; // Radio de la Tierra en km
-    const dLat = ((c2.latitude - c1.latitude) * Math.PI) / 180;
-    const dLon = ((c2.longitude - c1.longitude) * Math.PI) / 180;
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos((c1.latitude * Math.PI) / 180) *
-        Math.cos((c2.latitude * Math.PI) / 180) *
-        Math.sin(dLon / 2) *
-        Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return Math.max(0.5, Math.round(R * c * 10) / 10);
-  }
-
-  public estimateFare(dto: EstimateFareDto): {
-    distanceKm: number;
-    estimatedMinutes: number;
-    fareAmount: number;
-  } {
-    const distanceKm = this.calculateDistanceKm(dto.originLocation, dto.destinationLocation);
-    // Estimación aproximada: 2.5 minutos por km + 3 minutos de espera/tránsito
-    const estimatedMinutes = Math.max(5, Math.round(distanceKm * 2.5 + 3));
-    const fareAmount = Math.round(
-      this.BASE_FARE + distanceKm * this.RATE_PER_KM + estimatedMinutes * this.RATE_PER_MIN
+  async request(command: RequestRideCommand): Promise<RideView> {
+    const ride = await this.useCases.request.execute(command);
+    await this.publishRide(ride.id);
+    // El viaje ya está guardado: si el despacho falla, el barredor lo vuelve a intentar en el próximo ciclo.
+    await this.dispatchAndNotify(ride.id, command.origin).catch(error =>
+      this.logger.error('Falló el primer despacho de ofertas; lo reintenta el barredor', error as Error, 'RideService', { rideId: ride.id })
     );
+    return this.mustView(ride.id);
+  }
 
+  async accept(driverId: string, rideId: string): Promise<RideView> {
+    const { closedOffers } = await this.useCases.accept.executeWithDetails({ driverId, rideId });
+    this.notifyClosed(closedOffers, 'TAKEN');
+    return this.publishRide(rideId);
+  }
+
+  async reject(driverId: string, rideId: string): Promise<{ rideId: string; status: 'REJECTED' }> {
+    await this.useCases.reject.execute({ driverId, rideId });
+    const participants = await this.queries.findParticipants(rideId);
+    if (participants?.status === 'REQUESTED') {
+      await this.dispatchAndNotify(rideId, participants.origin);
+    }
+    return { rideId, status: 'REJECTED' };
+  }
+
+  async advance(driverId: string, rideId: string, to: DriverStep): Promise<RideView> {
+    await this.useCases.advance.execute({ driverId, rideId, to });
+    return this.publishRide(rideId);
+  }
+
+  async cancel(actor: Actor, rideId: string, reason?: string): Promise<RideView> {
+    if (actor.role !== 'PASSENGER' && actor.role !== 'DRIVER' && actor.role !== 'OPERATOR') {
+      throw new DomainError('RIDE_NOT_FOUND', 'El viaje no existe', { rideId });
+    }
+    const { closedOffers } = await this.useCases.cancel.executeWithDetails({
+      rideId,
+      actorId: actor.userId,
+      actorRole: actor.role,
+      reason
+    });
+    this.notifyClosed(closedOffers, 'RIDE_CANCELLED');
+    return this.publishRide(rideId);
+  }
+
+  /**
+   * Un ciclo del barredor (lo llama un job cada segundo): vence las ofertas cuyo plazo pasó, les avisa a esos
+   * choferes y vuelve a despachar los viajes que se quedaron sin ofertas pendientes.
+   */
+  async sweep(): Promise<{ expired: number; dispatched: number }> {
+    const expired = await this.offerExpiry.expireDue(this.clock.now());
+    this.notifyClosed(expired, 'EXPIRED');
+
+    const pending = await this.queries.requestedWithoutPendingOffers();
+    for (const rideId of pending) {
+      const participants = await this.queries.findParticipants(rideId);
+      if (!participants) continue;
+      await this.dispatchAndNotify(rideId, participants.origin).catch(error =>
+        this.logger.error('Falló el despacho de ofertas', error as Error, 'OfferSweeper', { rideId })
+      );
+    }
+    return { expired: expired.length, dispatched: pending.length };
+  }
+
+  // ───────────────────────── Lecturas (con autorización por recurso) ─────────────────────────
+
+  async get(actor: Actor, rideId: string): Promise<RideView> {
+    await this.authorizeRead(actor, rideId);
+    return this.mustView(rideId);
+  }
+
+  async active(actor: Actor): Promise<RideView | null> {
+    if (actor.role !== 'PASSENGER' && actor.role !== 'DRIVER') return null;
+    const rideId = await this.queries.findActiveRideIdFor(actor.userId, actor.role);
+    return rideId ? this.queries.findView(rideId) : null;
+  }
+
+  async history(actor: Actor, page: number, limit: number): Promise<Page<RideView>> {
+    if (actor.role !== 'PASSENGER' && actor.role !== 'DRIVER') {
+      return { data: [], total: 0, page, limit, totalPages: 0 };
+    }
+    return this.queries.history(actor.userId, actor.role, page, limit);
+  }
+
+  listActive(): Promise<RideView[]> {
+    return this.queries.listActive();
+  }
+
+  /**
+   * Seguimiento (§6.4): la posición del chofer solo la ve el pasajero de ESE viaje (y el propio chofer, y soporte).
+   * Cualquier otro recibe 404, igual que si el viaje no existiera.
+   */
+  async tracking(actor: Actor, rideId: string): Promise<{ rideId: string; status: RideView['status']; driverLocation: TrackPoint | null }> {
+    const participants = await this.authorizeRead(actor, rideId);
+    const showsLocation = participants.driverId !== null && ['ASSIGNED', 'DRIVER_EN_ROUTE', 'IN_PROGRESS'].includes(participants.status);
     return {
-      distanceKm,
-      estimatedMinutes,
-      fareAmount
+      rideId,
+      status: participants.status,
+      driverLocation: showsLocation ? await this.queries.lastTrackPoint(rideId) : null
     };
   }
 
-  public async requestRide(passengerId: string, dto: CreateRideDto): Promise<Ride> {
-    const active = await this.rideRepository.findActiveRideByUserId(passengerId);
-    if (active) {
-      throw new ConflictError('Ya posees un viaje activo en curso');
-    }
-
-    const { distanceKm, estimatedMinutes, fareAmount } = this.estimateFare({
-      originLocation: dto.originLocation,
-      destinationLocation: dto.destinationLocation
-    });
-
-    return this.rideRepository.create({
-      passengerId,
-      status: 'REQUESTED',
-      originAddress: dto.originAddress,
-      originLocation: dto.originLocation,
-      destinationAddress: dto.destinationAddress,
-      destinationLocation: dto.destinationLocation,
-      estimatedDistanceKm: distanceKm,
-      estimatedDurationMin: estimatedMinutes,
-      fareAmount,
-      requestedAt: new Date()
-    });
+  /** Para el canal en tiempo real: ¿puede este usuario suscribirse a este viaje? Devuelve el estado actual. */
+  async snapshotFor(actor: Actor, rideId: string): Promise<{ ride: RideView; driverLocation: TrackPoint | null }> {
+    const tracking = await this.tracking(actor, rideId);
+    return { ride: await this.mustView(rideId), driverLocation: tracking.driverLocation };
   }
 
-  public async acceptRide(driverId: string, rideId: string): Promise<Ride> {
-    const driverProfile = await this.userRepository.findDriverProfileByUserId(driverId);
-    if (!driverProfile) {
-      throw new ForbiddenError('Solo conductores habilitados pueden aceptar viajes');
-    }
+  // ───────────────────────── Internos ─────────────────────────
 
-    const activeRide = await this.rideRepository.findActiveRideByUserId(driverId);
-    if (activeRide) {
-      throw new ConflictError('Ya te encuentras asignado a otro viaje en curso');
-    }
-
-    const ride = await this.rideRepository.findById(rideId);
-    if (!ride) {
-      throw new NotFoundError('El viaje solicitado no existe');
-    }
-
-    if (ride.status !== 'REQUESTED') {
-      throw new ConflictError('El viaje ya no está disponible para ser tomado');
-    }
-
-    const updated = await this.rideRepository.update(rideId, {
-      driverId,
-      status: 'ACCEPTED',
-      acceptedAt: new Date()
-    });
-
-    if (!updated) {
-      throw new NotFoundError('Error al actualizar el estado del viaje');
-    }
-
-    // Actualizar disponibilidad del conductor en ambos proveedores
-    await this.userRepository.updateDriverProfile(driverId, { isAvailable: false });
-
-    return updated;
+  private async authorizeRead(actor: Actor, rideId: string): Promise<RideParticipants> {
+    const participants = await this.queries.findParticipants(rideId);
+    const allowed =
+      participants !== null &&
+      (actor.role === 'OPERATOR' ||
+        actor.role === 'ADMIN' ||
+        (actor.role === 'PASSENGER' && participants.passengerId === actor.userId) ||
+        (actor.role === 'DRIVER' && participants.driverId === actor.userId));
+    if (!participants || !allowed) throw new DomainError('RIDE_NOT_FOUND', 'El viaje no existe', { rideId });
+    return participants;
   }
 
-  public async updateRideStatus(
-    userId: string,
-    rideId: string,
-    dto: UpdateRideStatusDto
-  ): Promise<Ride> {
-    const ride = await this.rideRepository.findById(rideId);
-    if (!ride) {
-      throw new NotFoundError('Viaje no encontrado');
-    }
-
-    // Comprobar que el usuario pertenece al viaje (pasajero o conductor)
-    const isPassenger = ride.passengerId === userId;
-    const isDriver = ride.driverId === userId;
-
-    if (!isPassenger && !isDriver) {
-      throw new ForbiddenError('No tienes permisos para modificar este viaje');
-    }
-
-    const updates: Partial<Ride> = {
-      status: dto.status
-    };
-
-    if (dto.status === 'IN_PROGRESS') {
-      updates.startedAt = new Date();
-    } else if (dto.status === 'COMPLETED') {
-      updates.completedAt = new Date();
-      if (ride.driverId) {
-        await this.userRepository.updateDriverProfile(ride.driverId, { isAvailable: true });
+  private async dispatchAndNotify(rideId: string, origin: Coordinates): Promise<void> {
+    const result = await this.useCases.dispatch.execute({ rideId, origin });
+    if (result.kind === 'OFFERED') {
+      for (const offer of result.offers) {
+        const view = await this.queries.offerView(offer);
+        if (view) this.events.offerCreated(offer.driverId, view);
       }
-    } else if (dto.status === 'CANCELLED') {
-      updates.cancelledAt = new Date();
-      updates.cancellationReason = dto.cancellationReason || 'Cancelado por usuario';
-      if (ride.driverId) {
-        await this.userRepository.updateDriverProfile(ride.driverId, { isAvailable: true });
-      }
+    } else if (result.kind === 'NO_DRIVERS') {
+      await this.publishRide(rideId);
     }
-
-    const updated = await this.rideRepository.update(rideId, updates);
-    if (!updated) {
-      throw new NotFoundError('No se pudo actualizar el viaje');
-    }
-
-    return updated;
   }
 
-  public async getActiveRide(userId: string): Promise<Ride | null> {
-    return this.rideRepository.findActiveRideByUserId(userId);
-  }
-
-  public async getPendingRidesForDrivers(): Promise<Ride[]> {
-    return this.rideRepository.findPendingRides();
-  }
-
-  public async getUserRides(userId: string, options: PaginationOptions): Promise<PaginatedResult<Ride>> {
-    return this.rideRepository.findByUserId(userId, options);
-  }
-
-  public async getRideById(rideId: string, userId: string): Promise<Ride> {
-    const ride = await this.rideRepository.findById(rideId);
-    if (!ride) {
-      throw new NotFoundError('Viaje no encontrado');
+  private notifyClosed(offers: RideOffer[], reason: 'EXPIRED' | 'TAKEN' | 'RIDE_CANCELLED'): void {
+    for (const offer of offers) {
+      this.events.offerClosed(offer.driverId, { offerId: offer.id, rideId: offer.rideId, reason });
     }
-    if (ride.passengerId !== userId && ride.driverId !== userId) {
-      throw new ForbiddenError('No tienes autorización para consultar los detalles de este viaje');
-    }
-    return ride;
+  }
+
+  private async publishRide(rideId: string): Promise<RideView> {
+    const view = await this.mustView(rideId);
+    this.events.rideChanged(view);
+    return view;
+  }
+
+  private async mustView(rideId: string): Promise<RideView> {
+    const view = await this.queries.findView(rideId);
+    if (!view) throw new DomainError('RIDE_NOT_FOUND', 'El viaje no existe', { rideId });
+    return view;
   }
 }

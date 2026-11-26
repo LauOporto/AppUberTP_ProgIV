@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { UserRole } from '../../domain/entities/User.js';
-import { ForbiddenError, UnauthorizedError } from '../../domain/errors/ProblemDetails.js';
+import { UserRole } from '../../domain/users/user.js';
+import { ForbiddenError, UnauthorizedError } from '../errors/httpErrors.js';
 
 export const requireRoles = (...allowedRoles: UserRole[]) => {
   return (req: Request, res: Response, next: NextFunction): void => {

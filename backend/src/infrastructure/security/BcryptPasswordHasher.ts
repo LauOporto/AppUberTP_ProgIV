@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
-import { IPasswordHasher } from '../../domain/interfaces/IPasswordHasher.js';
+import { PasswordHasher } from '../../domain/ports/passwordHasher.js';
 
-export class BcryptPasswordHasher implements IPasswordHasher {
+export class BcryptPasswordHasher implements PasswordHasher {
   /** Factor de costo declarado por configuración (BCRYPT_COST, por defecto 12). */
   constructor(private readonly saltRounds: number) {}
 

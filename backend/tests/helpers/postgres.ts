@@ -14,7 +14,7 @@ export async function resetDatabase(pool: pg.Pool): Promise<void> {
     throw new Error(`resetDatabase se negó a vaciar "${name}": no es una base de tests`);
   }
   await pool.query(
-    'TRUNCATE ride_status_history, rides, drivers, fare_config, users RESTART IDENTITY CASCADE'
+    'TRUNCATE ride_locations, payments, ride_offers, ride_status_history, rides, drivers, fare_config, users RESTART IDENTITY CASCADE'
   );
 }
 
@@ -61,6 +61,24 @@ export async function insertRequestedRide(pool: pg.Pool, fareConfigId: number, p
     [passenger, fareConfigId]
   );
   return rows[0].id;
+}
+
+/** Oferta pendiente de `rideId` para `driverId` (el chofer solo puede aceptar si tiene una vigente, §6.5). */
+export async function insertOffer(pool: pg.Pool, rideId: string, driverId: string, expiresInMs = 60_000): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO ride_offers (ride_id, driver_id, status, wave, offered_at, expires_at)
+     VALUES ($1, $2, 'PENDING', 1, now(), now() + make_interval(secs => $3::double precision / 1000))
+     RETURNING id`,
+    [rideId, driverId, expiresInMs]
+  );
+  return rows[0].id;
+}
+
+/** Atajo: viaje REQUESTED de un pasajero nuevo + chofer + oferta vigente. */
+export async function insertDriverWithOffer(pool: pg.Pool, rideId: string): Promise<string> {
+  const driverId = await insertDriver(pool);
+  await insertOffer(pool, rideId, driverId);
+  return driverId;
 }
 
 export async function rideStatus(pool: pg.Pool, rideId: string): Promise<{ status: RideStatus; driver_id: string | null }> {

@@ -38,6 +38,8 @@ const { values: args } = parseArgs({
     'metrics-token': { type: 'string' },
     cache: { type: 'string', default: '.simulator/drivers.json' },
     fresh: { type: 'boolean', default: false },
+    'admin-email': { type: 'string', default: 'admin@demo.local' },
+    'admin-password': { type: 'string', default: 'Demo1234!' },
     output: { type: 'string' },
     help: { type: 'boolean', default: false }
   }
@@ -221,9 +223,9 @@ async function loadCache(): Promise<CachedCredentials | null> {
   }
 }
 
-async function registerDrivers(): Promise<Array<{ email: string; token: string }>> {
+async function registerDrivers(): Promise<Array<{ email: string; token: string; userId: string }>> {
   const runId = Date.now().toString(36);
-  const result: Array<{ email: string; token: string }> = new Array(DRIVERS);
+  const result: Array<{ email: string; token: string; userId: string }> = new Array(DRIVERS);
   let done = 0;
   const started = performance.now();
 
@@ -244,12 +246,27 @@ async function registerDrivers(): Promise<Array<{ email: string; token: string }
     if (status !== 201) {
       throw new AbortSimulation(`Registro del chofer ${index} falló con ${status}: ${JSON.stringify(json)}`);
     }
-    result[index] = { email, token: json.data.tokens.accessToken };
+    result[index] = { email, token: json.data.tokens.accessToken, userId: json.data.user.id };
     if (++done % 50 === 0 || done === DRIVERS) process.stdout.write(`\r[sim]   ${done}/${DRIVERS}`);
   });
 
   const seconds = (performance.now() - started) / 1000;
   console.log(`\n[sim] Registro terminado en ${fmt(seconds)} s (${fmt(DRIVERS / seconds)} registros/s).`);
+
+  // Un chofer nuevo queda PENDING (§6.2): el administrador del seed los habilita para que puedan ponerse en línea.
+  const admin = await postJson(`${API}/auth/login`, { email: args['admin-email'], password: args['admin-password'] });
+  if (admin.status !== 200) throw new AbortSimulation(`Login del administrador falló con ${admin.status} (¿corriste npm run seed?)`);
+  const adminToken = admin.json.data.tokens.accessToken as string;
+  console.log(`[sim] Habilitando ${DRIVERS} choferes como administrador...`);
+  await forEachLimited(result, 20, async ({ userId }) => {
+    const response = await fetch(`${API}/admin/drivers/${userId}/approval`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ approvalStatus: 'APPROVED' })
+    });
+    if (response.status === 429) explainRateLimit('la habilitación de choferes');
+    if (!response.ok) throw new AbortSimulation(`No se pudo habilitar al chofer ${userId} (status ${response.status})`);
+  });
   return result;
 }
 

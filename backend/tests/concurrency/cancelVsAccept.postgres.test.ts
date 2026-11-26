@@ -5,7 +5,7 @@ import { CancelRide } from '../../src/application/use-cases/CancelRide.js';
 import { PgUnitOfWork } from '../../src/infrastructure/db/postgres/PgUnitOfWork.js';
 import { SystemClock } from '../../src/infrastructure/time/clocks.js';
 import { DomainError } from '../../src/domain/errors/DomainError.js';
-import { createTestPool, insertDriver, insertFareConfig, insertRequestedRide, insertUser, resetDatabase } from '../helpers/postgres.js';
+import { createTestPool, insertDriver, insertFareConfig, insertOffer, insertRequestedRide, insertUser, resetDatabase } from '../helpers/postgres.js';
 
 /**
  * PC-05 (§6.3): el pasajero cancela en el mismo instante en que un chofer acepta.
@@ -48,6 +48,7 @@ describe('Cancelación simultánea a la aceptación (PC-05) — PostgreSQL', () 
       const passengerId = await insertUser(pool, 'PASSENGER');
       const driverId = await insertDriver(pool);
       const rideId = await insertRequestedRide(pool, fareConfigId, passengerId);
+      await insertOffer(pool, rideId, driverId);
 
       // Se alterna cuál se lanza primero: en la práctica el que sale primero suele tomar el lock primero,
       // y queremos ejercitar los DOS resultados posibles, no solo uno.
@@ -105,6 +106,7 @@ describe('Cancelación simultánea a la aceptación (PC-05) — PostgreSQL', () 
     const passengerId = await insertUser(pool, 'PASSENGER');
     const driverId = await insertDriver(pool);
     const rideId = await insertRequestedRide(pool, fareConfigId, passengerId);
+    await insertOffer(pool, rideId, driverId);
 
     await cancelRide.execute({ rideId, actorId: passengerId, actorRole: 'PASSENGER' });
 
@@ -117,6 +119,7 @@ describe('Cancelación simultánea a la aceptación (PC-05) — PostgreSQL', () 
     const passengerId = await insertUser(pool, 'PASSENGER');
     const driverId = await insertDriver(pool);
     const rideId = await insertRequestedRide(pool, fareConfigId, passengerId);
+    await insertOffer(pool, rideId, driverId);
 
     await acceptRide.execute({ driverId, rideId });
     await cancelRide.execute({ rideId, actorId: passengerId, actorRole: 'PASSENGER', reason: 'cambié de planes' });

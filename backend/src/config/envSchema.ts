@@ -40,7 +40,6 @@ const EnvSchema = z
     JWT_REFRESH_EXPIRES_IN: duration('7d'),
 
     DATABASE_URL: required().regex(/^postgres(ql)?:\/\/.+/, 'debe ser una URL de PostgreSQL (postgresql://...)'),
-    REDIS_URL: required().regex(/^rediss?:\/\/.+/, 'debe ser una URL de Redis (redis://...)'),
 
     BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
     RATE_LIMIT_WINDOW_MS: positiveInt(900_000),
@@ -55,7 +54,14 @@ const EnvSchema = z
     SHUTDOWN_TIMEOUT_MS: positiveInt(10_000),
     // Tarea pesada (§6.6, ADR-0005): `optimized` en uso normal; `naive` solo para medir y comparar.
     LOCATION_MODE: z.enum(['naive', 'optimized']).default('optimized'),
-    LOCATION_GRID_CELL_METERS: z.coerce.number().int().min(50).max(50_000).default(1_000)
+    LOCATION_GRID_CELL_METERS: z.coerce.number().int().min(50).max(50_000).default(1_000),
+    // Ofertas a choferes (§6.5)
+    OFFER_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(120).default(20),
+    OFFERS_PER_WAVE: z.coerce.number().int().min(1).max(50).default(1),
+    OFFER_SWEEP_INTERVAL_MS: z.coerce.number().int().min(100).max(10_000).default(1_000),
+    RIDE_SEARCH_TIMEOUT_SECONDS: z.coerce.number().int().min(0).max(600).default(60),
+    DRIVER_SEARCH_RADIUS_METERS: z.coerce.number().int().min(100).max(50_000).default(5_000),
+    DRIVER_LOCATION_MAX_AGE_SECONDS: z.coerce.number().int().min(5).max(600).default(30)
   })
   .superRefine((env, ctx) => {
     if (env.JWT_SECRET === env.JWT_REFRESH_SECRET) {
@@ -78,12 +84,19 @@ export interface EnvironmentConfig {
     refreshExpiresIn: string;
   };
   database: { url: string };
-  redis: { url: string };
   security: { bcryptCost: number };
   rateLimit: { windowMs: number; max: number; authMax: number; locationPerMinute: number; ridePerMinute: number };
   metrics: { token: string | undefined };
   shutdownTimeoutMs: number;
   location: { mode: 'naive' | 'optimized'; gridCellMeters: number };
+  dispatch: {
+    offerTimeoutMs: number;
+    offersPerWave: number;
+    sweepIntervalMs: number;
+    searchTimeoutMs: number;
+    searchRadiusMeters: number;
+    locationMaxAgeMs: number;
+  };
 }
 
 export interface ConfigIssue {
@@ -127,7 +140,6 @@ export function parseEnvironment(env: Record<string, string | undefined>): Envir
       refreshExpiresIn: e.JWT_REFRESH_EXPIRES_IN
     },
     database: { url: e.DATABASE_URL },
-    redis: { url: e.REDIS_URL },
     security: { bcryptCost: e.BCRYPT_COST },
     rateLimit: {
       windowMs: e.RATE_LIMIT_WINDOW_MS,
@@ -138,6 +150,14 @@ export function parseEnvironment(env: Record<string, string | undefined>): Envir
     },
     metrics: { token: e.METRICS_TOKEN },
     shutdownTimeoutMs: e.SHUTDOWN_TIMEOUT_MS,
-    location: { mode: e.LOCATION_MODE, gridCellMeters: e.LOCATION_GRID_CELL_METERS }
+    location: { mode: e.LOCATION_MODE, gridCellMeters: e.LOCATION_GRID_CELL_METERS },
+    dispatch: {
+      offerTimeoutMs: e.OFFER_TIMEOUT_SECONDS * 1000,
+      offersPerWave: e.OFFERS_PER_WAVE,
+      sweepIntervalMs: e.OFFER_SWEEP_INTERVAL_MS,
+      searchTimeoutMs: e.RIDE_SEARCH_TIMEOUT_SECONDS * 1000,
+      searchRadiusMeters: e.DRIVER_SEARCH_RADIUS_METERS,
+      locationMaxAgeMs: e.DRIVER_LOCATION_MAX_AGE_SECONDS * 1000
+    }
   };
 }

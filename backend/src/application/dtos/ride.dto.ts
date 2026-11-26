@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CoordinatesSchema, text } from './common.dto.js';
 
+/** Cotizar: solo origen y destino. El precio lo calcula el servidor. */
 export const EstimateFareSchema = z
   .object({
     originLocation: CoordinatesSchema,
@@ -8,6 +9,10 @@ export const EstimateFareSchema = z
   })
   .strict();
 
+/**
+ * Pedir un viaje. No acepta precio, tarifa, pasajero ni estado: si el cliente los manda, es un 400 (.strict()).
+ * El pasajero sale del token; la tarifa, del servidor.
+ */
 export const CreateRideSchema = z
   .object({
     originAddress: text(3, 200, 'La dirección de origen'),
@@ -17,10 +22,9 @@ export const CreateRideSchema = z
   })
   .strict();
 
-export const UpdateRideStatusSchema = z
+export const CancelRideSchema = z
   .object({
-    status: z.enum(['ACCEPTED', 'DRIVER_ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
-    cancellationReason: text(1, 500, 'El motivo de cancelación').optional()
+    reason: text(3, 500, 'El motivo de cancelación').optional()
   })
   .strict();
 
@@ -33,5 +37,5 @@ export const RidePaginationQuerySchema = z
 
 export type EstimateFareDto = z.infer<typeof EstimateFareSchema>;
 export type CreateRideDto = z.infer<typeof CreateRideSchema>;
-export type UpdateRideStatusDto = z.infer<typeof UpdateRideStatusSchema>;
+export type CancelRideDto = z.infer<typeof CancelRideSchema>;
 export type RidePaginationQueryDto = z.infer<typeof RidePaginationQuerySchema>;

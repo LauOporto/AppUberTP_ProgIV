@@ -7,8 +7,7 @@ const VALID_ENV = {
   CORS_ORIGIN: 'http://localhost:5173',
   JWT_SECRET: 'a'.repeat(32),
   JWT_REFRESH_SECRET: 'b'.repeat(32),
-  DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
-  REDIS_URL: 'redis://localhost:6379'
+  DATABASE_URL: 'postgresql://user:pass@localhost:5432/db'
 };
 
 function issuesFor(env: Record<string, string | undefined>) {
@@ -31,7 +30,7 @@ describe('Validación de variables de entorno (B3-01, B3-02)', () => {
     expect(config.jwt.accessExpiresIn).toBe('15m');
   });
 
-  it.each(['JWT_SECRET', 'JWT_REFRESH_SECRET', 'DATABASE_URL', 'REDIS_URL', 'CORS_ORIGIN'])(
+  it.each(['JWT_SECRET', 'JWT_REFRESH_SECRET', 'DATABASE_URL', 'CORS_ORIGIN'])(
     'si falta %s, el error nombra exactamente esa variable',
     variable => {
       const env: Record<string, string | undefined> = { ...VALID_ENV, [variable]: undefined };
@@ -77,7 +76,7 @@ describe('Validación de variables de entorno (B3-01, B3-02)', () => {
 
   it('informa todas las variables con problemas a la vez, no solo la primera', () => {
     expect(issuesFor({}).map(issue => issue.variable).sort()).toEqual(
-      ['CORS_ORIGIN', 'DATABASE_URL', 'JWT_REFRESH_SECRET', 'JWT_SECRET', 'REDIS_URL']
+      ['CORS_ORIGIN', 'DATABASE_URL', 'JWT_REFRESH_SECRET', 'JWT_SECRET']
     );
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import app from '../../src/app.js';
-import { container } from '../../src/infrastructure/di/container.js';
+import { USERS, seedHttpFixtures } from '../helpers/httpFixtures.js';
 
 /**
  * Límites por IP (B5-12, B5-13): login (fuerza bruta de contraseñas) y límite global de la API.
@@ -10,7 +10,7 @@ import { container } from '../../src/infrastructure/di/container.js';
  */
 
 beforeAll(async () => {
-  await container.initialize();
+  await seedHttpFixtures();
 });
 
 describe('Límite de intentos de autenticación por IP', () => {

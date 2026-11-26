@@ -8,6 +8,7 @@ import {
   createTestPool,
   insertDriver,
   insertFareConfig,
+  insertOffer,
   insertRequestedRide,
   insertUser,
   resetDatabase,
@@ -45,6 +46,8 @@ describe('Asignación concurrente de viajes (PC-04, PC-06) — PostgreSQL', () =
   it('PC-04: 50 choferes aceptan el MISMO viaje a la vez → exactamente 1 éxito y 49 rechazos claros', async () => {
     const rideId = await insertRequestedRide(pool, fareConfigId);
     const driverIds = await Promise.all(Array.from({ length: 50 }, () => insertDriver(pool)));
+    // Los 50 tienen una oferta vigente: la carrera es por el viaje, no por la oferta.
+    await Promise.all(driverIds.map(driverId => insertOffer(pool, rideId, driverId)));
 
     const results = await Promise.allSettled(driverIds.map(driverId => acceptRide.execute({ driverId, rideId })));
 
@@ -66,6 +69,8 @@ describe('Asignación concurrente de viajes (PC-04, PC-06) — PostgreSQL', () =
   it('PC-06: un chofer acepta 10 viajes distintos a la vez → queda con UN solo viaje activo', async () => {
     const driverId = await insertDriver(pool);
     const rideIds = await Promise.all(Array.from({ length: 10 }, () => insertRequestedRide(pool, fareConfigId)));
+    // El despachador nunca le da dos ofertas pendientes al mismo chofer; acá se fuerzan para probar el lock del chofer.
+    await Promise.all(rideIds.map(rideId => insertOffer(pool, rideId, driverId)));
 
     const results = await Promise.allSettled(rideIds.map(rideId => acceptRide.execute({ driverId, rideId })));
 
@@ -86,6 +91,8 @@ describe('Asignación concurrente de viajes (PC-04, PC-06) — PostgreSQL', () =
     const driverId = await insertDriver(pool);
     const first = await insertRequestedRide(pool, fareConfigId);
     const second = await insertRequestedRide(pool, fareConfigId);
+    await insertOffer(pool, first, driverId);
+    await insertOffer(pool, second, driverId);
 
     await acceptRide.execute({ driverId, rideId: first });
 

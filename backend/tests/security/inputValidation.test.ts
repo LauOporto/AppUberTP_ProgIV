@@ -2,14 +2,15 @@ import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import request from 'supertest';
 import app from '../../src/app.js';
 import { container } from '../../src/infrastructure/di/container.js';
+import { USERS, seedHttpFixtures } from '../helpers/httpFixtures.js';
 
 /**
  * Seguridad de la entrada (Bloque 5: B5-07, B5-08, B5-09, B5-17).
  * Cada test manda lo que mandaría un atacante y verifica que el servidor lo rechace con 4xx, nunca con 500.
  */
 
-const PASSENGER = { userId: '11111111-1111-1111-1111-111111111111', email: 'pasajero@utn.edu.ar', role: 'PASSENGER' as const };
-const DRIVER = { userId: '22222222-2222-2222-2222-222222222222', email: 'conductor@utn.edu.ar', role: 'DRIVER' as const };
+const PASSENGER = USERS.passenger;
+const DRIVER = USERS.driver;
 const UNKNOWN_RIDE = '99999999-9999-4999-8999-999999999999';
 const UTN = { latitude: -27.4514, longitude: -58.9866 };
 
@@ -27,7 +28,7 @@ const invalidNames = (res: request.Response) =>
   ((res.body.invalidParams ?? []) as Array<{ name: string }>).map(p => p.name);
 
 beforeAll(async () => {
-  await container.initialize();
+  await seedHttpFixtures();
   // Tokens firmados directamente: no gastan intentos del límite de login.
   passengerToken = container.tokenService.generateTokens(PASSENGER).accessToken;
   driverToken = container.tokenService.generateTokens(DRIVER).accessToken;
@@ -163,7 +164,8 @@ describe('Tipos, rangos y formatos (B5-07)', () => {
     const res = await request(app).post('/api/v1/driver/online').set(bearer(driverToken)).send({ isOnline: false });
 
     expect(res.status).toBe(200);
-    expect(res.body.isOnline).toBe(false);
+    // Antes, Boolean("false") daba true. Ahora false es false: el chofer queda fuera de línea.
+    expect(res.body.data.availability).toBe('OFFLINE');
   });
 
   it('un id de viaje que no es UUID → 400 antes de buscarlo', async () => {

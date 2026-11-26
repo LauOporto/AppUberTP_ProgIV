@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 import request from 'supertest';
 import app from '../../src/app.js';
 import { container } from '../../src/infrastructure/di/container.js';
+import { USERS, seedHttpFixtures } from '../helpers/httpFixtures.js';
 import { logger, StructuredLog } from '../../src/infrastructure/logger/Logger.js';
 
 /**
@@ -14,7 +15,7 @@ import { logger, StructuredLog } from '../../src/infrastructure/logger/Logger.js
  * - B4-08: la respuesta de error y la línea de log se relacionan por el requestId.
  */
 
-const PASSENGER = { userId: '11111111-1111-1111-1111-111111111111', email: 'pasajero@utn.edu.ar', role: 'PASSENGER' as const };
+const PASSENGER = USERS.passenger;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 let token: string;
@@ -34,7 +35,7 @@ async function waitForLog(predicate: (log: StructuredLog) => boolean): Promise<S
 }
 
 beforeAll(async () => {
-  await container.initialize();
+  await seedHttpFixtures();
   token = container.tokenService.generateTokens(PASSENGER).accessToken;
 });
 
@@ -97,7 +98,7 @@ describe('Error provocado → respuesta sin detalles internos + línea de log co
   });
 
   it('promesa rechazada en un handler async (B4-02): 500 genérico al cliente, detalle y stack solo en el log', async () => {
-    vi.spyOn(container.rideService, 'getActiveRide').mockRejectedValue(
+    vi.spyOn(container.rideService, 'active').mockRejectedValue(
       new Error('ECONNREFUSED 10.0.0.7:6379 — contraseña de redis: hunter2')
     );
 

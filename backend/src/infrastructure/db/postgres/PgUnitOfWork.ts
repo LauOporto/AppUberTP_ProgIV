@@ -1,13 +1,17 @@
 import type { Pool, PoolClient } from 'pg';
 import {
   DriverRepository,
+  OfferRepository,
+  PaymentRecord,
+  PaymentRepository,
   RideRepository,
   RideStatusUpdate,
   RideStatusHistoryRepository,
   TransactionalRepositories,
   UnitOfWork
 } from '../../../domain/ports/unitOfWork.js';
-import { Ride } from '../../../domain/rides/ride.js';
+import { FinalFare, NewRide, Ride } from '../../../domain/rides/ride.js';
+import { NewOffer, OfferStatus, RideOffer } from '../../../domain/rides/offer.js';
 import { RideStatus } from '../../../domain/rides/rideStateMachine.js';
 import { Driver, DriverApprovalStatus, DriverAvailability } from '../../../domain/drivers/driver.js';
 import { DomainError } from '../../../domain/errors/DomainError.js';
@@ -46,7 +50,7 @@ const STATUS_TIMESTAMP_COLUMN: Partial<Record<RideStatus, string>> = {
 
 const RIDE_COLUMNS = `
   id, passenger_id, driver_id, status, estimated_distance_meters, estimated_duration_seconds,
-  estimated_fare_cents, version, requested_at, assigned_at`;
+  estimated_fare_cents, version, requested_at, assigned_at, fare_config_id, started_at`;
 
 interface RideRow {
   id: string;
@@ -59,6 +63,8 @@ interface RideRow {
   version: number;
   requested_at: Date;
   assigned_at: Date | null;
+  fare_config_id: number;
+  started_at: Date | null;
 }
 
 function toRide(row: RideRow): Ride {
@@ -72,12 +78,52 @@ function toRide(row: RideRow): Ride {
     estimatedFareCents: row.estimated_fare_cents,
     version: row.version,
     requestedAt: row.requested_at,
-    assignedAt: row.assigned_at
+    assignedAt: row.assigned_at,
+    fareConfigId: row.fare_config_id,
+    startedAt: row.started_at
   };
 }
 
 class PgRideRepository implements RideRepository {
   constructor(private readonly client: PoolClient) {}
+
+  async insert(ride: NewRide): Promise<Ride> {
+    const { rows } = await this.client.query<RideRow>(
+      `INSERT INTO rides (passenger_id, status, origin_address, origin_lat, origin_lng,
+                          destination_address, destination_lat, destination_lng,
+                          estimated_distance_meters, estimated_duration_seconds, estimated_fare_cents,
+                          fare_config_id, requested_at, updated_at)
+       VALUES ($1, 'REQUESTED', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+       RETURNING ${RIDE_COLUMNS}`,
+      [
+        ride.passengerId,
+        ride.originAddress,
+        ride.origin.latitude,
+        ride.origin.longitude,
+        ride.destinationAddress,
+        ride.destination.latitude,
+        ride.destination.longitude,
+        ride.estimatedDistanceMeters,
+        ride.estimatedDurationSeconds,
+        ride.estimatedFareCents,
+        ride.fareConfigId,
+        ride.requestedAt
+      ]
+    );
+    return toRide(rows[0]);
+  }
+
+  async complete(rideId: string, fare: FinalFare): Promise<Ride> {
+    const { rows } = await this.client.query<RideRow>(
+      `UPDATE rides
+          SET status = 'COMPLETED', completed_at = $2, updated_at = $2, version = version + 1,
+              final_fare_cents = $3, final_distance_meters = $4, final_duration_seconds = $5
+        WHERE id = $1
+        RETURNING ${RIDE_COLUMNS}`,
+      [rideId, fare.at, fare.finalFareCents, fare.finalDistanceMeters, fare.finalDurationSeconds]
+    );
+    return toRide(rows[0]);
+  }
 
   async findByIdForUpdate(rideId: string): Promise<Ride | null> {
     const { rows } = await this.client.query<RideRow>(`SELECT ${RIDE_COLUMNS} FROM rides WHERE id = $1 FOR UPDATE`, [
@@ -148,11 +194,132 @@ class PgRideStatusHistoryRepository implements RideStatusHistoryRepository {
   }
 }
 
+interface OfferRow {
+  id: string;
+  ride_id: string;
+  driver_id: string;
+  status: OfferStatus;
+  wave: number;
+  distance_meters: number | null;
+  offered_at: Date;
+  expires_at: Date;
+}
+
+export const OFFER_COLUMNS = 'id, ride_id, driver_id, status, wave, distance_meters, offered_at, expires_at';
+
+export function toOffer(row: OfferRow): RideOffer {
+  return {
+    id: row.id,
+    rideId: row.ride_id,
+    driverId: row.driver_id,
+    status: row.status,
+    wave: row.wave,
+    distanceMeters: row.distance_meters,
+    offeredAt: row.offered_at,
+    expiresAt: row.expires_at
+  };
+}
+
+class PgOfferRepository implements OfferRepository {
+  constructor(private readonly client: PoolClient) {}
+
+  async findForUpdate(rideId: string, driverId: string): Promise<RideOffer | null> {
+    const { rows } = await this.client.query<OfferRow>(
+      `SELECT ${OFFER_COLUMNS} FROM ride_offers WHERE ride_id = $1 AND driver_id = $2 FOR UPDATE`,
+      [rideId, driverId]
+    );
+    return rows[0] ? toOffer(rows[0]) : null;
+  }
+
+  async countPending(rideId: string): Promise<number> {
+    const { rows } = await this.client.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM ride_offers WHERE ride_id = $1 AND status = 'PENDING'`,
+      [rideId]
+    );
+    return rows[0].count;
+  }
+
+  async lastWave(rideId: string): Promise<number> {
+    const { rows } = await this.client.query<{ wave: number }>(
+      'SELECT COALESCE(max(wave), 0)::int AS wave FROM ride_offers WHERE ride_id = $1',
+      [rideId]
+    );
+    return rows[0].wave;
+  }
+
+  async eligibleDrivers(rideId: string, candidateIds: string[]): Promise<string[]> {
+    if (candidateIds.length === 0) return [];
+    const { rows } = await this.client.query<{ user_id: string }>(
+      `SELECT d.user_id
+         FROM drivers d
+        WHERE d.user_id = ANY($1::uuid[])
+          AND d.approval_status = 'APPROVED'
+          AND d.availability = 'AVAILABLE'
+          AND NOT EXISTS (SELECT 1 FROM ride_offers o WHERE o.ride_id = $2 AND o.driver_id = d.user_id)
+          AND NOT EXISTS (SELECT 1 FROM ride_offers o WHERE o.driver_id = d.user_id AND o.status = 'PENDING')`,
+      [candidateIds, rideId]
+    );
+    const eligible = new Set(rows.map(row => row.user_id));
+    // La base no garantiza el orden de ANY(): se conserva el de los candidatos (más cercano primero).
+    return candidateIds.filter(id => eligible.has(id));
+  }
+
+  async create(offers: NewOffer[]): Promise<RideOffer[]> {
+    const created: RideOffer[] = [];
+    for (const offer of offers) {
+      const { rows } = await this.client.query<OfferRow>(
+        `INSERT INTO ride_offers (ride_id, driver_id, status, wave, distance_meters, offered_at, expires_at)
+         VALUES ($1, $2, 'PENDING', $3, $4, $5, $6)
+         RETURNING ${OFFER_COLUMNS}`,
+        [offer.rideId, offer.driverId, offer.wave, offer.distanceMeters, offer.offeredAt, offer.expiresAt]
+      );
+      created.push(toOffer(rows[0]));
+    }
+    return created;
+  }
+
+  async markAccepted(offerId: string, at: Date): Promise<void> {
+    await this.client.query(`UPDATE ride_offers SET status = 'ACCEPTED', responded_at = $2 WHERE id = $1`, [offerId, at]);
+  }
+
+  async markRejected(offerId: string, at: Date): Promise<void> {
+    await this.client.query(`UPDATE ride_offers SET status = 'REJECTED', responded_at = $2 WHERE id = $1`, [offerId, at]);
+  }
+
+  async cancelPending(rideId: string, at: Date): Promise<RideOffer[]> {
+    const { rows } = await this.client.query<OfferRow>(
+      `UPDATE ride_offers SET status = 'CANCELLED', responded_at = $2
+        WHERE ride_id = $1 AND status = 'PENDING'
+        RETURNING ${OFFER_COLUMNS}`,
+      [rideId, at]
+    );
+    return rows.map(toOffer);
+  }
+}
+
+class PgPaymentRepository implements PaymentRepository {
+  constructor(private readonly client: PoolClient) {}
+
+  async record(payment: PaymentRecord): Promise<void> {
+    await this.client.query(
+      `INSERT INTO payments (ride_id, passenger_id, amount_cents, status, provider_reference, failure_reason)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [payment.rideId, payment.passengerId, payment.amountCents, payment.status, payment.providerReference, payment.failureReason]
+    );
+  }
+}
+
 /** Traduce errores de Postgres que tienen significado de negocio; el resto sigue como error técnico (→ 500). */
 function translateError(error: unknown): unknown {
   if (error instanceof DomainError) return error;
   const pgError = error as PgError;
 
+  if (pgError.code === UNIQUE_VIOLATION && pgError.constraint === 'rides_one_active_per_passenger') {
+    return new DomainError('PASSENGER_HAS_ACTIVE_RIDE', 'Ya tenés un viaje en curso');
+  }
+  if (pgError.code === UNIQUE_VIOLATION && pgError.constraint === 'ride_offers_one_accepted_per_ride') {
+    return new DomainError('RIDE_NOT_AVAILABLE', 'El viaje ya fue tomado por otro chofer');
+  }
   if (pgError.code === UNIQUE_VIOLATION && pgError.constraint === 'rides_one_active_per_driver') {
     // Red de seguridad: si algún camino de código se saltea el lock, la base igual impide el segundo viaje activo.
     return new DomainError('DRIVER_NOT_AVAILABLE', 'El chofer ya tiene un viaje activo');
@@ -177,6 +344,8 @@ export class PgUnitOfWork implements UnitOfWork {
         const result = await work({
           rides: new PgRideRepository(client),
           drivers: new PgDriverRepository(client),
+          offers: new PgOfferRepository(client),
+          payments: new PgPaymentRepository(client),
           rideHistory: new PgRideStatusHistoryRepository(client)
         });
         await client.query('COMMIT');

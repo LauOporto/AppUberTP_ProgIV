@@ -33,8 +33,8 @@ const { values: args } = parseArgs({
     'pause': { type: 'string', default: '5' },
     'min-index-entries': { type: 'string', default: '0' },
     'min-location-reports': { type: 'string', default: '0' },
-    email: { type: 'string', default: 'pasajero@utn.edu.ar' },
-    password: { type: 'string', default: 'Password123!' },
+    email: { type: 'string', default: 'pasajero1@demo.local' },
+    password: { type: 'string', default: 'Demo1234!' },
     'metrics-token': { type: 'string' },
     output: { type: 'string' },
     help: { type: 'boolean', default: false }

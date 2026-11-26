@@ -1,6 +1,7 @@
 import { UnitOfWork } from '../../domain/ports/unitOfWork.js';
 import { Clock } from '../../domain/ports/clock.js';
 import { Ride } from '../../domain/rides/ride.js';
+import { RideOffer } from '../../domain/rides/offer.js';
 import { assertTransition, cancellationStatusFor } from '../../domain/rides/rideStateMachine.js';
 import { DomainError } from '../../domain/errors/DomainError.js';
 
@@ -11,10 +12,15 @@ export interface CancelRideCommand {
   reason?: string;
 }
 
+export interface CancelRideResult {
+  ride: Ride;
+  closedOffers: RideOffer[];
+}
+
 /**
  * Cancelación de un viaje por el pasajero dueño, el chofer asignado o un operador.
  *
- * Carrera con AcceptRide (PC-05): los dos casos de uso bloquean PRIMERO el viaje, así que se ejecutan
+ * Carrera con AcceptRide (§6.3): los dos casos de uso bloquean PRIMERO el viaje, así que se ejecutan
  * uno después del otro. Solo hay dos resultados posibles, ambos consistentes:
  *   (a) gana la cancelación → viaje CANCELLED_BY_PASSENGER sin chofer; la aceptación recibe RIDE_NOT_AVAILABLE
  *       y el chofer sigue AVAILABLE.
@@ -28,8 +34,12 @@ export class CancelRide {
     private readonly clock: Clock
   ) {}
 
-  async execute({ rideId, actorId, actorRole, reason }: CancelRideCommand): Promise<Ride> {
-    return this.unitOfWork.run(async ({ rides, drivers, rideHistory }) => {
+  async execute(command: CancelRideCommand): Promise<Ride> {
+    return (await this.executeWithDetails(command)).ride;
+  }
+
+  async executeWithDetails({ rideId, actorId, actorRole, reason }: CancelRideCommand): Promise<CancelRideResult> {
+    return this.unitOfWork.run(async ({ rides, drivers, offers, rideHistory }) => {
       // Orden de bloqueo: viaje → chofer (el mismo que AcceptRide; si no, podrían trabarse entre sí).
       const ride = await rides.findByIdForUpdate(rideId);
 
@@ -53,8 +63,9 @@ export class CancelRide {
         await drivers.setAvailability(ride.driverId, 'AVAILABLE');
       }
 
+      const closedOffers = await offers.cancelPending(rideId, now);
       await rideHistory.record({ rideId, from: ride.status, to, actorId, actorRole, reason, at: now });
-      return cancelled;
+      return { ride: cancelled, closedOffers };
     });
   }
 }

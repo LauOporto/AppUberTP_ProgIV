@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { AcceptRide } from '../../src/application/use-cases/AcceptRide.js';
-import { InMemoryStore, InMemoryUnitOfWork, createInMemoryStore } from '../../src/infrastructure/memory/InMemoryUnitOfWork.js';
+import { InMemoryStore, InMemoryUnitOfWork, createInMemoryStore, seedOffer } from '../../src/infrastructure/memory/InMemoryUnitOfWork.js';
 import { FixedClock } from '../../src/infrastructure/time/clocks.js';
 import { Ride } from '../../src/domain/rides/ride.js';
 import { Driver } from '../../src/domain/drivers/driver.js';
 
 const NOW = new Date('2026-11-11T12:00:00Z');
+/** Las ofertas de los tests vencen 20 s después de NOW. */
+const OFFER_EXPIRES = new Date(NOW.getTime() + 20_000);
 
 function requestedRide(id: string, overrides: Partial<Ride> = {}): Ride {
   return {
@@ -36,6 +38,7 @@ describe('Caso de uso AcceptRide (reglas, sin base de datos)', () => {
     acceptRide = new AcceptRide(new InMemoryUnitOfWork(store), new FixedClock(NOW));
     store.rides.set('viaje-1', requestedRide('viaje-1'));
     store.drivers.set('chofer-1', driver('chofer-1'));
+    seedOffer(store, 'viaje-1', 'chofer-1', OFFER_EXPIRES);
   });
 
   it('asigna el viaje, marca al chofer ocupado y registra el historial', async () => {
@@ -46,6 +49,31 @@ describe('Caso de uso AcceptRide (reglas, sin base de datos)', () => {
     expect(store.rideHistory).toEqual([
       { rideId: 'viaje-1', from: 'REQUESTED', to: 'ASSIGNED', actorId: 'chofer-1', actorRole: 'DRIVER', at: NOW }
     ]);
+    expect([...store.offers.values()].map(o => o.status)).toEqual(['ACCEPTED']);
+  });
+
+  it('rechaza a un chofer al que no se le ofreció el viaje (aunque esté disponible)', async () => {
+    store.drivers.set('chofer-2', driver('chofer-2'));
+    await expect(acceptRide.execute({ driverId: 'chofer-2', rideId: 'viaje-1' })).rejects.toMatchObject({ code: 'OFFER_NOT_FOUND' });
+    expect(store.rides.get('viaje-1')?.status).toBe('REQUESTED');
+  });
+
+  it('rechaza una oferta vencida aunque el barredor todavía no la haya marcado (decide el reloj del servidor)', async () => {
+    store.offers.clear();
+    seedOffer(store, 'viaje-1', 'chofer-1', NOW); // vence exactamente ahora
+    await expect(acceptRide.execute({ driverId: 'chofer-1', rideId: 'viaje-1' })).rejects.toMatchObject({ code: 'OFFER_EXPIRED' });
+    expect(store.drivers.get('chofer-1')?.availability).toBe('AVAILABLE');
+  });
+
+  it('al ganar, cierra las ofertas pendientes de los demás choferes', async () => {
+    store.drivers.set('chofer-2', driver('chofer-2'));
+    seedOffer(store, 'viaje-1', 'chofer-2', OFFER_EXPIRES);
+
+    const result = await acceptRide.executeWithDetails({ driverId: 'chofer-1', rideId: 'viaje-1' });
+
+    expect(result.closedOffers.map(o => o.driverId)).toEqual(['chofer-2']);
+    const byDriver = Object.fromEntries([...store.offers.values()].map(o => [o.driverId, o.status]));
+    expect(byDriver).toEqual({ 'chofer-1': 'ACCEPTED', 'chofer-2': 'CANCELLED' });
   });
 
   it.each([
@@ -89,7 +117,10 @@ describe('Caso de uso AcceptRide (reglas, sin base de datos)', () => {
   });
 
   it('con 50 aceptaciones simultáneas solo una gana (garantía del puerto, también en memoria)', async () => {
-    for (let i = 0; i < 50; i++) store.drivers.set(`c${i}`, driver(`c${i}`));
+    for (let i = 0; i < 50; i++) {
+      store.drivers.set(`c${i}`, driver(`c${i}`));
+      seedOffer(store, 'viaje-1', `c${i}`, OFFER_EXPIRES);
+    }
 
     const results = await Promise.allSettled(
       Array.from({ length: 50 }, (_, i) => acceptRide.execute({ driverId: `c${i}`, rideId: 'viaje-1' }))

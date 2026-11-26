@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { z, ZodIssue, ZodTypeAny } from 'zod';
-import { ValidationError } from '../../domain/errors/ProblemDetails.js';
+import { ValidationError } from '../errors/httpErrors.js';
 
 /**
  * Validación de entrada (Bloque 5, B5-07 / B5-08).

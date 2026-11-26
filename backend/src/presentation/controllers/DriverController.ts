@@ -2,40 +2,25 @@ import { Request, Response } from 'express';
 import { container } from '../../infrastructure/di/container.js';
 import { ToggleOnlineDto, UpdateLocationDto } from '../../application/dtos/driver.dto.js';
 
-/**
- * Sin try/catch: con Express 5, si un handler async rechaza su promesa, el error va solo al errorHandler
- * (Bloque 4, B4-02). Es el único mecanismo del proyecto; no mezclar con wrappers ni try/catch + next().
- */
-export class DriverController {
-  public async updateLocation(req: Request, res: Response): Promise<void> {
-    const driverId = req.user!.userId;
-    // Ya validado por UpdateLocationSchema (driver.routes.ts).
-    const { latitude, longitude } = req.body as UpdateLocationDto;
-    await container.driverLocationService.updateLocation(driverId, { latitude, longitude });
-    res.status(200).json({
-      success: true,
-      message: 'Ubicación actualizada en proveedor de tiempo real'
-    });
-  }
+/** Endpoints del chofer autenticado. El chofer sale siempre del token. */
+export const driverController = {
+  async me(req: Request, res: Response): Promise<void> {
+    res.status(200).json({ success: true, data: await container.driverService.me(req.user!.userId) });
+  },
 
-  public async toggleOnline(req: Request, res: Response): Promise<void> {
-    const driverId = req.user!.userId;
-    // Ya validado por ToggleOnlineSchema: es un booleano real (antes, Boolean("false") daba true).
+  async setOnline(req: Request, res: Response): Promise<void> {
     const { isOnline } = req.body as ToggleOnlineDto;
-    await container.driverLocationService.toggleOnline(driverId, isOnline);
-    res.status(200).json({
-      success: true,
-      isOnline
-    });
-  }
+    const availability = await container.driverService.setAvailability(req.user!.userId, isOnline);
+    res.status(200).json({ success: true, data: { availability } });
+  },
 
-  public async getAvailableDrivers(req: Request, res: Response): Promise<void> {
-    const drivers = await container.driverLocationService.getAvailableLiveDrivers();
-    res.status(200).json({
-      success: true,
-      data: drivers
-    });
-  }
-}
+  async updateLocation(req: Request, res: Response): Promise<void> {
+    const { latitude, longitude } = req.body as UpdateLocationDto;
+    const result = await container.driverService.reportLocation(req.user!.userId, { latitude, longitude });
+    res.status(200).json({ success: true, data: result });
+  },
 
-export const driverController = new DriverController();
+  async offers(req: Request, res: Response): Promise<void> {
+    res.status(200).json({ success: true, data: await container.driverService.pendingOffers(req.user!.userId) });
+  }
+};

@@ -8,19 +8,14 @@ import { ToggleOnlineSchema, UpdateLocationSchema } from '../../application/dtos
 
 const router = Router();
 
-// Consultar conductores activos cercanos (público o autenticado)
-router.get('/available', validateRequest(), driverController.getAvailableDrivers);
-
-// Actualizaciones exclusivas del conductor
+// Todo es del chofer autenticado. (Antes había un GET /available público que listaba la ubicación de todos
+// los choferes: se eliminó, exponía posiciones a cualquiera.)
 router.use(authenticateJwt, requireRoles('DRIVER'));
 
+router.get('/me', validateRequest(), driverController.me);
+router.get('/offers', validateRequest(), driverController.offers);
+router.post('/online', validateRequest({ body: ToggleOnlineSchema }), driverController.setOnline);
 // Límite por chofer (no por IP): ver rateLimiter.ts.
-router.post(
-  '/location',
-  locationRateLimiter,
-  validateRequest({ body: UpdateLocationSchema }),
-  driverController.updateLocation
-);
-router.post('/online', validateRequest({ body: ToggleOnlineSchema }), driverController.toggleOnline);
+router.post('/location', locationRateLimiter, validateRequest({ body: UpdateLocationSchema }), driverController.updateLocation);
 
 export default router;

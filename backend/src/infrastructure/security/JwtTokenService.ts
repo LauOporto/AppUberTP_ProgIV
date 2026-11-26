@@ -1,9 +1,8 @@
 import jwt from 'jsonwebtoken';
-import { ITokenService, TokenPayload, GeneratedTokens } from '../../domain/interfaces/ITokenService.js';
-import { UnauthorizedError } from '../../domain/errors/ProblemDetails.js';
+import { TokenService, TokenPayload, GeneratedTokens } from '../../domain/ports/tokenService.js';
 import { config } from '../../config/environment.js';
 
-export class JwtTokenService implements ITokenService {
+export class JwtTokenService implements TokenService {
   public generateTokens(payload: TokenPayload): GeneratedTokens {
     const accessToken = jwt.sign(
       {
@@ -41,7 +40,7 @@ export class JwtTokenService implements ITokenService {
         role: decoded.role
       };
     } catch {
-      throw new UnauthorizedError('Token de acceso inválido o expirado');
+      throw new Error('Token de acceso inválido o expirado');
     }
   }
 
@@ -54,7 +53,7 @@ export class JwtTokenService implements ITokenService {
         role: decoded.role
       };
     } catch {
-      throw new UnauthorizedError('Token de refresco inválido o expirado');
+      throw new Error('Token de refresco inválido o expirado');
     }
   }
 }

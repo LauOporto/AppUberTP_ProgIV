@@ -10,7 +10,6 @@ import { logger } from '../../src/infrastructure/logger/Logger.js';
  */
 describe('Health, readiness e info', () => {
   beforeAll(async () => {
-    await container.initialize();
   });
 
   afterEach(() => {
@@ -30,26 +29,23 @@ describe('Health, readiness e info', () => {
       expect(res.body.system.nodeVersion).toBe(process.version);
     });
 
-    it('no consulta la base ni el almacén de presencia: con los dos caídos sigue en 200', async () => {
+    it('no consulta la base: con la base caída sigue en 200', async () => {
       const query = vi.spyOn(container.pool, 'query').mockRejectedValue(new Error('base caída'));
-      const ping = vi.spyOn(container.presenceStore, 'ping').mockRejectedValue(new Error('redis caído'));
 
       const res = await request(app).get('/health');
 
       expect(res.status).toBe(200);
       expect(query).not.toHaveBeenCalled();
-      expect(ping).not.toHaveBeenCalled();
     });
   });
 
   describe('GET /ready (readiness)', () => {
-    it('base conectada y migrada + presencia OK → 200 READY', async () => {
+    it('base conectada y migrada → 200 READY', async () => {
       const res = await request(app).get('/ready');
 
       expect(res.status).toBe(200);
       expect(res.body.status).toBe('READY');
       expect(res.body.checks.database.status).toBe('UP');
-      expect(res.body.checks.presenceStore.status).toBe('UP');
     });
 
     it('base caída → 503; el motivo va al log con el requestId, no a la respuesta', async () => {
@@ -63,7 +59,7 @@ describe('Health, readiness e info', () => {
       expect(res.status).toBe(503);
       expect(res.body).toMatchObject({
         status: 'NOT_READY',
-        checks: { database: { status: 'DOWN' }, presenceStore: { status: 'UP' } }
+        checks: { database: { status: 'DOWN' } }
       });
       expect(JSON.stringify(res.body)).not.toMatch(/uber_user|10\.0\.0\.5|password/);
       expect(warn).toHaveBeenCalledWith(
@@ -73,14 +69,6 @@ describe('Health, readiness e info', () => {
       );
     });
 
-    it('almacén de presencia caído → 503 aunque la base esté bien', async () => {
-      vi.spyOn(container.presenceStore, 'ping').mockResolvedValue(false);
-
-      const res = await request(app).get('/ready');
-
-      expect(res.status).toBe(503);
-      expect(res.body.checks).toMatchObject({ database: { status: 'UP' }, presenceStore: { status: 'DOWN' } });
-    });
 
     it('/ready y /health no tienen rate limit global (el orquestador los consulta seguido)', async () => {
       const res = await request(app).get('/ready');
