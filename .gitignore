@@ -48,3 +48,7 @@ Thumbs.db
 
 # Credenciales de prueba generadas por el simulador de choferes
 .simulator/
+
+# Resultados de k6 (uno por corrida, con fecha). Los que cita el informe se copian a docs/mediciones/k6/.
+load/results/*
+!load/results/.gitkeep
