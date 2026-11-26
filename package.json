@@ -20,6 +20,9 @@
     "seed": "npm run seed --workspace=backend",
     "setup": "npm run setup --workspace=backend",
     "test": "npm run test --workspace=backend",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report",
     "install:all": "npm install --workspace=backend && npm install --workspace=frontend",
     "simulate": "npm run simulate --workspace=backend --",
     "bench": "npm run bench --workspace=backend --",
@@ -39,6 +42,7 @@
   "author": "UTN Inc. Team",
   "license": "ISC",
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "concurrently": "^10.0.7"
   }
 }

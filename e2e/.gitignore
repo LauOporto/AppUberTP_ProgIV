@@ -1,0 +1,5 @@
+# Salidas de Playwright: se regeneran en cada corrida (en CI se suben como artifact)
+test-results/
+playwright-report/
+blob-report/
+.cache/
