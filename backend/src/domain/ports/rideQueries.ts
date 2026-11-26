@@ -40,6 +40,8 @@ export interface RideSearchFilter {
 
 export interface RideQueries {
   findView(rideId: string): Promise<RideView | null>;
+  /** De estos choferes, los que hoy pueden recibir un viaje (habilitados y disponibles). */
+  availableDriverIds(driverIds: string[]): Promise<Set<string>>;
   findParticipants(rideId: string): Promise<RideParticipants | null>;
   findActiveRideIdFor(userId: string, role: 'PASSENGER' | 'DRIVER'): Promise<string | null>;
   history(userId: string, role: 'PASSENGER' | 'DRIVER', page: number, limit: number): Promise<Page<RideView>>;

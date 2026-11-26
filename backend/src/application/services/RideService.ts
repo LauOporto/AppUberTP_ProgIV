@@ -61,9 +61,14 @@ export class RideService {
       maxAgeMs: this.dispatchSettings.locationMaxAgeMs,
       now: this.clock.now()
     });
+    // El índice en memoria sabe DÓNDE está cada chofer, no si está disponible: uno que se desconectó o está en un
+    // viaje sigue en el índice hasta que su última posición vence. La disponibilidad se confirma en la base (igual
+    // que al despachar ofertas), así el pasajero no ve "2 choferes cerca" cuando ninguno puede tomar el viaje.
+    const available = await this.queries.availableDriverIds(nearby.map(candidate => candidate.driverId));
+    const candidates = nearby.filter(candidate => available.has(candidate.driverId));
     return {
       ...quote,
-      pickup: { nearbyDrivers: nearby.length, nearestDriverMeters: nearby[0]?.distanceMeters ?? null }
+      pickup: { nearbyDrivers: candidates.length, nearestDriverMeters: candidates[0]?.distanceMeters ?? null }
     };
   }
 

@@ -141,6 +141,16 @@ function toOfferView(row: OfferViewRow): OfferView {
 export class PgRideQueries implements RideQueries {
   constructor(private readonly pool: Pool) {}
 
+  async availableDriverIds(driverIds: string[]): Promise<Set<string>> {
+    if (driverIds.length === 0) return new Set();
+    const { rows } = await this.pool.query<{ user_id: string }>(
+      `SELECT user_id FROM drivers
+        WHERE user_id = ANY($1::uuid[]) AND approval_status = 'APPROVED' AND availability = 'AVAILABLE'`,
+      [driverIds]
+    );
+    return new Set(rows.map(row => row.user_id));
+  }
+
   async findView(rideId: string): Promise<RideView | null> {
     const { rows } = await this.pool.query<ViewRow>(`${VIEW_SELECT} WHERE r.id = $1`, [rideId]);
     return rows[0] ? toView(rows[0]) : null;

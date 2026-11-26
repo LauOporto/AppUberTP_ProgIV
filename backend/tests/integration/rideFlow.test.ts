@@ -42,6 +42,16 @@ describe('Ciclo completo de un viaje por la API', () => {
     expect(res.body.data.pickup.nearbyDrivers).toBe(1);
   });
 
+  it('un chofer que se desconectó no cuenta como "cerca" aunque su última posición siga vigente en el índice', async () => {
+    // El otro chofer se acerca al origen y después se desconecta: su posición queda en el índice en memoria.
+    await request(app).post('/api/v1/driver/location').set(auth(otherDriver)).send({ latitude: -27.4515, longitude: -58.9867 });
+    await request(app).post('/api/v1/driver/online').set(auth(otherDriver)).send({ isOnline: false });
+
+    const res = await request(app).post('/api/v1/rides/estimate').set(auth(passenger)).send({ originLocation: UTN, destinationLocation: TERMINAL });
+
+    expect(res.body.data.pickup.nearbyDrivers).toBe(1);
+  });
+
   it('el pedido ignora cualquier precio que mande el cliente: el campo no declarado es un 400', async () => {
     const res = await request(app)
       .post('/api/v1/rides')
