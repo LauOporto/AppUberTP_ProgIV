@@ -5,6 +5,7 @@ import { container } from './infrastructure/di/container.js';
 import { RealtimeGateway } from './infrastructure/realtime/RealtimeGateway.js';
 import { logger } from './infrastructure/logger/Logger.js';
 import { runtimeMetrics } from './infrastructure/observability/runtimeMetrics.js';
+import { shutdownTracing } from './infrastructure/observability/tracing.js';
 import { createGracefulShutdown, GracefulShutdown } from './infrastructure/lifecycle/gracefulShutdown.js';
 
 export interface RunningServer {
@@ -38,7 +39,9 @@ export async function startServer(requestListener: RequestListener = app): Promi
       // El barredor primero: termina su ciclo en curso antes de que se cierre la base que usa.
       { name: 'barredor de ofertas', close: () => container.offerSweeper.stop() },
       { name: 'pool de PostgreSQL', close: () => container.pool.end() },
-      { name: 'monitor del event loop', close: () => runtimeMetrics.stop() }
+      { name: 'monitor del event loop', close: () => runtimeMetrics.stop() },
+      // Último: así también se exportan las trazas de lo que pasó durante el apagado. No-op si están deshabilitadas.
+      { name: 'exportador de trazas', close: () => shutdownTracing() }
     ]
   });
   // SIGTERM: docker stop / orquestador. SIGINT: Ctrl+C en la terminal (en Windows es la única de las dos que llega).

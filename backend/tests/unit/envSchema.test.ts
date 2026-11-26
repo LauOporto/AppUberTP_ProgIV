@@ -74,6 +74,30 @@ describe('Validación de variables de entorno (B3-01, B3-02)', () => {
     expect(issuesFor({ ...VALID_ENV, LOCATION_GRID_CELL_METERS: '0' })[0].variable).toBe('LOCATION_GRID_CELL_METERS');
   });
 
+  it('METRICS_TOKEN vacío (como lo pasa docker compose sin valor) cuenta como no definido', () => {
+    expect(parseEnvironment({ ...VALID_ENV, METRICS_TOKEN: '' }).metrics.token).toBeUndefined();
+    expect(parseEnvironment({ ...VALID_ENV, METRICS_TOKEN: 'x'.repeat(16) }).metrics.token).toBe('x'.repeat(16));
+    expect(issuesFor({ ...VALID_ENV, METRICS_TOKEN: 'corto' })[0].variable).toBe('METRICS_TOKEN');
+  });
+
+  it('trazas (Tema 6): deshabilitadas por defecto o con endpoint vacío, habilitadas con un endpoint OTLP válido', () => {
+    expect(parseEnvironment(VALID_ENV).tracing).toEqual({ enabled: false, endpoint: undefined, serviceName: 'utndrive-backend' });
+    expect(parseEnvironment({ ...VALID_ENV, OTEL_EXPORTER_OTLP_ENDPOINT: '  ' }).tracing.enabled).toBe(false);
+
+    const tracing = parseEnvironment({
+      ...VALID_ENV,
+      OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otlp-gateway-prod-sa-east-1.grafana.net/otlp',
+      OTEL_EXPORTER_OTLP_HEADERS: 'Authorization=Basic%20MTIzNDU2OmdsY19leGFtcGxl',
+      OTEL_SERVICE_NAME: 'utndrive-api'
+    }).tracing;
+    expect(tracing).toEqual({ enabled: true, endpoint: 'https://otlp-gateway-prod-sa-east-1.grafana.net/otlp', serviceName: 'utndrive-api' });
+  });
+
+  it('rechaza un endpoint OTLP que no es URL y headers OTLP mal formados', () => {
+    expect(issuesFor({ ...VALID_ENV, OTEL_EXPORTER_OTLP_ENDPOINT: 'grafana' })[0].variable).toBe('OTEL_EXPORTER_OTLP_ENDPOINT');
+    expect(issuesFor({ ...VALID_ENV, OTEL_EXPORTER_OTLP_HEADERS: 'Authorization: Basic abc' })[0].variable).toBe('OTEL_EXPORTER_OTLP_HEADERS');
+  });
+
   it('informa todas las variables con problemas a la vez, no solo la primera', () => {
     expect(issuesFor({}).map(issue => issue.variable).sort()).toEqual(
       ['CORS_ORIGIN', 'DATABASE_URL', 'JWT_REFRESH_SECRET', 'JWT_SECRET']
