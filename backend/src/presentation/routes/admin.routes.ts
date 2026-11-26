@@ -4,6 +4,7 @@ import { authenticateJwt } from '../middlewares/authMiddleware.js';
 import { requireRoles } from '../middlewares/roleMiddleware.js';
 import { validateRequest } from '../middlewares/requestValidator.js';
 import { requireIdempotencyKey } from '../middlewares/idempotency.js';
+import { OperatorRidesQuerySchema } from '../../application/dtos/ride.dto.js';
 import { DriverApprovalSchema, DriversQuerySchema, FareConfigSchema, UserIdParamsSchema } from '../../application/dtos/admin.dto.js';
 
 export const adminRouter = Router();
@@ -20,4 +21,5 @@ adminRouter.post('/fare-config', validateRequest({ body: FareConfigSchema }), re
 
 export const operatorRouter = Router();
 operatorRouter.use(authenticateJwt, requireRoles('OPERATOR', 'ADMIN'));
-operatorRouter.get('/rides', validateRequest(), operatorController.activeRides);
+// ?q= busca por nombre/email de pasajero o chofer o por dirección; ?status= filtra. Sin filtros: viajes activos.
+operatorRouter.get('/rides', validateRequest({ query: OperatorRidesQuerySchema }), operatorController.searchRides);

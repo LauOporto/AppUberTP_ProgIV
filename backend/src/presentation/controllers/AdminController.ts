@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { container } from '../../infrastructure/di/container.js';
 import { DriverApprovalSchema, DriversQuerySchema, FareConfigDto, UserIdParamsSchema } from '../../application/dtos/admin.dto.js';
 import { z } from 'zod';
+import { OperatorRidesQueryDto } from '../../application/dtos/ride.dto.js';
 
 export const adminController = {
   async listDrivers(req: Request, res: Response): Promise<void> {
@@ -26,7 +27,8 @@ export const adminController = {
 };
 
 export const operatorController = {
-  async activeRides(_req: Request, res: Response): Promise<void> {
-    res.status(200).json({ success: true, data: await container.rideService.listActive() });
+  async searchRides(req: Request, res: Response): Promise<void> {
+    const { q, status } = req.query as OperatorRidesQueryDto;
+    res.status(200).json({ success: true, data: await container.rideService.searchForOperator({ text: q, status }) });
   }
 };

@@ -33,6 +33,11 @@ export interface OfferView {
   ride: Pick<RideView, 'origin' | 'destination' | 'estimatedDistanceMeters' | 'estimatedDurationSeconds' | 'estimatedFareCents'>;
 }
 
+export interface RideSearchFilter {
+  text?: string;
+  status?: RideView['status'];
+}
+
 export interface RideQueries {
   findView(rideId: string): Promise<RideView | null>;
   findParticipants(rideId: string): Promise<RideParticipants | null>;
@@ -40,6 +45,11 @@ export interface RideQueries {
   history(userId: string, role: 'PASSENGER' | 'DRIVER', page: number, limit: number): Promise<Page<RideView>>;
   /** Panel del operador: viajes que todavía no terminaron. */
   listActive(): Promise<RideView[]>;
+  /**
+   * Búsqueda del operador: `text` se busca como texto LITERAL (sin comodines) en nombre y email del pasajero y del
+   * chofer y en las direcciones de origen y destino; `status` filtra por estado. Los dos son opcionales.
+   */
+  search(filter: RideSearchFilter): Promise<RideView[]>;
   /** Viajes REQUESTED sin ninguna oferta pendiente (los retoma el despachador). */
   requestedWithoutPendingOffers(): Promise<string[]>;
   pendingOffersForDriver(driverId: string, now: Date): Promise<OfferView[]>;

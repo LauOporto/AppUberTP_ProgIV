@@ -1,4 +1,4 @@
-import { RideQueries, Page, RideParticipants } from '../../domain/ports/rideQueries.js';
+import { RideQueries, Page, RideParticipants, RideSearchFilter } from '../../domain/ports/rideQueries.js';
 import { RideEventPublisher } from '../../domain/ports/rideEvents.js';
 import { OfferExpiry } from '../../domain/ports/rideTrack.js';
 import { DriverLocationIndex } from '../../domain/ports/driverLocationIndex.js';
@@ -152,6 +152,12 @@ export class RideService {
 
   listActive(): Promise<RideView[]> {
     return this.queries.listActive();
+  }
+
+  /** Panel del operador: sin filtros muestra los viajes activos (como siempre); con filtros busca en todos. */
+  searchForOperator(filter: RideSearchFilter): Promise<RideView[]> {
+    if (filter.text === undefined && filter.status === undefined) return this.queries.listActive();
+    return this.queries.search(filter);
   }
 
   /**

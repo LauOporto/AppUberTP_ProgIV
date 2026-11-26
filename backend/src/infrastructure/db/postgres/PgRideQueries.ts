@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { OfferView, Page, RideParticipants, RideQueries } from '../../../domain/ports/rideQueries.js';
+import { OfferView, Page, RideParticipants, RideQueries, RideSearchFilter } from '../../../domain/ports/rideQueries.js';
 import { RideView, TrackPoint } from '../../../domain/rides/ride.js';
 import { RideOffer } from '../../../domain/rides/offer.js';
 import { RideStatus } from '../../../domain/rides/rideStateMachine.js';
@@ -53,6 +53,11 @@ interface ViewRow {
   started_at: Date | null;
   completed_at: Date | null;
   cancelled_at: Date | null;
+}
+
+/** Escapa los comodines de LIKE/ILIKE (y el propio carácter de escape) para buscar el texto tal cual. */
+export function escapeLikePattern(text: string): string {
+  return text.replace(/[\\%_]/g, char => `\\${char}`);
 }
 
 const iso = (date: Date | null) => (date ? date.toISOString() : null);
@@ -191,6 +196,28 @@ export class PgRideQueries implements RideQueries {
 
   async listActive(): Promise<RideView[]> {
     const { rows } = await this.pool.query<ViewRow>(`${VIEW_SELECT} WHERE r.status IN ${ACTIVE} ORDER BY r.requested_at DESC LIMIT 200`);
+    return rows.map(toView);
+  }
+
+  /**
+   * Inyección SQL (§4.5): el texto del usuario NUNCA se concatena en el SQL; viaja como parámetro ($1) y PostgreSQL
+   * lo trata como un valor, no como código. Además se escapan los comodines de LIKE (`%`, `_`) para que buscar "%"
+   * encuentre un "%" literal y no "cualquier cosa". Un filtro que no viene se anula con `$n IS NULL`, así la
+   * sentencia es siempre la misma (sin armar SQL distinto según los filtros).
+   */
+  async search(filter: RideSearchFilter): Promise<RideView[]> {
+    const pattern = filter.text === undefined ? null : `%${escapeLikePattern(filter.text)}%`;
+    const { rows } = await this.pool.query<ViewRow>(
+      `${VIEW_SELECT}
+        WHERE ($1::text IS NULL
+               OR pu.name ILIKE $1 ESCAPE '\\' OR pu.email ILIKE $1 ESCAPE '\\'
+               OR du.name ILIKE $1 ESCAPE '\\' OR du.email ILIKE $1 ESCAPE '\\'
+               OR r.origin_address ILIKE $1 ESCAPE '\\' OR r.destination_address ILIKE $1 ESCAPE '\\')
+          AND ($2::text IS NULL OR r.status = $2)
+        ORDER BY r.requested_at DESC
+        LIMIT 200`,
+      [pattern, filter.status ?? null]
+    );
     return rows.map(toView);
   }
 

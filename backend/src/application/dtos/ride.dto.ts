@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CoordinatesSchema, text } from './common.dto.js';
+import { RIDE_STATUSES } from '../../domain/rides/rideStateMachine.js';
 
 /** Cotizar: solo origen y destino. El precio lo calcula el servidor. */
 export const EstimateFareSchema = z
@@ -39,3 +40,17 @@ export type EstimateFareDto = z.infer<typeof EstimateFareSchema>;
 export type CreateRideDto = z.infer<typeof CreateRideSchema>;
 export type CancelRideDto = z.infer<typeof CancelRideSchema>;
 export type RidePaginationQueryDto = z.infer<typeof RidePaginationQuerySchema>;
+
+/**
+ * Búsqueda del operador (GET /operator/rides). `q` es texto libre con largo acotado (1 a 100 tras el trim) y se
+ * busca como texto literal; `status` solo admite los estados del enum. Un parámetro repetido llega como array y se
+ * rechaza (el parser de query es el simple de Node).
+ */
+export const OperatorRidesQuerySchema = z
+  .object({
+    q: text(1, 100, 'q').optional(),
+    status: z.enum(RIDE_STATUSES, { errorMap: () => ({ message: `status debe ser uno de: ${RIDE_STATUSES.join(', ')}` }) }).optional()
+  })
+  .strict();
+
+export type OperatorRidesQueryDto = z.infer<typeof OperatorRidesQuerySchema>;
