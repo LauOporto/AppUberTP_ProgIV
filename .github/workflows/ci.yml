@@ -1,26 +1,42 @@
-name: Continuous Integration (CI) Pipeline
+# Integración continua (Tema 4). Qué hace cada job y qué rompe el build: .github/README-ci.md
+name: CI
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: ['**']
   pull_request:
-    branches: [ main, develop ]
+  workflow_dispatch:
+
+# Mínimo privilegio: los jobs solo leen el código. Ninguno publica nada en el repo.
+permissions:
+  contents: read
+
+# Un push nuevo a la misma rama cancela la corrida anterior (no tiene sentido terminar de probar código viejo).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # El proyecto declara engines "node": ">=22 <23".
+  NODE_VERSION: '22'
+# Todas las contraseñas y secretos de este archivo son FALSOS y solo existen en CI (el backend exige secretos de
+# ≥32 caracteres y distintos entre sí). Nunca se usan valores reales.
+
+# Las acciones se fijan por SHA del commit (con la versión en el comentario): un tag se puede mover y cambiar el
+# código que corre en el pipeline sin que nadie lo note (regla github-actions-mutable-action-tag de Semgrep).
 
 jobs:
-  backend-ci:
-    name: Backend Lint, Build & Tests (RT-07)
+  backend:
+    name: Backend · lint, build y tests
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./backend
-
-    # Base real para los tests de integración y concurrencia (Bloque 8)
+    timeout-minutes: 15
     services:
+      # Base real para los tests de integración y concurrencia. Los tests crean y migran "uber_db_test" solos.
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16
         env:
           POSTGRES_USER: uber_user
-          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_PASSWORD: ci_only_password_not_a_secret
           POSTGRES_DB: uber_db
         ports:
           - 5432:5432
@@ -29,51 +45,139 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-
     env:
-      # Los tests usan automáticamente la base "uber_db_test" (la crean y migran en globalSetup)
-      DATABASE_URL: postgresql://uber_user:ci_only_password@localhost:5432/uber_db
-
+      DATABASE_URL: postgresql://uber_user:ci_only_password_not_a_secret@localhost:5432/uber_db
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 22.x
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22.x
-          cache: 'npm'
-          cache-dependency-path: ./backend/package-lock.json
-
-      - name: Restore Dependencies
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          # Monorepo con npm workspaces: el ÚNICO lockfile que usa `npm ci` es el de la raíz.
+          cache-dependency-path: package-lock.json
+      - name: Instalar dependencias (raíz del monorepo)
         run: npm ci
+      - name: Lint
+        run: npm run lint --workspace=backend --if-present
+      - name: Build (tsc)
+        run: npm run build --workspace=backend
+      - name: Tests (Vitest + PostgreSQL)
+        run: npm test --workspace=backend
 
-      - name: Compile / Type Check TypeScript
-        run: npm run build
-
-      - name: Run Automated Tests (RT-06)
-        run: npm test
-
-  frontend-ci:
-    name: Frontend Lint & Build (RT-07)
+  frontend:
+    name: Frontend · lint y build
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./frontend
-
+    timeout-minutes: 10
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 22.x
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22.x
-          cache: 'npm'
-          cache-dependency-path: ./frontend/package-lock.json
-
-      - name: Restore Dependencies
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Instalar dependencias (raíz del monorepo)
         run: npm ci
+      - name: Lint (oxlint)
+        run: npm run lint --workspace=frontend
+      - name: Build (tsc -b + Vite)
+        run: npm run build --workspace=frontend
 
-      - name: Build React + Vite Production Bundle
-        run: npm run build
+  e2e:
+    name: E2E · Playwright (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: uber_user
+          POSTGRES_PASSWORD: ci_only_password_not_a_secret
+          POSTGRES_DB: uber_db_e2e_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uber_user -d uber_db_e2e_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Base de E2E (la leen playwright.config.ts y e2e/support/env.ts).
+      E2E_DATABASE_URL: postgresql://uber_user:ci_only_password_not_a_secret@localhost:5432/uber_db_e2e_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Instalar dependencias (raíz del monorepo)
+        run: npm ci
+      - name: Migrar y sembrar la base E2E
+        run: npm run setup
+        env:
+          # Los scripts del backend validan TODA la configuración al importar: van los mismos valores falsos de E2E.
+          DATABASE_URL: ${{ env.E2E_DATABASE_URL }}
+          CORS_ORIGIN: http://localhost:5273
+          JWT_SECRET: e2e_only_access_secret_not_a_real_value_0001
+          JWT_REFRESH_SECRET: e2e_only_refresh_secret_not_a_real_value_0002
+          BCRYPT_COST: '4'
+      - name: Instalar Chromium y sus dependencias del sistema
+        run: npx playwright install --with-deps chromium
+      - name: Correr E2E
+        # Playwright levanta su propio backend (:3201) y frontend (:5273); CI=true desactiva la reutilización de servidores.
+        run: npm run test:e2e
+      - name: Subir reporte HTML y traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 14
+          if-no-files-found: warn
+
+  audit:
+    name: Seguridad · npm audit (dependencias)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Lee el lockfile de la raíz (cubre backend y frontend). Falla ante vulnerabilidades altas o críticas;
+      # las moderadas y bajas se muestran pero no cortan el build.
+      - name: npm audit --audit-level=high
+        run: npm audit --audit-level=high
+
+  semgrep:
+    name: Seguridad · SAST con Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      # Imagen oficial de Semgrep, versión fija.
+      image: semgrep/semgrep:1.187.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Reglas de la comunidad para JS/TS + OWASP Top 10. --error: cualquier hallazgo hace fallar el job.
+      # --metrics=off: no se envía telemetría (por eso no se usa "--config auto", que la requiere).
+      # Falsos positivos: se marcan en el código con "// nosemgrep: <regla>" y un comentario que explique por qué.
+      - name: semgrep scan
+        run: >-
+          semgrep scan
+          --config p/javascript
+          --config p/typescript
+          --config p/owasp-top-ten
+          --metrics=off
+          --error
