@@ -52,9 +52,9 @@ describe('Caso de uso AcceptRide (reglas, sin base de datos)', () => {
     expect([...store.offers.values()].map(o => o.status)).toEqual(['ACCEPTED']);
   });
 
-  it('rechaza a un chofer al que no se le ofreció el viaje (aunque esté disponible)', async () => {
+  it('a un chofer al que no se le ofreció el viaje le responde como si no existiera (no revela su estado)', async () => {
     store.drivers.set('chofer-2', driver('chofer-2'));
-    await expect(acceptRide.execute({ driverId: 'chofer-2', rideId: 'viaje-1' })).rejects.toMatchObject({ code: 'OFFER_NOT_FOUND' });
+    await expect(acceptRide.execute({ driverId: 'chofer-2', rideId: 'viaje-1' })).rejects.toMatchObject({ code: 'RIDE_NOT_FOUND' });
     expect(store.rides.get('viaje-1')?.status).toBe('REQUESTED');
   });
 

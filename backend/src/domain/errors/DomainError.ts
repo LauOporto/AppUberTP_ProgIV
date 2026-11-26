@@ -20,7 +20,6 @@ export type DomainErrorCode =
   | 'DRIVER_NOT_AVAILABLE'
   | 'DRIVER_HAS_ACTIVE_RIDE'
   // Ofertas (§6.5)
-  | 'OFFER_NOT_FOUND'
   | 'OFFER_EXPIRED'
   // Usuarios y autenticación
   | 'EMAIL_ALREADY_REGISTERED'

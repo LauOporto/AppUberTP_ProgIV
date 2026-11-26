@@ -24,7 +24,6 @@ export default defineConfig({
       JWT_REFRESH_SECRET: 'test_only_refresh_secret_not_used_anywhere_else',
       DATABASE_URL: testDatabaseUrl,
       TEST_DATABASE_URL: testDatabaseUrl,
-      REDIS_URL: 'redis://localhost:6379',
       BCRYPT_COST: '4',
       // Límites fijos: los tests de rate limit cuentan pedidos contra estos valores, sin importar el .env local
       // (que se puede subir para probar con el frontend).

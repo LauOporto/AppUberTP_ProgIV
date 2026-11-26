@@ -17,7 +17,8 @@ export class RejectOffer {
     return this.unitOfWork.run(async ({ rides, offers }) => {
       await rides.findByIdForUpdate(rideId);
       const offer = await offers.findForUpdate(rideId, driverId);
-      if (!offer) throw new DomainError('OFFER_NOT_FOUND', 'Este viaje no te fue ofrecido', { rideId });
+      // Sin oferta para este chofer, el viaje "no existe" para él (no se revela que existe ni su estado).
+      if (!offer) throw new DomainError('RIDE_NOT_FOUND', 'El viaje no existe', { rideId });
 
       const now = this.clock.now();
       if (!isOfferOpen(offer, now)) {

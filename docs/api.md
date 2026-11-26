@@ -71,7 +71,6 @@ El dominio lanza `DomainError` con un código y nunca sabe de HTTP.
 | `DRIVER_NOT_APPROVED` | 403 | Chofer no habilitado por la administración que intenta conectarse o aceptar. |
 | `DRIVER_NOT_AVAILABLE` | 409 | El chofer no está `AVAILABLE` (desconectado o con un viaje activo), o reporta ubicación estando `OFFLINE`. |
 | `DRIVER_HAS_ACTIVE_RIDE` | 409 | El chofer intenta desconectarse con un viaje en curso. |
-| `OFFER_NOT_FOUND` | 403 | El chofer acepta o rechaza un viaje que no le fue ofrecido. |
 | `OFFER_EXPIRED` | 409 | La oferta venció (según el reloj del servidor) o ya estaba cerrada. |
 | `EMAIL_ALREADY_REGISTERED` | 409 | Registro con un email ya usado (sin distinguir mayúsculas). |
 | `VEHICLE_PLATE_ALREADY_REGISTERED` | 409 | Registro de chofer con una patente ya usada. |

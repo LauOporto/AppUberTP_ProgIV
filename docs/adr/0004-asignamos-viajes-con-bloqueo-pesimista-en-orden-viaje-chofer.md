@@ -63,7 +63,7 @@ y se puede ver en el historial).
 2. bloquea la fila del **chofer** (`SELECT … FROM drivers WHERE user_id = $1 FOR UPDATE`) y verifica que esté `APPROVED`;
 3. verifica sobre lo bloqueado: viaje en `REQUESTED` y chofer `AVAILABLE`;
 4. bloquea la **oferta** de ese viaje para ese chofer (`SELECT … FROM ride_offers WHERE ride_id = $1 AND driver_id = $2 FOR UPDATE`)
-   y exige que exista (si no, `OFFER_NOT_FOUND`) y que esté abierta según el **reloj del servidor**: `status = 'PENDING'` y
+   y exige que exista (si no, `RIDE_NOT_FOUND`: para ese chofer el viaje "no existe") y que esté abierta según el **reloj del servidor**: `status = 'PENDING'` y
    `expires_at > ahora` (si no, `OFFER_EXPIRED`). No importa si el barredor ya la marcó `EXPIRED` o todavía no;
 5. escribe viaje → `ASSIGNED`, chofer → `BUSY`, oferta → `ACCEPTED`, las demás ofertas pendientes del viaje → `CANCELLED`,
    e historial, y confirma todo junto.

@@ -96,9 +96,9 @@ El actor sale siempre del token verificado, nunca del cuerpo ni de la URL: las r
 - Queda más difícil: no olvidar la autorización por recurso en endpoints nuevos. Mitigación: test de acceso ajeno por
   endpoint (`rideFlow.test.ts` cubre ver viaje y seguimiento; `inputValidation.test.ts`, que el chofer no pueda reportar
   por otro).
-- Excepción conocida: en `POST /rides/{id}/accept` las verificaciones siguen el orden de bloqueo (ADR 0004), así que un
-  chofer sin oferta recibe `RIDE_NOT_AVAILABLE` (409) u `OFFER_NOT_FOUND` (403) en lugar de 404 si el viaje existe. No
-  expone datos del viaje y los UUID no se pueden adivinar.
+- En `POST /rides/{id}/accept` y `/reject` la oferta se busca antes de mirar el estado del viaje (sin romper el orden
+  de bloqueo viaje → chofer → oferta del ADR 0004): un chofer sin oferta para ese viaje recibe 404 `RIDE_NOT_FOUND`,
+  igual que si no existiera. Antes recibía 409 u `OFFER_NOT_FOUND` (403), que confirmaban que el viaje existía.
 
 ## Qué nos haría cambiar de decisión
 

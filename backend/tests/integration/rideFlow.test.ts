@@ -77,10 +77,10 @@ describe('Ciclo completo de un viaje por la API', () => {
     expect(res.body.code).toBe('PASSENGER_HAS_ACTIVE_RIDE');
   });
 
-  it('un chofer sin oferta no puede tomar el viaje', async () => {
+  it('un chofer sin oferta no puede tomar el viaje y recibe 404 (no se entera de que existe)', async () => {
     const res = await request(app).post(`/api/v1/rides/${rideId}/accept`).set(withKey(otherDriver));
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe('OFFER_NOT_FOUND');
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('RIDE_NOT_FOUND');
   });
 
   it('el chofer con la oferta lo acepta', async () => {

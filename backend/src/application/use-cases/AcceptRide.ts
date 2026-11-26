@@ -58,6 +58,15 @@ export class AcceptRide {
       if (!driver) {
         throw new DomainError('DRIVER_NOT_FOUND', 'El usuario no tiene perfil de chofer', { driverId });
       }
+
+      // 3) Lock de la OFERTA (tercero). Se busca ANTES de mirar el estado del viaje: a un chofer al que no se le
+      //    ofreció este viaje se le responde igual que si no existiera (404). Si primero se chequeara el estado,
+      //    un chofer cualquiera podría enterarse de que el viaje existe y de en qué estado está (409 vs 404).
+      const offer = await offers.findForUpdate(rideId, driverId);
+      if (!offer) {
+        throw new DomainError('RIDE_NOT_FOUND', 'El viaje no existe', { rideId });
+      }
+
       if (driver.approvalStatus !== 'APPROVED') {
         throw new DomainError('DRIVER_NOT_APPROVED', 'El chofer todavía no está habilitado por la administración', {
           driverId,
@@ -65,7 +74,7 @@ export class AcceptRide {
         });
       }
 
-      // 3) Verificaciones sobre el estado YA bloqueado: nadie puede cambiarlo hasta que terminemos.
+      // 4) Verificaciones sobre el estado YA bloqueado: nadie puede cambiarlo hasta que terminemos.
       if (ride.status !== 'REQUESTED') {
         throw new DomainError('RIDE_NOT_AVAILABLE', 'El viaje ya no está disponible', { rideId, status: ride.status });
       }
@@ -76,12 +85,8 @@ export class AcceptRide {
         });
       }
 
-      // 4) Lock de la OFERTA (tercero): sin una oferta abierta para este chofer, no puede tomar el viaje.
+      // 5) La oferta tiene que seguir abierta: el vencimiento lo decide el reloj del servidor.
       const now = this.clock.now();
-      const offer = await offers.findForUpdate(rideId, driverId);
-      if (!offer) {
-        throw new DomainError('OFFER_NOT_FOUND', 'Este viaje no te fue ofrecido', { rideId });
-      }
       if (!isOfferOpen(offer, now)) {
         throw new DomainError('OFFER_EXPIRED', 'La oferta ya venció o fue cerrada', {
           rideId,
@@ -91,7 +96,7 @@ export class AcceptRide {
       }
       assertTransition(ride.status, 'ASSIGNED', 'DRIVER');
 
-      // 5) Escrituras: se confirman juntas o ninguna.
+      // 6) Escrituras: se confirman juntas o ninguna.
       const assigned = await rides.assignDriver(rideId, driverId, now);
       await drivers.setAvailability(driverId, 'BUSY');
       await offers.markAccepted(offer.id, now);

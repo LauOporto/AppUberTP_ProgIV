@@ -593,7 +593,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequestIdempotent' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: '`FORBIDDEN` (no es chofer), `DRIVER_NOT_APPROVED` u `OFFER_NOT_FOUND` (el viaje no le fue ofrecido).'
+          description: '`FORBIDDEN` (no es chofer) o `DRIVER_NOT_APPROVED`.'
           content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
         '404':
           description: '`RIDE_NOT_FOUND` o `DRIVER_NOT_FOUND`.'
@@ -636,7 +636,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: '`FORBIDDEN` (no es chofer) u `OFFER_NOT_FOUND`.'
+          description: '`FORBIDDEN` (no es chofer).'
           content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
         '409':
           description: '`OFFER_EXPIRED` (venció o ya estaba cerrada) o `CONCURRENT_UPDATE_CONFLICT`.'
