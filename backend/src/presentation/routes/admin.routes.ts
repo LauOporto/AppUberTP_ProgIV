@@ -3,6 +3,7 @@ import { adminController, operatorController } from '../controllers/AdminControl
 import { authenticateJwt } from '../middlewares/authMiddleware.js';
 import { requireRoles } from '../middlewares/roleMiddleware.js';
 import { validateRequest } from '../middlewares/requestValidator.js';
+import { requireIdempotencyKey } from '../middlewares/idempotency.js';
 import { DriverApprovalSchema, DriversQuerySchema, FareConfigSchema, UserIdParamsSchema } from '../../application/dtos/admin.dto.js';
 
 export const adminRouter = Router();
@@ -14,7 +15,8 @@ adminRouter.patch(
   adminController.setDriverApproval
 );
 adminRouter.get('/fare-config', validateRequest(), adminController.currentFare);
-adminRouter.post('/fare-config', validateRequest({ body: FareConfigSchema }), adminController.setFare);
+// Crea una versión nueva de la tarifa: un doble click no tiene que dejar dos versiones (Idempotency-Key obligatoria).
+adminRouter.post('/fare-config', validateRequest({ body: FareConfigSchema }), requireIdempotencyKey, adminController.setFare);
 
 export const operatorRouter = Router();
 operatorRouter.use(authenticateJwt, requireRoles('OPERATOR', 'ADMIN'));

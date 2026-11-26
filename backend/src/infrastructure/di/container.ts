@@ -1,3 +1,4 @@
+import { hkdfSync } from 'crypto';
 import { config } from '../../config/environment.js';
 import { createPool } from '../db/postgres/pool.js';
 import { postgresReadinessCheck } from '../db/postgres/postgresReadinessCheck.js';
@@ -6,6 +7,7 @@ import { PgDriverDirectory, PgUserRepository } from '../db/postgres/PgUserReposi
 import { PgRideQueries } from '../db/postgres/PgRideQueries.js';
 import { PgFareConfigRepository } from '../db/postgres/PgFareConfigRepository.js';
 import { PgOfferExpiry, PgRideTrackRepository } from '../db/postgres/PgRideTrack.js';
+import { PgIdempotencyStore } from '../db/postgres/PgIdempotencyStore.js';
 import { JwtTokenService } from '../security/JwtTokenService.js';
 import { BcryptPasswordHasher } from '../security/BcryptPasswordHasher.js';
 import { SimulatedPaymentGateway } from '../external/SimulatedPaymentGateway.js';
@@ -18,6 +20,7 @@ import { runtimeMetrics } from '../observability/runtimeMetrics.js';
 import { ReadinessProbe } from '../lifecycle/readiness.js';
 import { OfferSweeperJob } from '../jobs/OfferSweeperJob.js';
 import { DriverLocationIndex } from '../../domain/ports/driverLocationIndex.js';
+import { IdempotencyStore } from '../../domain/ports/idempotencyStore.js';
 import { AuthService } from '../../application/services/AuthService.js';
 import { RideService } from '../../application/services/RideService.js';
 import { DriverService } from '../../application/services/DriverService.js';
@@ -59,6 +62,15 @@ class Container {
   readonly fareConfigs = new PgFareConfigRepository(this.pool);
   readonly rideTrack = new PgRideTrackRepository(this.pool);
   readonly offerExpiry = new PgOfferExpiry(this.pool);
+
+  // Idempotencia (§3.2, §4.6): claves guardadas en PostgreSQL, compartidas por todas las instancias del servidor.
+  readonly idempotencyStore: IdempotencyStore = new PgIdempotencyStore(this.pool);
+  /**
+   * Clave del HMAC con que se guarda el hash del cuerpo. Se DERIVA de JWT_SECRET con HKDF en lugar de reutilizarlo
+   * tal cual (un secreto por propósito) y sin agregar otra variable de entorno obligatoria. Si JWT_SECRET cambia,
+   * las claves de las últimas 24 h dejan de reconocer su cuerpo (responden 422): es aceptable al rotar secretos.
+   */
+  readonly idempotencyHashKey = Buffer.from(hkdfSync('sha256', config.jwt.secret, '', 'idempotency-request-hash', 32));
 
   // ── Aplicación ──
   readonly authService = new AuthService(this.users, this.tokenService, this.passwordHasher);

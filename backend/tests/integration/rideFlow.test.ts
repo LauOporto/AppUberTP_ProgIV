@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../../src/app.js';
@@ -11,6 +12,8 @@ import { USERS, seedHttpFixtures, tokenFor } from '../helpers/httpFixtures.js';
 const UTN = { latitude: -27.4514, longitude: -58.9866 };
 const TERMINAL = { latitude: -27.4711, longitude: -59.0061 };
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+/** Pedir, aceptar y finalizar exigen Idempotency-Key: una clave nueva por intención, como hace el frontend. */
+const withKey = (token: string) => ({ ...auth(token), 'Idempotency-Key': randomUUID() });
 
 describe('Ciclo completo de un viaje por la API', () => {
   const passenger = tokenFor(USERS.passenger);
@@ -42,7 +45,7 @@ describe('Ciclo completo de un viaje por la API', () => {
   it('el pedido ignora cualquier precio que mande el cliente: el campo no declarado es un 400', async () => {
     const res = await request(app)
       .post('/api/v1/rides')
-      .set(auth(passenger))
+      .set(withKey(passenger))
       .send({ originAddress: 'UTN', originLocation: UTN, destinationAddress: 'Terminal', destinationLocation: TERMINAL, estimatedFareCents: 1 });
 
     expect(res.status).toBe(400);
@@ -51,7 +54,7 @@ describe('Ciclo completo de un viaje por la API', () => {
   it('pedir un viaje lo deja REQUESTED y le ofrece el viaje al chofer más cercano', async () => {
     const res = await request(app)
       .post('/api/v1/rides')
-      .set(auth(passenger))
+      .set(withKey(passenger))
       .send({ originAddress: 'UTN FRRe', originLocation: UTN, destinationAddress: 'Terminal', destinationLocation: TERMINAL });
 
     expect(res.status).toBe(201);
@@ -67,7 +70,7 @@ describe('Ciclo completo de un viaje por la API', () => {
   it('un pasajero no puede tener dos viajes activos', async () => {
     const res = await request(app)
       .post('/api/v1/rides')
-      .set(auth(passenger))
+      .set(withKey(passenger))
       .send({ originAddress: 'UTN FRRe', originLocation: UTN, destinationAddress: 'Terminal', destinationLocation: TERMINAL });
 
     expect(res.status).toBe(409);
@@ -75,13 +78,13 @@ describe('Ciclo completo de un viaje por la API', () => {
   });
 
   it('un chofer sin oferta no puede tomar el viaje', async () => {
-    const res = await request(app).post(`/api/v1/rides/${rideId}/accept`).set(auth(otherDriver));
+    const res = await request(app).post(`/api/v1/rides/${rideId}/accept`).set(withKey(otherDriver));
     expect(res.status).toBe(403);
     expect(res.body.code).toBe('OFFER_NOT_FOUND');
   });
 
   it('el chofer con la oferta lo acepta', async () => {
-    const res = await request(app).post(`/api/v1/rides/${rideId}/accept`).set(auth(driver));
+    const res = await request(app).post(`/api/v1/rides/${rideId}/accept`).set(withKey(driver));
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ status: 'ASSIGNED', driver: { id: USERS.driver.userId } });
   });
@@ -101,7 +104,7 @@ describe('Ciclo completo de un viaje por la API', () => {
   });
 
   it('una transición fuera de orden se rechaza (no se puede finalizar un viaje que no empezó)', async () => {
-    const res = await request(app).post(`/api/v1/rides/${rideId}/complete`).set(auth(driver));
+    const res = await request(app).post(`/api/v1/rides/${rideId}/complete`).set(withKey(driver));
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('INVALID_RIDE_TRANSITION');
   });
@@ -122,7 +125,7 @@ describe('Ciclo completo de un viaje por la API', () => {
   });
 
   it('al finalizar: tarifa final con la misma tarifa, cobro registrado y chofer libre', async () => {
-    const res = await request(app).post(`/api/v1/rides/${rideId}/complete`).set(auth(driver));
+    const res = await request(app).post(`/api/v1/rides/${rideId}/complete`).set(withKey(driver));
 
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ status: 'COMPLETED', payment: { status: 'CAPTURED' } });
@@ -132,7 +135,7 @@ describe('Ciclo completo de un viaje por la API', () => {
     const { rows } = await container.pool.query('SELECT availability FROM drivers WHERE user_id = $1', [USERS.driver.userId]);
     expect(rows[0].availability).toBe('AVAILABLE');
 
-    const again = await request(app).post(`/api/v1/rides/${rideId}/complete`).set(auth(driver));
+    const again = await request(app).post(`/api/v1/rides/${rideId}/complete`).set(withKey(driver));
     expect(again.status).toBe(409);
     const payments = await container.pool.query('SELECT count(*)::int AS n FROM payments WHERE ride_id = $1', [rideId]);
     expect(payments.rows[0].n).toBe(1);

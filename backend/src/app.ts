@@ -13,6 +13,7 @@ import { errorHandler, notFoundHandler } from './presentation/middlewares/errorH
 import { apiRateLimiter } from './presentation/middlewares/rateLimiter.js';
 import apiRoutes from './presentation/routes/index.js';
 import healthRoutes from './presentation/routes/health.routes.js';
+import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENCY_REPLAYED_HEADER } from './presentation/middlewares/idempotency.js';
 import { runtimeMetrics } from './infrastructure/observability/runtimeMetrics.js';
 import { isMetricsRequestAllowed } from './infrastructure/observability/metricsAccess.js';
 
@@ -44,9 +45,17 @@ app.use(
     origin: config.corsOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', REQUEST_ID_HEADER],
-    // Sin esto, el navegador no deja que el frontend lea el id para mostrarlo o reportarlo.
-    exposedHeaders: [REQUEST_ID_HEADER, 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'Retry-After']
+    allowedHeaders: ['Content-Type', 'Authorization', REQUEST_ID_HEADER, IDEMPOTENCY_KEY_HEADER],
+    // Sin esto, el navegador no deja que el frontend lea el id para mostrarlo o reportarlo (ni saber si una
+    // respuesta es la repetición guardada de un pedido idempotente).
+    exposedHeaders: [
+      REQUEST_ID_HEADER,
+      'RateLimit-Limit',
+      'RateLimit-Remaining',
+      'RateLimit-Reset',
+      'Retry-After',
+      IDEMPOTENCY_REPLAYED_HEADER
+    ]
   })
 );
 

@@ -7,6 +7,9 @@ import { logger } from './infrastructure/logger/Logger.js';
 import { runtimeMetrics } from './infrastructure/observability/runtimeMetrics.js';
 import { createGracefulShutdown, GracefulShutdown } from './infrastructure/lifecycle/gracefulShutdown.js';
 
+/** Cada cuánto se borran las claves de idempotencia vencidas. */
+const IDEMPOTENCY_PURGE_INTERVAL_MS = 60 * 60 * 1000;
+
 export interface RunningServer {
   server: http.Server;
   realtime: RealtimeGateway;
@@ -28,6 +31,16 @@ export async function startServer(requestListener: RequestListener = app): Promi
   // Vence ofertas aunque ningún cliente esté conectado (§6.5).
   container.offerSweeper.start();
 
+  // Borra las claves de idempotencia vencidas (24 h). No es necesario para que la idempotencia funcione (una clave
+  // vencida se puede volver a tomar igual): solo evita que la tabla crezca sin límite.
+  const purgeIdempotencyKeys = setInterval(() => {
+    container.idempotencyStore
+      .purgeExpired()
+      .then(purged => purged > 0 && logger.info(`Claves de idempotencia vencidas borradas: ${purged}`, 'Idempotency'))
+      .catch(error => logger.error('Falló la limpieza de claves de idempotencia', error as Error, 'Idempotency'));
+  }, IDEMPOTENCY_PURGE_INTERVAL_MS);
+  purgeIdempotencyKeys.unref();
+
   // Apagado ordenado (Bloque 3): se registra ANTES de escuchar, para que ningún pedido quede sin contar.
   const shutdown = createGracefulShutdown({
     server,
@@ -37,6 +50,7 @@ export async function startServer(requestListener: RequestListener = app): Promi
     resources: [
       // El barredor primero: termina su ciclo en curso antes de que se cierre la base que usa.
       { name: 'barredor de ofertas', close: () => container.offerSweeper.stop() },
+      { name: 'limpieza de claves de idempotencia', close: async () => clearInterval(purgeIdempotencyKeys) },
       { name: 'pool de PostgreSQL', close: () => container.pool.end() },
       { name: 'monitor del event loop', close: () => runtimeMetrics.stop() }
     ]

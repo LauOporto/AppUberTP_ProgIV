@@ -75,3 +75,26 @@ export class ConflictError extends AppError {
     super(message, 409, 'CONFLICT', 'https://api.uber-tpi.utn.edu.ar/errors/conflict');
   }
 }
+
+// ── Idempotencia (§3.2, §4.6) ──
+
+/** Una operación que crea, cobra o dispara un efecto externo llegó sin `Idempotency-Key`. */
+export class IdempotencyKeyRequiredError extends AppError {
+  constructor(message = 'Esta operación exige el encabezado Idempotency-Key (8 a 128 caracteres A-Z, a-z, 0-9, _ o -).') {
+    super(message, 400, 'IDEMPOTENCY_KEY_REQUIRED', 'https://api.uber-tpi.utn.edu.ar/errors/idempotency-key-required');
+  }
+}
+
+/** La misma clave ya se usó con OTRO cuerpo: no es una repetición, es un error del cliente. */
+export class IdempotencyKeyReusedError extends AppError {
+  constructor(message = 'Esta Idempotency-Key ya se usó con un cuerpo distinto. Generá una clave nueva para otra operación.') {
+    super(message, 422, 'IDEMPOTENCY_KEY_REUSED', 'https://api.uber-tpi.utn.edu.ar/errors/idempotency-key-reused');
+  }
+}
+
+/** La primera ejecución con esta clave todavía no terminó (el middleware agrega `Retry-After`). */
+export class IdempotencyRequestInProgressError extends AppError {
+  constructor(message = 'Ya hay un pedido en curso con esta Idempotency-Key. Reintentá en unos segundos.') {
+    super(message, 409, 'IDEMPOTENCY_REQUEST_IN_PROGRESS', 'https://api.uber-tpi.utn.edu.ar/errors/idempotency-request-in-progress');
+  }
+}

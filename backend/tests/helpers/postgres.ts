@@ -14,7 +14,7 @@ export async function resetDatabase(pool: pg.Pool): Promise<void> {
     throw new Error(`resetDatabase se negó a vaciar "${name}": no es una base de tests`);
   }
   await pool.query(
-    'TRUNCATE ride_locations, payments, ride_offers, ride_status_history, rides, drivers, fare_config, users RESTART IDENTITY CASCADE'
+    'TRUNCATE idempotency_keys, ride_locations, payments, ride_offers, ride_status_history, rides, drivers, fare_config, users RESTART IDENTITY CASCADE'
   );
 }
 
