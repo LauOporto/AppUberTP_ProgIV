@@ -36,7 +36,7 @@ Requisitos: Node.js 22, npm y Docker con Docker Compose.
 cp .env.example .env
 
 # 2. Servicios: levanta PostgreSQL 16 en el puerto DB_PORT (5432 por defecto)
-docker compose up -d postgres-db
+docker compose up -d
 
 # 3. Dependencias (backend y frontend, con el package-lock.json versionado)
 npm ci
@@ -58,13 +58,30 @@ npm run build && npm start   # solo el backend, compilado, en :3000
 Notas:
 - **Si ya hay un PostgreSQL local en el puerto 5432**, poner `DB_PORT=5433` en `.env` y cambiar el puerto de `DATABASE_URL`
   a `5433` antes del paso 2.
-- `docker compose up -d` **sin nombre de servicio** levanta además el backend (en :3000) y el frontend (en :5173) en
-  contenedores. En ese caso el backend queda "unhealthy" hasta correr el paso 4, y no hace falta el paso 6 (el puerto 3000
-  ya está ocupado por el contenedor).
+- `docker compose up -d` levanta **solo PostgreSQL**. El backend y el frontend en contenedores están en el perfil `app`
+  (ver "Stack completo en Docker"), así no chocan con `npm run dev` en los puertos 3000 y 5173.
 - `npm test` usa una base aparte, `<nombre de la base>_test` (por defecto `uber_db_test`), que crea y migra sola. Nunca toca
   la base de desarrollo. Necesita PostgreSQL levantado (paso 2).
 - Si falta una variable de entorno o tiene un valor inválido, el backend no arranca y dice cuál es.
 - Con el servidor arriba: documentación interactiva de la API en `http://localhost:3000/docs`.
+
+### Stack completo en Docker (TEMA 1)
+
+Todo en contenedores, sin Node instalado en la máquina:
+
+```bash
+cp .env.example .env
+docker compose --profile app up -d --build
+```
+
+- `migrate` corre migraciones y seed una vez y termina; el backend arranca recién cuando terminó bien y la base está sana.
+- Backend en `http://localhost:3000` (healthcheck contra `/ready`); frontend en `http://localhost:8080` (nginx sin root, que
+  además reenvía `/api` y `/socket.io` al backend: un solo origen, WebSocket incluido).
+- Imágenes multi-etapa construidas desde el lockfile único del workspace; la del backend solo lleva dependencias de
+  producción y corre como usuario `node`, con `node` directo para que SIGTERM llegue al proceso (apagado ordenado).
+- Puertos configurables: `DB_PORT`, `BACKEND_PORT`, `FRONTEND_PORT`. Bajar todo: `docker compose --profile app down`
+  (agregar `-v` borra también la base).
+- Observabilidad opcional (TEMA 6): `docker compose --profile app --profile observability up -d` (ver `docs/observabilidad.md`).
 
 ### Otros comandos
 
@@ -206,6 +223,6 @@ backend/
   openapi.yaml
 frontend/            React + Vite (opcional)
 docs/                ADR, modelo, API, mediciones, ataque, colección de la demo
-docker-compose.yml   PostgreSQL (y, opcionalmente, backend y frontend en contenedores)
+docker-compose.yml   PostgreSQL; perfil app: migrate + backend + frontend; perfil observability: Grafana Alloy
 .env.example         todas las variables con valores de ejemplo
 ```
