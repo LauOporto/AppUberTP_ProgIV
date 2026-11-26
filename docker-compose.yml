@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # Base de Datos Transaccional Primaria (RT-02: Proveedor 1 - PostgreSQL)
   postgres-db:
@@ -21,33 +19,59 @@ services:
       timeout: 5s
       retries: 5
 
-  # API Backend (Node.js + Express + TypeScript + Socket.io)
-  backend:
+  # Migraciones + datos de prueba dentro de Docker (perfil app). Corre una vez y termina; el backend espera a que
+  # termine bien. Usa la etapa `tools` de la imagen del backend (tiene tsx para los scripts).
+  migrate:
+    profiles: ["app"]
     build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: uber_backend_api
-    restart: always
+      context: .
+      dockerfile: backend/Dockerfile
+      target: tools
     depends_on:
       postgres-db:
         condition: service_healthy
-    ports:
-      - "3000:3000"
     environment:
-      NODE_ENV: development
-      PORT: 3000
       DATABASE_URL: postgresql://${DB_USER:-uber_user}:${DB_PASSWORD:?Falta DB_PASSWORD en .env}@postgres-db:5432/${DB_NAME:-uber_db}
       JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Falta JWT_REFRESH_SECRET en .env}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       BCRYPT_COST: ${BCRYPT_COST:-12}
+    restart: "no"
+
+  # API Backend (Node.js + Express + Socket.IO). Perfil "app": `docker compose up -d` solo levanta la base (lo que
+  # pide la secuencia de §2.4, después se corre `npm run setup` y `npm start` en la máquina); el stack completo en
+  # contenedores es `docker compose --profile app up -d --build`.
+  backend:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runner
+    container_name: uber_backend_api
+    restart: unless-stopped
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${BACKEND_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${DB_USER:-uber_user}:${DB_PASSWORD:?Falta DB_PASSWORD en .env}@postgres-db:5432/${DB_NAME:-uber_db}
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Falta JWT_REFRESH_SECRET en .env}
+      # El frontend en Docker se sirve en el 8080 (nginx) y en desarrollo en el 5173 (Vite).
+      CORS_ORIGIN: ${CORS_ORIGIN_DOCKER:-http://localhost:8080,http://localhost:5173}
+      BCRYPT_COST: ${BCRYPT_COST:-12}
       SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-10000}
-    # docker stop manda SIGTERM y, si el proceso no salió en este plazo, SIGKILL. Tiene que ser MAYOR que
+      OFFER_TIMEOUT_SECONDS: ${OFFER_TIMEOUT_SECONDS:-20}
+          # docker stop manda SIGTERM y, si el proceso no salió en este plazo, SIGKILL. Tiene que ser MAYOR que
     # SHUTDOWN_TIMEOUT_MS (10 s): con el default de Docker (también 10 s) el SIGKILL podía llegar justo antes de
     # que el apagado ordenado registrara su timeout.
     stop_grace_period: 15s
-    # Sano = listo para atender (/ready: base conectada y migrada). Con migraciones pendientes queda
-    # "unhealthy" hasta correr `npm run migrate`. wget viene en la imagen node:alpine (busybox).
+    # Sano = listo para atender (/ready: base conectada y migrada). wget viene en la imagen node:alpine (busybox).
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/ready || exit 1"]
       interval: 10s
@@ -55,20 +79,19 @@ services:
       retries: 3
       start_period: 10s
 
-  # Frontend Web (React + Vite)
+  # Frontend (React + Vite compilado, servido por nginx que además reenvía /api y /socket.io al backend).
   frontend:
+    profiles: ["app"]
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
     container_name: uber_frontend_web
-    restart: always
+    restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
-      - "5173:80"
-    environment:
-      VITE_API_URL: http://localhost:3000/api/v1
-      VITE_SOCKET_URL: http://localhost:3000
+      - "${FRONTEND_PORT:-8080}:80"
 
 volumes:
   postgres_data:
