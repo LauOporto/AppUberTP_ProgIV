@@ -25,7 +25,14 @@ export default defineConfig({
       DATABASE_URL: testDatabaseUrl,
       TEST_DATABASE_URL: testDatabaseUrl,
       REDIS_URL: 'redis://localhost:6379',
-      BCRYPT_COST: '4'
+      BCRYPT_COST: '4',
+      // Límites fijos: los tests de rate limit cuentan pedidos contra estos valores, sin importar el .env local
+      // (que se puede subir para probar con el frontend).
+      RATE_LIMIT_WINDOW_MS: '900000',
+      RATE_LIMIT_MAX: '100',
+      AUTH_RATE_LIMIT_MAX: '20',
+      LOCATION_RATE_LIMIT_PER_MINUTE: '60',
+      RIDE_RATE_LIMIT_PER_MINUTE: '30'
     }
   }
 });
