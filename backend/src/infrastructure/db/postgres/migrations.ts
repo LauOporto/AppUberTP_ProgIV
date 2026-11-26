@@ -84,7 +84,8 @@ export async function runMigrations(pool: Pool, log: (message: string) => void =
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK');
-        throw new Error(`Falló la migración ${migration.version}: ${(error as Error).message}`);
+        // `cause` conserva el error original de PostgreSQL (código, posición) para quien lo registre.
+        throw new Error(`Falló la migración ${migration.version}: ${(error as Error).message}`, { cause: error });
       }
       newlyApplied.push(migration.version);
       log(`Migración aplicada: ${migration.version}`);

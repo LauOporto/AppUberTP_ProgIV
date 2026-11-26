@@ -20,6 +20,7 @@
     "seed": "npm run seed --workspace=backend",
     "setup": "npm run setup --workspace=backend",
     "test": "npm run test --workspace=backend",
+    "lint": "npm run lint --workspace=backend && npm run lint --workspace=frontend",
     "install:all": "npm install --workspace=backend && npm install --workspace=frontend",
     "simulate": "npm run simulate --workspace=backend --",
     "bench": "npm run bench --workspace=backend --",

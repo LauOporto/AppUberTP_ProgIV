@@ -25,7 +25,8 @@ export default async function globalSetup(): Promise<void> {
   } catch (error) {
     throw new Error(
       `No se pudo conectar a PostgreSQL para los tests (${(error as Error).message}).\n` +
-        'Levantá la base (docker compose up -d) y revisá DATABASE_URL en .env.'
+        'Levantá la base (docker compose up -d) y revisá DATABASE_URL en .env.',
+      { cause: error }
     );
   }
 

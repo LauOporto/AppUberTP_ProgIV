@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import app from '../../src/app.js';
-import { USERS, seedHttpFixtures } from '../helpers/httpFixtures.js';
+import { seedHttpFixtures } from '../helpers/httpFixtures.js';
 
 /**
  * Límites por IP (B5-12, B5-13): login (fuerza bruta de contraseñas) y límite global de la API.

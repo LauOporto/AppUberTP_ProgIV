@@ -128,20 +128,30 @@ function move(driver: SimDriver): void {
   }
 }
 
-async function postJson(url: string, body: unknown, token?: string): Promise<{ status: number; json: any }> {
+/**
+ * Lo único que el simulador lee de las respuestas exitosas de registro y login. Solo se accede a `data` después de
+ * comprobar el status; en un error el cuerpo es un Problem Details (o texto) y solo se imprime.
+ */
+interface AuthResponseBody {
+  data: { tokens: { accessToken: string }; user: { id: string } };
+}
+
+async function postJson(url: string, body: unknown, token?: string): Promise<{ status: number; json: AuthResponseBody }> {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body)
   });
-  const text = await response.text();
-  let json: any = null;
+  return { status: response.status, json: parseBody(await response.text()) as AuthResponseBody };
+}
+
+function parseBody(text: string): unknown {
+  if (!text) return null;
   try {
-    json = text ? JSON.parse(text) : null;
+    return JSON.parse(text);
   } catch {
-    json = { raw: text.slice(0, 200) };
+    return { raw: text.slice(0, 200) };
   }
-  return { status: response.status, json };
 }
 
 /** Ejecuta `task` para cada elemento con a lo sumo `concurrency` en paralelo. */
