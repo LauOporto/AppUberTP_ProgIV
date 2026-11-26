@@ -14,6 +14,24 @@ apiClient.interceptors.request.use(config => {
   return config;
 });
 
+/**
+ * Encabezado de idempotencia para las operaciones que crean algo, cobran o disparan un efecto (pedir viaje, aceptar,
+ * finalizar, crear tarifa). Se genera UNA clave nueva por intención del usuario (cada click llama de nuevo al
+ * servicio): así un doble click o un reintento por corte de red del MISMO pedido no se ejecuta dos veces en el
+ * servidor, pero dos pedidos distintos (otro viaje más tarde) no se confunden. Si el interceptor de abajo reenvía el
+ * pedido tras renovar el token, reenvía la misma configuración y por lo tanto la misma clave, que es lo correcto.
+ */
+export function idempotencyHeaders(): { 'Idempotency-Key': string } {
+  return { 'Idempotency-Key': newIdempotencyKey() };
+}
+
+function newIdempotencyKey(): string {
+  // crypto.randomUUID solo existe en contextos seguros (https o localhost). Si se abre el frontend por http desde
+  // otra máquina de la red, se arma una clave equivalente con getRandomValues, que sí está disponible.
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** Se dispara cuando la sesión ya no se puede recuperar (refresh inválido o vencido). */
 export const SESSION_EXPIRED_EVENT = 'session-expired';
 

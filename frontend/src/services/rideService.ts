@@ -1,4 +1,4 @@
-import { apiClient } from './api';
+import { apiClient, idempotencyHeaders } from './api';
 import type { Coordinates, Ride, RideStatus, TrackPoint } from '../types';
 
 export interface Quote {
@@ -33,16 +33,17 @@ export const isActive = (status: RideStatus) => ACTIVE_STATUSES.includes(status)
 export const rideService = {
   estimate: (originLocation: Coordinates, destinationLocation: Coordinates) =>
     data<Quote>(apiClient.post('/rides/estimate', { originLocation, destinationLocation })),
-  request: (payload: CreateRidePayload) => data<Ride>(apiClient.post('/rides', payload)),
+  // Pedir, aceptar y finalizar exigen Idempotency-Key (el backend responde 400 sin ella): ver idempotencyHeaders.
+  request: (payload: CreateRidePayload) => data<Ride>(apiClient.post('/rides', payload, { headers: idempotencyHeaders() })),
   active: () => data<Ride | null>(apiClient.get('/rides/active')),
   get: (rideId: string) => data<Ride>(apiClient.get(`/rides/${rideId}`)),
   tracking: (rideId: string) =>
     data<{ rideId: string; status: RideStatus; driverLocation: TrackPoint | null }>(apiClient.get(`/rides/${rideId}/tracking`)),
-  accept: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/accept`)),
+  accept: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/accept`, undefined, { headers: idempotencyHeaders() })),
   reject: (rideId: string) => data<{ rideId: string }>(apiClient.post(`/rides/${rideId}/reject`)),
   enRoute: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/en-route`)),
   start: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/start`)),
-  complete: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/complete`)),
+  complete: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/complete`, undefined, { headers: idempotencyHeaders() })),
   // Sin campos vacíos: el backend valida con .strict() y un reason vacío no pasa la validación.
   cancel: (rideId: string, reason?: string) =>
     data<Ride>(apiClient.post(`/rides/${rideId}/cancel`, reason?.trim() ? { reason: reason.trim() } : {})),
