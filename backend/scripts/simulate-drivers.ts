@@ -248,7 +248,9 @@ async function registerDrivers(): Promise<Array<{ email: string; token: string; 
       password: PASSWORD,
       phone: '3624000000',
       vehicleModel: 'Simulado',
-      vehiclePlate: `SIM${index}`,
+      // La patente es UNIQUE en la base: con `SIM${index}` la segunda corrida contra la misma base fallaba con 409.
+      // Se le agrega el final del runId (≤ 10 caracteres en total, lo que admite el registro).
+      vehiclePlate: `S${runId.slice(-5)}${index}`,
       vehicleColor: 'Gris',
       licenseNumber: `SIM-${runId}-${index}`
     });

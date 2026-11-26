@@ -336,3 +336,118 @@ Observaciones sin explicar todavía:
 
 _Pendiente: hipótesis, comparación con y sin `SELECT … FOR UPDATE` (experimento preliminar del 11/11:
 sin el bloqueo, 12 de 50 choferes "ganaron" el mismo viaje), latencia de `accept` con contención._
+
+---
+
+## 3. Tarea pesada sobre PostgreSQL: pedido de viaje y tiempo hasta la asignación (k6)
+
+### 3.1 Qué se mide y qué cambió respecto de §1
+
+§1 midió la tarea pesada con la API todavía en memoria y sobre `POST /rides/estimate`, porque no existían ni la
+base ni la asignación automática. Ahora la API corre sobre **PostgreSQL** y el pedido despacha una oferta al chofer
+disponible más cercano (§6.4/§6.5), así que se puede medir lo que pide §6.6 literalmente:
+
+- latencia **p50 / p95 / p99 de `POST /api/v1/rides`** (el endpoint de solicitud de viaje);
+- **tiempo hasta la asignación**: desde que el pasajero envía `POST /rides` hasta la respuesta 200 del
+  `POST /rides/:id/accept` del chofer (viaje `ASSIGNED`). El chofer de la prueba acepta apenas ve la oferta, así que
+  es el tiempo que agrega el **sistema** (pedido + búsqueda de candidatos + oferta + aceptación con locks), sin el
+  tiempo de reacción de una persona;
+- **lag del event loop** (p99 y máximo), **pedidos/s** y **memoria** del servidor, leídos de `GET /metrics`.
+
+**Carga de fondo:** el simulador propio, 500 choferes reportando cada 2 s (~250 pedidos/s), sostenido durante toda
+la medición (~15 min por versión).
+
+**Carga medida (k6, `load/k6/ride-assignment.js`):** 5 viajes por segundo a ritmo constante
+(`constant-arrival-rate`), cada uno con su ciclo completo: el chofer de la prueba reporta su ubicación en un punto P
+al azar de la zona, el pasajero pide un viaje con origen en P, el chofer consulta `GET /driver/offers`, acepta y
+termina el viaje (en camino → en curso → finalizado). El origen es P para que el chofer de la prueba sea el
+candidato más cercano (0 m): si la oferta fuera a un chofer simulado (que nunca acepta), vencería a los 20 s. La
+búsqueda igual recorre a los 500 choferes simulados, porque el radio de búsqueda (5 km) cubre casi toda la zona.
+Detalle del método en [`load/README.md`](../load/README.md).
+
+**Escenarios** (3 corridas de 60 s cada uno, §7.2):
+- **E0 — Línea de base:** sin simulador.
+- **E1 — Ingenua** (`LOCATION_MODE=naive`): con el simulador, a partir de 50 000 reportes recibidos.
+- **E2 — Optimizada** (`LOCATION_MODE=optimized`, grilla en memoria, ADR 0005): ídem.
+
+### 3.2 Objetivo declarado (§6.6)
+
+> **Bajo la carga de 500 choferes reportando cada 2 s, el 95 % de los viajes pedidos queda asignado en menos de
+> 3 segundos (p95 de `time_to_assignment` < 3 000 ms), y al menos el 99 % de los pedidos llega a asignarse.**
+
+Por qué 3 s: es el tiempo a partir del cual una pantalla de "buscando chofer" empieza a sentirse lenta. Como lo
+medido excluye el tiempo de reacción del chofer real, el sistema tiene que quedar muy por debajo para dejarle ese
+margen. El objetivo está como umbral (`thresholds`) en `ride-assignment.js`: si no se cumple, k6 termina con error.
+
+### 3.3 Hipótesis (escrita el 26/11/2026 a las 12:58, antes de medir)
+
+Antes de escribirla solo se corrieron pruebas funcionales cortas de los scripts **sin simulador** (smoke y una
+corrida de 12 s) para verificar que el flujo completo funciona; ninguna con la tarea pesada.
+
+Esperamos que:
+
+1. **E0 (sin simulador):** `POST /rides` con p95 < 30 ms y tiempo hasta la asignación con p95 < 60 ms. Lag p99 del
+   event loop < 30 ms (el piso del temporizador de Windows es ~16 ms).
+2. **E1 (ingenua, ≥ 50 000 reportes):**
+   - `POST /rides` con **p95 > 100 ms**, porque cada pedido recorre todo el log (50 000–100 000 entradas) de forma
+     sincrónica, y que **empeore de corrida en corrida** (p95 de la corrida 3 ≥ 1,2 × el de la corrida 1);
+   - tiempo hasta la asignación con **p95 > 150 ms** pero **todavía < 3 s**: con este volumen esperamos que la
+     versión ingenua siga cumpliendo el objetivo. Su problema es que el costo crece sin límite con el tiempo, no que
+     falle a los 5 minutos;
+   - **lag máximo > 100 ms** y RSS que **crece más de 10 MB** entre la primera y la tercera corrida.
+3. **E2 (optimizada, ≥ 50 000 reportes):**
+   - `POST /rides` con **p95 < 50 ms** y tiempo hasta la asignación con **p95 < 100 ms**;
+   - **sin empeorar** de corrida en corrida (p95 de la corrida 3 ≤ 1,2 × el de la corrida 1);
+   - **lag máximo < 60 ms** y RSS estable (variación ≤ 10 MB entre corridas).
+4. En **las tres** versiones se cumple el objetivo de §3.2 (100 % de asignaciones, p95 < 3 s), sin respuestas 5xx y
+   sin iteraciones descartadas por k6 (`dropped_iterations` = 0).
+5. El servidor atiende **≥ 270 pedidos/s** en E1 y E2 (≈ 250 del simulador + ≈ 35 de k6: 5 viajes/s × 7 pedidos).
+
+### 3.4 Entorno
+
+| Ítem | Valor |
+|---|---|
+| Máquina | Intel Core i3-12100 (4 núcleos / 8 hilos), 15,8 GB RAM (7,8 GB libres al empezar) |
+| Sistema operativo | Windows 11 Pro 10.0.26300, x64 |
+| Node.js | v26.12.1 (⚠️ el enunciado pide Node 22; la máquina de desarrollo tiene 26) |
+| Base de datos | PostgreSQL 18.6 (servicio nativo de Windows, sin Docker), base propia `uber_db_carga_test` con migraciones y seed |
+| Generador de carga | k6 v2.4.0 (Windows); simulador propio (`npm run simulate`) con el mismo Node |
+| Docker | No: servidor, base, simulador y k6 en la misma máquina, compitiendo por la misma CPU |
+| Otros procesos | El servidor de desarrollo (puerto 3000) y Vite (5173) abiertos y ociosos; otros procesos de desarrollo (editor, terminales, tests de otras ramas) que pueden haber usado CPU durante las corridas |
+| Logs del servidor | Una línea JSON por pedido, redirigida a archivo |
+| Rate limit | Subido **solo en el servidor de medición** (todo sale de una IP y pocos usuarios): `RATE_LIMIT_MAX=100000000`, `AUTH_RATE_LIMIT_MAX=1000000`, `LOCATION_RATE_LIMIT_PER_MINUTE=1000000`, `RIDE_RATE_LIMIT_PER_MINUTE=1000000` |
+| Tokens | `JWT_ACCESS_EXPIRES_IN=2h` en el servidor de medición, para que los tokens del simulador no venzan a mitad de la corrida |
+| Ofertas | Defaults: vencen a los 20 s, 1 chofer por tanda, radio 5 km, ubicaciones válidas por 30 s |
+| bcrypt | `BCRYPT_COST=12` (el del `.env`). Solo afecta al setup (registro de usuarios), que queda fuera de la ventana medida |
+| Piso del lag | ~16 ms en reposo por la granularidad del temporizador de Windows |
+
+### 3.5 Comandos exactos
+
+Desde `backend/` (sintaxis bash, Git Bash en Windows). `<password>` es la de `uber_user` del `.env`.
+
+```bash
+# Una vez: base propia para medir
+psql -U uber_user -h localhost -d postgres -c "CREATE DATABASE uber_db_carga_test"
+DATABASE_URL=postgresql://uber_user:<password>@localhost:5432/uber_db_carga_test npm run setup
+
+# Terminal 1 — servidor de medición, UNA INSTANCIA NUEVA POR ESCENARIO (MODE=optimized para E0 y E2, naive para E1)
+DATABASE_URL=postgresql://uber_user:<password>@localhost:5432/uber_db_carga_test PORT=3301 LOCATION_MODE=$MODE \
+RATE_LIMIT_MAX=100000000 AUTH_RATE_LIMIT_MAX=1000000 LOCATION_RATE_LIMIT_PER_MINUTE=1000000 \
+RIDE_RATE_LIMIT_PER_MINUTE=1000000 JWT_ACCESS_EXPIRES_IN=2h node --import tsx src/server.ts > server.log 2>&1
+
+# E0 — Terminal 2, desde la raíz: tres corridas sin simulador
+for i in 1 2 3; do BASE_URL=http://localhost:3301 LABEL=e0-base npm run load:assignment; done
+
+# E1 / E2 — Terminal 2, desde backend/: 500 choferes cada 2 s durante 15 min
+npm run simulate -- --base-url http://localhost:3301 --drivers 500 --interval 2000 --duration 900 --fresh --output ../load/results/sim-$MODE.json
+# E1 / E2 — Terminal 3, desde la raíz: la primera corrida espera a 50 000 reportes; las otras dos siguen a continuación
+for i in 1 2 3; do BASE_URL=http://localhost:3301 LABEL=$MODE MIN_LOCATION_REPORTS=50000 npm run load:assignment; done
+```
+
+Antes de levantar cada instancia: comprobar que no quede ningún simulador ni servidor vivo del escenario anterior
+(`netstat -ano | findstr :3301`; ver el incidente de §1.8.5) y que `GET /metrics` muestre
+`locationReportsReceived: 0`.
+
+### 3.6 Resultados
+
+_Pendiente: se completa con las corridas._
