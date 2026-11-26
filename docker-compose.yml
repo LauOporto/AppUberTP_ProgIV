@@ -42,6 +42,12 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       BCRYPT_COST: ${BCRYPT_COST:-12}
       SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-10000}
+      # Observabilidad (Tema 6, docs/observabilidad.md). Vacías = deshabilitado.
+      # Alloy scrapea /metrics/prometheus desde OTRO contenedor (no es loopback): hace falta el token.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # Trazas: con el profile observability, http://alloy:4318 (Alloy las reenvía a Grafana Cloud con las credenciales).
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${DOCKER_OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-utndrive-backend}
     # docker stop manda SIGTERM y, si el proceso no salió en este plazo, SIGKILL. Tiene que ser MAYOR que
     # SHUTDOWN_TIMEOUT_MS (10 s): con el default de Docker (también 10 s) el SIGKILL podía llegar justo antes de
     # que el apagado ordenado registrara su timeout.
@@ -70,5 +76,43 @@ services:
       VITE_API_URL: http://localhost:3000/api/v1
       VITE_SOCKET_URL: http://localhost:3000
 
+  # Grafana Alloy: lleva métricas, logs y trazas del backend a Grafana Cloud (Tema 6, docs/observabilidad.md).
+  # OPCIONAL: solo arranca con  docker compose --profile observability up -d
+  # Las variables usan `:-` (no `:?`) a propósito: compose interpola TODO el archivo aunque el profile no esté
+  # activo, y un `:?` rompería el `docker compose up` normal de quien no usa Grafana Cloud.
+  alloy:
+    image: grafana/alloy:v1.21.3
+    container_name: uber_alloy
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on:
+      - backend
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    environment:
+      GRAFANA_CLOUD_PROMETHEUS_URL: ${GRAFANA_CLOUD_PROMETHEUS_URL:-}
+      GRAFANA_CLOUD_PROMETHEUS_USER: ${GRAFANA_CLOUD_PROMETHEUS_USER:-}
+      GRAFANA_CLOUD_LOKI_URL: ${GRAFANA_CLOUD_LOKI_URL:-}
+      GRAFANA_CLOUD_LOKI_USER: ${GRAFANA_CLOUD_LOKI_USER:-}
+      GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_CLOUD_OTLP_ENDPOINT:-}
+      GRAFANA_CLOUD_OTLP_USER: ${GRAFANA_CLOUD_OTLP_USER:-}
+      GRAFANA_CLOUD_API_KEY: ${GRAFANA_CLOUD_API_KEY:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Lectura de los logs de los contenedores por la API de Docker. Ojo: acceso al socket de Docker equivale a
+      # control del host; se monta solo lectura y solo en este servicio opcional.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Posiciones de lectura de logs y buffer (WAL) de métricas: sobreviven a un reinicio de Alloy.
+      - alloy_data:/var/lib/alloy/data
+    ports:
+      # Solo en localhost: UI de Alloy y receptor OTLP (por si el backend corre fuera de Docker y se quiere usar Alloy).
+      - "127.0.0.1:12345:12345"
+      - "127.0.0.1:4318:4318"
+
 volumes:
   postgres_data:
+  alloy_data:
