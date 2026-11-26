@@ -15,6 +15,8 @@ import apiRoutes from './presentation/routes/index.js';
 import healthRoutes from './presentation/routes/health.routes.js';
 import { runtimeMetrics } from './infrastructure/observability/runtimeMetrics.js';
 import { isMetricsRequestAllowed } from './infrastructure/observability/metricsAccess.js';
+import { httpMetrics } from './infrastructure/observability/httpMetrics.js';
+import { prometheusMetricsHandler } from './infrastructure/observability/prometheus.js';
 
 const app = express();
 
@@ -30,6 +32,10 @@ app.set('query parser', 'simple');
 // Contexto del pedido (requestId en AsyncLocalStorage): PRIMERO, para que todo lo que sigue —incluidos el parser
 // de JSON y el manejador de errores— lo herede (Bloque 4).
 app.use(requestContext);
+
+// Latencia/pedidos/errores por ruta normalizada en formato Prometheus (Tema 6). Tan temprano como se pueda: así
+// también se miden los pedidos que corta el parser de JSON (400/413) o CORS, que no llegan a los middlewares de abajo.
+app.use(httpMetrics);
 
 // Seguridad de cabeceras HTTP (OWASP - RT-04)
 app.use(
@@ -83,6 +89,10 @@ app.get('/metrics', guardMetrics, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json(runtimeMetrics.snapshot());
 });
+
+// Mismas métricas acumuladas + negocio, en formato Prometheus, para Grafana Alloy / Grafana Cloud (Tema 6).
+// Misma guarda que /metrics: loopback o `Authorization: Bearer <METRICS_TOKEN>`.
+app.get('/metrics/prometheus', guardMetrics, prometheusMetricsHandler);
 
 // Cierra la ventana actual (devuelve sus números) y empieza una nueva: se llama al inicio de cada corrida.
 app.post('/metrics/reset', guardMetrics, (_req, res) => {

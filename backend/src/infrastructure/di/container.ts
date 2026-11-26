@@ -15,9 +15,12 @@ import { GridLocationIndex } from '../location/GridLocationIndex.js';
 import { SystemClock } from '../time/clocks.js';
 import { logger } from '../logger/Logger.js';
 import { runtimeMetrics } from '../observability/runtimeMetrics.js';
+import { businessMetrics } from '../observability/businessMetrics.js';
+import { MetricsRideEventPublisher, countRejectedOffers } from '../observability/MetricsRideEventPublisher.js';
 import { ReadinessProbe } from '../lifecycle/readiness.js';
 import { OfferSweeperJob } from '../jobs/OfferSweeperJob.js';
 import { DriverLocationIndex } from '../../domain/ports/driverLocationIndex.js';
+import { RideEventPublisher } from '../../domain/ports/rideEvents.js';
 import { AuthService } from '../../application/services/AuthService.js';
 import { RideService } from '../../application/services/RideService.js';
 import { DriverService } from '../../application/services/DriverService.js';
@@ -44,6 +47,8 @@ class Container {
   readonly tokenService = new JwtTokenService();
   readonly passwordHasher = new BcryptPasswordHasher(config.security.bcryptCost);
   readonly events = new SocketIoRideEventPublisher();
+  /** Lo que usa la aplicación: el mismo puerto, decorado para contar métricas de negocio (Tema 6) antes de delegar. */
+  readonly rideEvents: RideEventPublisher = new MetricsRideEventPublisher(this.events, businessMetrics);
   readonly paymentGateway = new SimulatedPaymentGateway();
 
   // Tarea pesada (§6.6, ADR 0005): LOCATION_MODE elige el adaptador. `naive` existe solo para medir y comparar.
@@ -68,13 +73,13 @@ class Container {
       quote: new QuoteRide(this.fareConfigs),
       request: new RequestRide(this.unitOfWork, new QuoteRide(this.fareConfigs), this.clock),
       accept: new AcceptRide(this.unitOfWork, this.clock),
-      reject: new RejectOffer(this.unitOfWork, this.clock),
+      reject: countRejectedOffers(new RejectOffer(this.unitOfWork, this.clock), businessMetrics),
       cancel: new CancelRide(this.unitOfWork, this.clock),
       advance: new AdvanceRide(this.unitOfWork, this.clock, this.fareConfigs, this.rideTrack, this.paymentGateway),
       dispatch: new DispatchOffers(this.unitOfWork, this.locationIndex, this.clock, config.dispatch)
     },
     this.rideQueries,
-    this.events,
+    this.rideEvents,
     this.offerExpiry,
     this.locationIndex,
     this.clock,
@@ -88,7 +93,7 @@ class Container {
     this.locationIndex,
     this.rideTrack,
     this.rideQueries,
-    this.events,
+    this.rideEvents,
     this.clock
   );
 
@@ -103,6 +108,9 @@ class Container {
     runtimeMetrics.registerGauge('locationIndexEntries', () => this.locationIndex.size());
     // Con la grilla el índice no crece; este contador permite comparar escenarios "después de N reportes".
     runtimeMetrics.registerGauge('locationReportsReceived', () => this.driverService.reportsReceived);
+    // Las mismas dos lecturas, en formato Prometheus (GET /metrics/prometheus).
+    businessMetrics.mirrorCounter('utndrive_driver_location_reports_total', 'Reportes de ubicación recibidos de choferes', () => this.driverService.reportsReceived);
+    businessMetrics.gauge('utndrive_location_index_entries', 'Entradas en el índice de ubicaciones de choferes', () => this.locationIndex.size());
   }
 }
 
