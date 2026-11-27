@@ -137,12 +137,12 @@ otelcol.processor.batch "default" {
   }
 }
 
+// Usuario = ID de instancia del stack (el que muestra la tarjeta "OpenTelemetry" del portal).
+// Van directo en el componente: en Alloy v1.21 el bloque `client_auth { ... }` no se toma como fuente de credenciales
+// ("no credential source provided") y Alloy no arranca.
 otelcol.auth.basic "grafana_cloud" {
-  client_auth {
-    // Usuario = ID de instancia del stack (el que muestra la tarjeta "OpenTelemetry" del portal).
-    username = sys.env("GRAFANA_CLOUD_OTLP_USER")
-    password = sys.env("GRAFANA_CLOUD_API_KEY")
-  }
+  username = sys.env("GRAFANA_CLOUD_OTLP_USER")
+  password = sys.env("GRAFANA_CLOUD_API_KEY")
 }
 
 otelcol.exporter.otlphttp "grafana_cloud" {
