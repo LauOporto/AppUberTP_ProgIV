@@ -51,7 +51,7 @@ export type RidePaginationQueryDto = z.infer<typeof RidePaginationQuerySchema>;
 export const OperatorRidesQuerySchema = z
   .object({
     q: text(1, 100, 'q').optional(),
-    status: z.enum(RIDE_STATUSES, { errorMap: () => ({ message: `status debe ser uno de: ${RIDE_STATUSES.join(', ')}` }) }).optional()
+    status: z.enum(RIDE_STATUSES, { error: () => `status debe ser uno de: ${RIDE_STATUSES.join(', ')}` }).optional()
   })
   .strict();
 

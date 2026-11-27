@@ -10,7 +10,7 @@ import { z } from 'zod';
 
 const required = () =>
   z
-    .string({ required_error: 'variable obligatoria no definida' })
+    .string({ error: issue => (issue.input === undefined ? 'variable obligatoria no definida' : undefined) })
     .trim()
     .min(1, 'variable obligatoria vacía');
 
@@ -134,7 +134,7 @@ const EnvSchema = z
           south >= -90 &&
           north <= 90;
         if (!valid) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'debe ser oeste,sur,este,norte (p. ej. -59.08,-27.53,-58.9,-27.39)' });
+          ctx.addIssue({ code: 'custom', message: 'debe ser oeste,sur,este,norte (p. ej. -59.08,-27.53,-58.9,-27.39)' });
           return z.NEVER;
         }
         return { west, south, east, north };
@@ -150,7 +150,7 @@ const EnvSchema = z
   .superRefine((env, ctx) => {
     if (env.JWT_SECRET === env.JWT_REFRESH_SECRET) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['JWT_REFRESH_SECRET'],
         message: 'debe ser distinto de JWT_SECRET'
       });

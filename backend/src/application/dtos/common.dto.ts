@@ -9,7 +9,7 @@ import { VEHICLE_TYPES } from '../../domain/drivers/vehicle.js';
 /** Texto obligatorio, sin espacios en los extremos, con largo mínimo y máximo. */
 export const text = (min: number, max: number, label: string) =>
   z
-    .string({ required_error: `${label} es obligatorio`, invalid_type_error: `${label} debe ser texto` })
+    .string({ error: issue => (issue.input === undefined ? `${label} es obligatorio` : `${label} debe ser texto`) })
     .trim()
     .min(min, `${label} debe tener al menos ${min} caracteres`)
     .max(max, `${label} admite como máximo ${max} caracteres`);
@@ -17,7 +17,7 @@ export const text = (min: number, max: number, label: string) =>
 /** Email normalizado: sin espacios y en minúsculas, para que "Ana@x.com" y "ana@x.com" sean el mismo usuario. */
 export const email = () =>
   z
-    .string({ required_error: 'El email es obligatorio', invalid_type_error: 'El email debe ser texto' })
+    .string({ error: issue => (issue.input === undefined ? 'El email es obligatorio' : 'El email debe ser texto') })
     .trim()
     .toLowerCase()
     .max(254, 'El email admite como máximo 254 caracteres')
@@ -31,7 +31,7 @@ export const email = () =>
 export const BCRYPT_MAX_PASSWORD_BYTES = 72;
 export const password = (min: number) =>
   z
-    .string({ required_error: 'La contraseña es obligatoria', invalid_type_error: 'La contraseña debe ser texto' })
+    .string({ error: issue => (issue.input === undefined ? 'La contraseña es obligatoria' : 'La contraseña debe ser texto') })
     .min(min, min === 1 ? 'La contraseña es obligatoria' : `La contraseña debe tener al menos ${min} caracteres`)
     .refine(
       value => Buffer.byteLength(value, 'utf8') <= BCRYPT_MAX_PASSWORD_BYTES,
@@ -40,14 +40,14 @@ export const password = (min: number) =>
 
 export const phone = () =>
   z
-    .string({ invalid_type_error: 'El teléfono debe ser texto' })
+    .string({ error: issue => (issue.input === undefined ? undefined : 'El teléfono debe ser texto') })
     .trim()
     .regex(/^\+?[0-9 ()-]{6,30}$/, 'Teléfono inválido: solo dígitos, espacios, paréntesis, guiones y un + inicial (6 a 30)');
 
 export const CoordinatesSchema = z
   .object({
-    latitude: z.number({ required_error: 'latitude es obligatoria', invalid_type_error: 'latitude debe ser un número' }).min(-90).max(90),
-    longitude: z.number({ required_error: 'longitude es obligatoria', invalid_type_error: 'longitude debe ser un número' }).min(-180).max(180)
+    latitude: z.number({ error: issue => (issue.input === undefined ? 'latitude es obligatoria' : 'latitude debe ser un número') }).min(-90).max(90),
+    longitude: z.number({ error: issue => (issue.input === undefined ? 'longitude es obligatoria' : 'longitude debe ser un número') }).min(-180).max(180)
   })
   .strict();
 
@@ -60,5 +60,5 @@ export type RideIdParams = z.infer<typeof RideIdParamsSchema>;
 
 /** Auto o moto (ADR 0010). */
 export const VehicleTypeSchema = z.enum(VEHICLE_TYPES, {
-  errorMap: () => ({ message: `vehicleType debe ser uno de: ${VEHICLE_TYPES.join(', ')}` })
+  error: () => `vehicleType debe ser uno de: ${VEHICLE_TYPES.join(', ')}`
 });

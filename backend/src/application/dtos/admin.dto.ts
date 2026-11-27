@@ -11,7 +11,7 @@ export const UserIdParamsSchema = z.object({ userId: z.string().uuid('userId deb
 
 /** Montos en centavos (enteros): nunca number con decimales para dinero. */
 const cents = (label: string) =>
-  z.number({ required_error: `${label} es obligatorio`, invalid_type_error: `${label} debe ser un número` }).int(`${label} debe ser un entero (centavos)`).min(0).max(100_000_000);
+  z.number({ error: issue => (issue.input === undefined ? `${label} es obligatorio` : `${label} debe ser un número`) }).int(`${label} debe ser un entero (centavos)`).min(0).max(100_000_000);
 
 /** Sin vehicleType: la tarifa del auto (lo que había antes de los tipos de vehículo). */
 export const FareConfigQuerySchema = z.object({ vehicleType: VehicleTypeSchema.optional() }).strict();

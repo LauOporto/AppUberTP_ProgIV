@@ -10,7 +10,7 @@ export const UpdateLocationSchema = CoordinatesSchema;
  */
 export const ToggleOnlineSchema = z
   .object({
-    isOnline: z.boolean({ required_error: 'isOnline es obligatorio', invalid_type_error: 'isOnline debe ser true o false' })
+    isOnline: z.boolean({ error: issue => (issue.input === undefined ? 'isOnline es obligatorio' : 'isOnline debe ser true o false') })
   })
   .strict();
 

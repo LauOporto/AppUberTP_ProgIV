@@ -3,7 +3,7 @@ import { z } from 'zod';
 /** Una coordenada en la query string llega como texto: se convierte y se acota al rango válido. */
 const coordinate = (name: string, min: number, max: number) =>
   z.coerce
-    .number({ invalid_type_error: `${name} debe ser un número` })
+    .number({ error: issue => (issue.input === undefined ? undefined : `${name} debe ser un número`) })
     .refine(Number.isFinite, `${name} debe ser un número`)
     .pipe(z.number().min(min, `${name} debe ser >= ${min}`).max(max, `${name} debe ser <= ${max}`));
 
