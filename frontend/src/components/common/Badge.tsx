@@ -14,13 +14,14 @@ const STYLES: Record<RideStatus, string> = {
   NO_DRIVERS_AVAILABLE: 'bg-slate-200 text-slate-700 border-slate-300'
 };
 
-export function StatusBadge({ status }: { status: RideStatus }) {
+/** `label` permite precisar el estado (p. ej. "Autorizando el pago" mientras el viaje espera la saga de cobro). */
+export function StatusBadge({ status, label }: { status: RideStatus; label?: string }) {
   return (
     <span
       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border ${STYLES[status] ?? 'bg-slate-100 text-slate-800 border-slate-300'}`}
       title={status}
     >
-      {STATUS_LABELS[status] ?? status}
+      {label ?? STATUS_LABELS[status] ?? status}
       <code className="opacity-60 text-[10px]">{status}</code>
     </span>
   );

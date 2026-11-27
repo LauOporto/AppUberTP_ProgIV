@@ -47,7 +47,11 @@ export function RideDetails({ ride, driverLocation }: { ride: Ride; driverLocati
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <StatusBadge status={ride.status} />
+        {/* Con el pago todavía autorizándose, el viaje NO está buscando chofer: no se muestra lo que no pasa. */}
+        <StatusBadge
+          status={ride.status}
+          label={ride.status === 'REQUESTED' && ride.payment?.status === 'AUTHORIZING' ? 'Autorizando el pago' : undefined}
+        />
         <span className="text-xs text-slate-500 font-mono" title={ride.id}>
           viaje {shortId(ride.id)}
         </span>
