@@ -210,6 +210,7 @@ misma app, con narración. Para un solo acto: `-- 3`.
 | 4 | `backend/tests/unit/fareCache.test.ts` | Hit, miss, TTL, invalidación, y que con la caché caída el pedido no falla. |
 | 4 y 3 | `backend/tests/integration/redis.test.ts` | Contra Redis real: GEO ordenado, TTL que borra choferes callados, reporte fuera de orden ignorado y BullMQ con fan-out, reintentos y mensajes muertos. Necesita `TEST_REDIS_URL=redis://localhost:6379/15`; en CI corre siempre. |
 | todos | `e2e/02-ciclo-de-viaje.spec.ts` | En el navegador, el cobro pasa a "Pagado" y se ve el comprobante. |
+| 6 | `e2e/08-saga-tarjeta-rechazada.spec.ts` | Acto 4 en el navegador: el admin activa "rechazar tarjetas" en Sistema, el viaje queda cancelado por el sistema y la línea de tiempo muestra la compensación. |
 
 Cómo correrlos:
 

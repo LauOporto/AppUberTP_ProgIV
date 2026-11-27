@@ -60,4 +60,4 @@ Carga: 10 cotizaciones/s (dependen de OSRM) y 5 lecturas de historial/s (no depe
 ## Tests
 
 - **Backend:** 369 tests (`npm test --workspace=backend`). Se suman 5 contra Redis real con `TEST_REDIS_URL`.
-- **E2E:** 15 escenarios de Playwright.
+- **E2E:** 16 escenarios de Playwright, incluido el acto 4 de la historia (`e2e/08-saga-tarjeta-rechazada.spec.ts`).
