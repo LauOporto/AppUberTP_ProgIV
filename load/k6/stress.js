@@ -61,6 +61,9 @@ const scenarios = {
 };
 
 export const options = {
+  // setup() registra e inicia sesión a decenas de usuarios (bcrypt costo 12): con los 60 s por defecto se cortaba
+  // antes de empezar y la corrida terminaba "verde" sin ninguna muestra.
+  setupTimeout: '10m',
   scenarios,
   summaryTrendStats: SUMMARY_TREND_STATS,
   thresholds: {

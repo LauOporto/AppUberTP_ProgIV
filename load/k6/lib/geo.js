@@ -1,4 +1,4 @@
-import { CENTER, ZONE_RADIUS_METERS } from './config.js';
+import { CENTER, SERVICE_AREA, ZONE_RADIUS_METERS } from './config.js';
 
 /**
  * Generación de ubicaciones dentro de la zona simulada (círculo alrededor de UTN FRRe).
@@ -9,10 +9,23 @@ const METERS_PER_DEG_LAT = 111195;
 const metersPerDegLng = lat => METERS_PER_DEG_LAT * Math.cos((lat * Math.PI) / 180);
 
 /**
- * Punto uniforme dentro del círculo. La raíz cuadrada en la distancia es lo que hace la distribución uniforme
- * en área: sin ella los puntos se amontonarían cerca del centro.
+ * Punto uniforme dentro del círculo y dentro de la zona de servicio (se descartan los de afuera: el backend los
+ * rechaza con 422). La raíz cuadrada en la distancia es lo que hace la distribución uniforme en área: sin ella los
+ * puntos se amontonarían cerca del centro.
  */
 export function randomPoint(center = CENTER, radiusMeters = ZONE_RADIUS_METERS) {
+  for (;;) {
+    const point = pointInCircle(center, radiusMeters);
+    if (insideServiceArea(point)) return point;
+  }
+}
+
+function insideServiceArea({ latitude, longitude }) {
+  const { west, south, east, north } = SERVICE_AREA;
+  return longitude >= west && longitude <= east && latitude >= south && latitude <= north;
+}
+
+function pointInCircle(center, radiusMeters) {
   const distance = radiusMeters * Math.sqrt(Math.random());
   const angle = Math.random() * 2 * Math.PI;
   return {

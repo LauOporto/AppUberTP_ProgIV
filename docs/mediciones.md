@@ -451,3 +451,143 @@ Antes de levantar cada instancia: comprobar que no quede ningún simulador ni se
 ### 3.6 Resultados
 
 _Pendiente: se completa con las corridas._
+
+---
+
+## 4. Carga, estrés y pico con k6 (Tema 5)
+
+Medición del 27/11/2026 con los escenarios de `load/k6/` (ver `load/README.md`). Resultados crudos en
+`docs/mediciones/k6/` (después de los arreglos de §4.4) y `docs/mediciones/k6/antes-del-arreglo/`.
+
+> Sin hipótesis previa: estas corridas se hicieron para cerrar el Tema 5 y no se escribió una hipótesis antes de medir
+> (a diferencia de §1 y §3). Se deja constancia en lugar de escribirla después.
+
+### 4.1 Qué responde cada escenario
+
+| Escenario | Carga | Pregunta |
+|---|---|---|
+| `smoke.js` | 2 VUs, 30 s | ¿Responde todo y el entorno está bien armado? |
+| `load.js` | 10 cotizaciones/s + 2 viajes/s con ciclo completo + 40 choferes reportando cada 2 s, 60 s | Con un uso normal y continuo, ¿cumple los objetivos? |
+| `stress.js` | Escalones de 2 → 5 → 10 → 20 → 30 → 40 viajes/s, 30 s cada uno, + 40 choferes | ¿Dónde se degrada y cómo falla? |
+| `spike.js` | 2 viajes/s → salto a 30 viajes/s durante 30 s → 2 viajes/s | ¿Aguanta un pico brusco y se recupera? |
+
+Cada viaje es el ciclo completo: pedir → (saga: autorizar el pago por cola) → oferta → aceptar → en camino → en curso
+→ finalizar, unos 7 pedidos HTTP. k6 espera la oferta hasta 10 s; si no llega, cancela el viaje y lo cuenta como
+`no_offer`.
+
+### 4.2 Entorno
+
+| Ítem | Valor |
+|---|---|
+| Máquina | Intel Celeron N4020 (**2 núcleos**, 1,1 GHz), 8 GB RAM, Windows 10 Pro 10.0.19045 |
+| Node.js | v24.16.0 (el proyecto declara 22) |
+| Servicios | PostgreSQL 16, Redis 7 y la pasarela de pagos de prueba en Docker Desktop (WSL2, 3,7 GB asignados) |
+| Servidor medido | Instancia aparte en el puerto 3301, base `uber_db_carga_test`, Redis base lógica 1 (para no mezclar colas con el servidor de desarrollo), límites de tasa altos, `JWT_ACCESS_EXPIRES_IN=2h` |
+| Dependencias externas | `ROUTING_PROVIDER=straight-line` y `PLACES_SEARCH_PROVIDER=none`: sin esto la cotización llama al OSRM público por internet (p95 de 1,3 s en un smoke de prueba) y la prueba mediría (y saturaría) un servidor ajeno |
+| Generador | k6 v2.4.0 en la misma máquina |
+| Otros procesos | Servidor de desarrollo (`npm run dev`, puertos 3000 y 5173) abierto; durante stress y spike también Chrome con la extensión de Claude |
+
+Todo comparte los mismos 2 núcleos: el generador de carga, el servidor, la base, Redis y la pasarela compiten entre
+sí. Los números de abajo describen **esta máquina**, no un límite del diseño.
+
+### 4.3 Comandos exactos
+
+```bash
+# Una vez: base propia
+docker exec uber_postgres_db psql -U uber_user -d postgres -c "CREATE DATABASE uber_db_carga_test"
+DATABASE_URL=postgresql://uber_user:<password>@localhost:5433/uber_db_carga_test npm run setup   # desde backend/
+
+# Servidor de medición (desde backend/)
+DATABASE_URL=postgresql://uber_user:<password>@localhost:5433/uber_db_carga_test PORT=3301 LOCATION_MODE=optimized \
+REDIS_URL=redis://localhost:6379/1 ROUTING_PROVIDER=straight-line PLACES_SEARCH_PROVIDER=none METRICS_TOKEN= \
+RATE_LIMIT_MAX=100000000 AUTH_RATE_LIMIT_MAX=1000000 LOCATION_RATE_LIMIT_PER_MINUTE=1000000 \
+RIDE_RATE_LIMIT_PER_MINUTE=1000000 JWT_ACCESS_EXPIRES_IN=2h node --import tsx src/server.ts > server.log 2>&1
+
+# Escenarios (desde la raíz)
+for s in smoke load stress spike; do BASE_URL=http://localhost:3301 k6 run load/k6/$s.js; done
+```
+
+### 4.4 Problemas encontrados al medir (y arreglados)
+
+1. **El generador de k6 pedía viajes fuera de la zona de servicio.** El borde este de Gran Resistencia queda a ~8,5 km
+   del centro usado por k6; un origen en el borde del círculo de 5 km más un destino a 4 km podía salirse, y el
+   backend respondía `422 OUT_OF_SERVICE_AREA` (1 de 25 viajes en el primer smoke). `load/k6/lib/geo.js` ahora
+   descarta los puntos fuera de `SERVICE_AREA_BBOX` (verificado: 0 de 40 000 puntos afuera).
+2. **load, stress y spike terminaban "verdes" sin medir nada.** El `setup()` registra decenas de usuarios con bcrypt
+   costo 12 y superaba los 60 s por defecto de k6; la corrida seguía con 0 muestras y los umbrales sobre tasas vacías
+   pasaban. Se agregó `setupTimeout: '10m'` a los tres escenarios.
+3. **La pasarela de pagos de prueba era el cuello de botella.** `backend/scripts/payment-sandbox.ts` reescribía su
+   estado completo (1,5 MB de JSON, creciendo con cada autorización) en disco, de forma sincrónica, en **cada**
+   pedido. Medido aislado con 20 VUs durante 15 s: **33 autorizaciones/s, mediana 514 ms**. Ahora agrupa las
+   escrituras (como máximo una cada 500 ms, y una final al recibir SIGTERM): **698 autorizaciones/s, mediana 21 ms**.
+   Como la saga autoriza el pago *antes* de buscar chofer (ADR 0013), esa pasarela lenta frenaba todas las
+   asignaciones.
+
+### 4.5 Resultados
+
+**smoke** (2 VUs): 21/21 viajes asignados, 0 errores en 437 pedidos, todos los umbrales cumplidos. Tiempo hasta la
+asignación p50 1,6 s / p95 2,2 s.
+
+**load**, antes y después del arreglo de la pasarela (p50 / p95, ms):
+
+| Métrica | Objetivo (p95) | Antes | Después |
+|---|---|---|---|
+| `POST /rides` (pedir viaje) | < 500 | 744 / 1469 | 204 / 830 |
+| `POST /rides/estimate` (cotizar) | < 200 | 91 / 201 | 34 / 135 ✅ |
+| `POST /driver/location` | < 100 | 56 / 174 | 22 / 99 ✅ |
+| `POST /rides/:id/accept` | — | 578 / 1135 | 128 / 639 |
+| Tiempo hasta la asignación | < 3000 | 5090 / 6722 | 2086 / 4064 |
+| Viajes asignados | > 99 % | 108/108 | 115/115 ✅ |
+| Errores HTTP | < 1 % | 0 % | 0 % ✅ |
+| Iteraciones descartadas | 0 | 18 | 7 |
+
+Servidor durante load (después): 34 pedidos/s de k6 (66/s contando lo interno), utilización del event loop 0,43, lag
+p99 25 ms, memoria máxima 248 MB, 0 respuestas 5xx.
+
+**stress**, por escalón (después del arreglo):
+
+| Viajes/s pedidos | `POST /rides` p50 / p95 (ms) | Tiempo hasta asignación p50 / p95 (ms) | Asignados |
+|---|---|---|---|
+| 2 | 139 / 571 | 1869 / 2702 | 59/59 (100 %) |
+| 5 | 1265 / 2224 | 4909 / 10 335 | 30/115 (26 %) |
+| 10 | 5298 / 6502 | — | 0/211 |
+| 20 | 4444 / 5494 | — | 0/235 |
+| 30 | 4733 / 6070 | — | 0/240 |
+| 40 | 4552 / 5278 | — | 0/225 |
+
+0 errores HTTP en 18 762 pedidos; 2827 iteraciones descartadas (k6 se quedó sin VUs: cada pedido tardaba ~5 s).
+Antes del arreglo, además, hubo 42 respuestas 5xx a partir de 20 viajes/s y `POST /rides` llegó a p95 19 s.
+
+**spike** (después del arreglo): 0/354 viajes asignados, también en la fase previa al pico. `POST /rides` p50 595 ms
+antes del pico, 4378 ms en el pico y 1142 ms después; 0 errores HTTP. El historial de la saga muestra la causa:
+`AuthorizePayment` nunca recibió respuesta antes de que k6 cancelara. Los logs del servidor muestran que **Redis dejó
+de responder** varias veces durante la corrida (timeout de 300 ms del circuito de Redis) y que una publicación en la
+cola falló, así que los mensajes esperaron en el outbox. Esta corrida se hizo inmediatamente después de stress, sobre
+la misma instancia, mientras la máquina seguía cargada.
+
+### 4.6 Análisis
+
+- **Capacidad en esta máquina: ~2 viajes/s con ciclo completo** (≈ 35 pedidos/s de k6, 66/s en el servidor). A ese
+  ritmo no hay errores y se asigna el 100 %. Cotizar y reportar ubicación cumplen sus objetivos; pedir viaje y el
+  tiempo hasta la asignación no (p95 830 ms y 4,1 s contra 500 ms y 3 s).
+- **Cómo se degrada: se pone lento, no se cae.** En ningún escenario después del arreglo hubo 5xx; hubo 1 error HTTP
+  en 9805 pedidos de spike. Los pedidos HTTP se siguen respondiendo (lento); lo que deja de completarse es el camino
+  asincrónico del cobro, y con él la asignación.
+- **El Node.js no es el límite.** Aun en el pico, la utilización del event loop no pasó de 0,52 y el lag p99 de
+  47 ms: el proceso pasa la mayor parte del tiempo esperando I/O (PostgreSQL, Redis, la pasarela), todos en la misma
+  VM de Docker y en los mismos 2 núcleos que k6.
+- **El costo de la saga se ve en el tiempo hasta la asignación.** Desde que el despacho espera a que se autorice el
+  pago (outbox → relé cada 250 ms → cola `payments` → pasarela → `PaymentAuthorized` → saga → `StartRideDispatch`),
+  cada salto suma latencia y depende de Redis. Por eso el objetivo de 3 s de §3 (pensado para el despacho sincrónico)
+  ya no se cumple bajo carga (load: p95 4,1 s), aunque sí sin carga extra (smoke: p95 2,2 s). Es el precio de no
+  buscar chofer para un viaje que no se puede cobrar.
+- **Spike no es concluyente sobre la recuperación** en este hardware: el sistema no llegó a asignar ni en la fase
+  previa. Para un dato limpio hay que correrlo con una instancia nueva, sin otra carga en la máquina (ver §3.5).
+
+### 4.7 Conclusión
+
+Con uso normal el sistema responde sin errores y asigna todos los viajes; bajo estrés se degrada de forma ordenada
+(latencia, no errores) y el primer componente en ceder es el camino del cobro por colas, no el servidor HTTP. La
+medición encontró y corrigió un cuello de botella real (la pasarela de prueba, ×21 de throughput) y dos defectos de
+los propios scripts de k6. Queda pendiente repetir spike en una máquina con más núcleos o con el generador de carga en
+otra máquina.

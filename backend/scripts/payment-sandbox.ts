@@ -58,7 +58,20 @@ function load(): State {
   }
 }
 
+// El estado se reescribe completo (crece con cada autorización: 1,5 MB tras unas pruebas de carga). Escribirlo en cada
+// pedido saturaba la pasarela con 30 viajes/s; se agrupan las escrituras: como máximo una cada SAVE_INTERVAL_MS.
+// ponytail: en un apagado brusco (kill -9) se pierden como mucho esos ms de estado; el SIGTERM normal sí lo guarda.
+const SAVE_INTERVAL_MS = 500;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
 function save(): void {
+  if (!DATA_FILE || saveTimer) return;
+  saveTimer = setTimeout(flush, SAVE_INTERVAL_MS);
+}
+
+function flush(): void {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
   if (DATA_FILE) fs.writeFileSync(DATA_FILE, JSON.stringify(state));
 }
 
@@ -212,5 +225,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => log(`Pasarela sandbox escuchando en http://localhost:${PORT}`, { dataFile: DATA_FILE ?? null }));
-process.on('SIGTERM', () => server.close(() => process.exit(0)));
-process.on('SIGINT', () => server.close(() => process.exit(0)));
+process.on('SIGTERM', () => server.close(() => (flush(), process.exit(0))));
+process.on('SIGINT', () => server.close(() => (flush(), process.exit(0))));

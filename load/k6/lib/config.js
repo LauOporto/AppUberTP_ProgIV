@@ -19,6 +19,12 @@ export const TEST_PASSWORD = 'CargaK6-1234!';
 // Centro de la zona simulada: UTN FRRe, Resistencia (el mismo que usa el simulador de choferes).
 export const CENTER = { latitude: -27.4514, longitude: -58.9866 };
 export const ZONE_RADIUS_METERS = Number(__ENV.ZONE_RADIUS_METERS || 5000);
+// Zona de servicio del backend (SERVICE_AREA_BBOX: oeste,sur,este,norte). Un punto afuera es un 422 OUT_OF_SERVICE_AREA:
+// el borde este queda a ~8,5 km de CENTER, así que un origen en el borde del círculo + un destino a 4 km puede salirse.
+export const SERVICE_AREA = (() => {
+  const [west, south, east, north] = (__ENV.SERVICE_AREA_BBOX || '-59.08,-27.53,-58.9,-27.39').split(',').map(Number);
+  return { west, south, east, north };
+})();
 
 // Si el servidor define METRICS_TOKEN, /metrics exige este Bearer. Sin token solo acepta loopback.
 export const METRICS_TOKEN = __ENV.METRICS_TOKEN || '';

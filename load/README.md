@@ -126,8 +126,9 @@ tiene que existir; `RESULTS_DIR` la cambia).
   carrera: viaje ya tomado, pasajero con viaje activo), `http_429` (rate limit: entorno mal configurado),
   `http_5xx` (el servidor falló) y `http_network_errors` (no hubo respuesta: conexión rechazada o timeout).
 - **`time_to_assignment`:** ms desde el pedido hasta `ASSIGNED`. `assignment_success` es el % de pedidos que
-  llegaron a asignarse. `offer_polls` cuenta cuántas consultas hicieron falta para ver la oferta (1 = ya estaba
-  cuando volvió el POST, porque el despacho es sincrónico).
+  llegaron a asignarse. `offer_polls` cuenta cuántas consultas hicieron falta para ver la oferta. Desde la saga de
+  cobro (ADR 0013) el despacho ya no es sincrónico: primero se autoriza el pago por cola y recién después se busca
+  chofer, así que el tiempo hasta la asignación incluye la pasarela de pagos y el relé del outbox.
 - **`server_*`:** leídas de `GET /metrics` del propio servidor, acumuladas desde el fin del setup. Del Gauge se mira el
   **último** valor (toda la corrida) para lag p99 y p50, y el **máximo** para `server_rss_mb` (pico de memoria).
   En Windows el lag tiene un piso de ~15 ms por la granularidad del temporizador: un lag p99 de 25 ms no es un
