@@ -19,3 +19,5 @@ FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 EXPOSE 8080
+# La imagen ya corre como nginx (uid 101); se declara explícito para que quede a la vista (y lo verifique Semgrep).
+USER 101

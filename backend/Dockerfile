@@ -21,6 +21,8 @@ RUN npm run build -w backend
 # Migraciones y datos de prueba (`npm run setup`) dentro de Docker: los scripts son TypeScript y corren con tsx.
 FROM build AS tools
 WORKDIR /app/backend
+# Sin root también acá: el contenedor de migraciones solo lee los scripts y habla con PostgreSQL por red.
+USER node
 CMD ["npm", "run", "setup"]
 
 FROM node:22-alpine AS runner
