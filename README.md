@@ -25,7 +25,7 @@ Backend de una plataforma de viajes tipo Uber (Comisión de la plataforma de via
 | Contenedores | Docker Compose (`docker-compose.yml`) |
 | Frontend (opcional) | React + Vite, solo para probar a mano |
 
-No hay Redis ni otro servicio auxiliar ([ADR 0008](docs/adr/0008-quitamos-redis-postgresql-para-lo-persistente-y-memoria-para-lo-efimero.md)).
+Redis 7 para la caché de la tarifa, las posiciones de los choferes con TTL y las colas BullMQ ([ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md), que reemplaza en parte al [ADR 0008](docs/adr/0008-quitamos-redis-postgresql-para-lo-persistente-y-memoria-para-lo-efimero.md)). Si Redis no está, el backend usa adaptadores en memoria y sigue funcionando.
 
 ## Puesta en marcha desde un clon limpio (§2.4)
 
@@ -191,7 +191,24 @@ Decisiones de arquitectura (`docs/adr/`):
 | [0015](docs/adr/0015-resiliencia-timeout-reintentos-circuit-breaker-y-bulkhead.md) | Resiliencia: timeout, reintentos limitados, Circuit Breaker y Bulkhead |
 | [0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) | Volvemos a Redis: caché de tarifa, posiciones con TTL y colas (reemplaza parcialmente al 0008) |
 
+## Temas de las presentaciones grupales (Tema 1 del TP)
+
+En las exposiciones de la cursada se presentaron Docker y Kubernetes, colas de mensajes, caché, y GraphQL/gRPC.
+Implementé tres: **Docker, colas de mensajes y caché**. Los tres funcionan en la app y tienen tests o comandos que los
+demuestran.
+
+| # | Tema | Problema que resuelve en la app | Dónde está | Cómo se demuestra | Decisión |
+|---|---|---|---|---|---|
+| 1 | **Docker y Docker Compose** | El sistema levanta igual en cualquier máquina, sin instalar Node ni PostgreSQL. Además, cada dependencia externa es un contenedor aparte que se puede apagar para probar fallas. | `docker-compose.yml` (PostgreSQL, Redis, pasarela de pagos de prueba, `migrate`, backend, frontend y Alloy), `backend/Dockerfile` y `frontend/Dockerfile` (multi-etapa, sin root) | `docker compose --profile app up -d --build` levanta todo (ver [Stack completo en Docker](#stack-completo-en-docker-tema-1)). El backend arranca recién cuando la base está sana y las migraciones terminaron. `docker compose stop payment-sandbox` o `stop redis` en los Actos 3 y 6 de la demo | Este README, sección Docker |
+| 2 | **Colas de mensajes: comando vs evento, outbox e inbox** | Antes, finalizar el viaje cobraba en la misma transacción: si fallaba el cobro, el viaje no cerraba. Ahora el módulo de viajes publica mensajes y el de cobros los consume desde su cola, sin acoplarse. | `backend/src/shared/messaging` (contratos y ruteo), `backend/src/infrastructure/messaging` (`PgOutbox`, `PgInbox`, `BullMqMessageBus`) | `tests/integration/outbox.test.ts` (el mensaje se confirma o se deshace con su transacción, y el inbox procesa una sola vez), `tests/integration/redis.test.ts` (BullMQ real: fan-out, reintentos, mensajes muertos). En la app: **Sistema → Últimas entregas** y Actos 1, 6 y 7 de la demo | [ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md) |
+| 3 | **Caché con Redis (TTL e invalidación)** | La tarifa vigente se lee en cada cotización y casi nunca cambia: se guarda en caché (cache-aside, TTL de 60 s, invalidada al crear una versión nueva). La última posición de cada chofer vive en Redis GEO con TTL de 30 s, así un chofer que deja de reportar desaparece solo. Si Redis se cae, se lee de la base y de la grilla en memoria. | `backend/src/infrastructure/cache` (`CachedFareConfigRepository`, `RedisCache`), `backend/src/infrastructure/location/RedisGeoLocationIndex.ts` | `tests/unit/fareCache.test.ts` (hit, miss, TTL, invalidación, caché caída), `tests/integration/redis.test.ts` (GEO ordenado y TTL contra Redis real). En la app: **Sistema → Redis y caché** y Actos 2 y 6 de la demo | [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
+
+Guion para mostrarlo en vivo: [`docs/recuperatorio/demo.md`](docs/recuperatorio/demo.md) (o por consola,
+`npm run demo:recuperatorio --workspace=backend -- --docker`).
+
 ## Recuperatorio del parcial (temas 1, 3, 4, 6 y 7)
+
+> La numeración de esta tabla es la de las preguntas del parcial, no la de los temas del TP.
 
 Guion de la demo como una sola historia, frases para la defensa y preguntas probables:
 [`docs/recuperatorio/demo.md`](docs/recuperatorio/demo.md). Resultados medidos: [`docs/recuperatorio/evidencias.md`](docs/recuperatorio/evidencias.md).
