@@ -6,3 +6,39 @@
     font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   }
 }
+
+/* Marcadores del mapa (components/map/RideMap.tsx) */
+.map-pin {
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+}
+.map-pin--origin {
+  background: #059669;
+}
+.map-pin--destination {
+  background: #e11d48;
+  border-radius: 4px;
+}
+.map-pin--pickup {
+  background: #f59e0b;
+}
+.map-car {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 18px;
+  background: #fff;
+  border-radius: 9999px;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.45);
+  transition: transform 0.3s;
+}
+/* El mapa queda debajo de la barra de navegación y de los menús desplegables. */
+.leaflet-container {
+  z-index: 0;
+  font-family: inherit;
+}

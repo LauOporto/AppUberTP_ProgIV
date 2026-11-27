@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, prepareTrip } from './fixtures';
 
 /**
  * Flujo 2: ciclo completo de un viaje con DOS usuarios a la vez (dos contextos de navegador = dos teléfonos).
@@ -13,13 +13,12 @@ test('ciclo completo: cotizar, pedir, aceptar, viajar, finalizar y cobrar', asyn
   await chofer.getByRole('button', { name: 'Conectarme', exact: true }).click();
   await expect(chofer.getByText('Estado: disponible')).toBeVisible();
 
-  // Cotizar: el precio lo calcula el servidor y avisa que hay choferes cerca.
-  // No se exige "1": el conteo sale del índice de ubicaciones EN MEMORIA del backend, que no mira si el chofer
-  // sigue disponible; un chofer de un test anterior cuenta hasta que su ubicación cumple 30 s (ver e2e/README.md).
-  await pasajera.getByRole('button', { name: 'Cotizar' }).click();
+  // La pasajera elige auto; el origen es su ubicación actual (la UTN) y el destino, la terminal. La cotización
+  // llega sola: el precio lo calcula el servidor y avisa que hay choferes cerca.
+  await prepareTrip(pasajera);
   await expect(pasajera.getByText(/\d+ chofer\(es\) cerca/)).toBeVisible();
 
-  await pasajera.getByRole('button', { name: 'Pedir viaje' }).click();
+  await pasajera.getByRole('button', { name: 'Pedir auto' }).click();
   // El título del badge es el código del estado: distingue el estado actual de las etapas de la línea de tiempo.
   await expect(pasajera.getByTitle('REQUESTED')).toBeVisible();
 

@@ -22,6 +22,8 @@ respuestas) está en la spec. La colección ejecutable de la demo está en [`doc
 | | `GET /api/v1/rides/{rideId}`, `GET /api/v1/rides/{rideId}/tracking` | cualquiera, con autorización por recurso |
 | | `POST /api/v1/rides/{rideId}/accept`, `/reject`, `/en-route`, `/start`, `/complete` | DRIVER |
 | | `POST /api/v1/rides/{rideId}/cancel` | PASSENGER, DRIVER, OPERATOR |
+| Mapa | `GET /api/v1/routes` (recorrido por calles entre dos puntos, para dibujar) | PASSENGER, DRIVER |
+| | `GET /api/v1/places/search` (`q`, `lat`, `lng`), `GET /api/v1/places/recent` | PASSENGER |
 | Chofer | `GET /api/v1/driver/me`, `GET /api/v1/driver/offers`, `POST /api/v1/driver/online`, `POST /api/v1/driver/location` | DRIVER |
 | Operador | `GET /api/v1/operator/rides` (`q`, `status`) | OPERATOR, ADMIN |
 | Administración | `GET /api/v1/admin/drivers`, `PATCH /api/v1/admin/drivers/{userId}/approval`, `GET` y `POST /api/v1/admin/fare-config` | ADMIN |
@@ -63,7 +65,8 @@ El dominio lanza `DomainError` con un código y nunca sabe de HTTP.
 | `INVALID_FARE_INPUT` | 422 | Distancia o duración inválidas para calcular la tarifa. |
 | `INVALID_FARE_PARAMS` | 500 | Parámetros de tarifa mal configurados: es un error nuestro, no del cliente (el detalle no se expone). |
 | `DISTANCE_EXCEEDED` | 422 | La distancia supera `maxDistanceMeters` de la tarifa vigente. |
-| `FARE_CONFIG_MISSING` | 503 | No hay tarifa activa (falta `npm run seed`); el servicio no puede cotizar. |
+| `OUT_OF_SERVICE_AREA` | 422 | El origen o el destino está fuera de la zona de servicio (`SERVICE_AREA_BBOX`, Gran Resistencia). El detalle dice cuál. |
+| `FARE_CONFIG_MISSING` | 503 | No hay tarifa activa para ese tipo de vehículo (falta `npm run seed`); el servicio no puede cotizar. |
 | `RIDE_NOT_FOUND` | 404 | El viaje no existe **o no es tuyo** (misma respuesta en los dos casos). |
 | `RIDE_NOT_AVAILABLE` | 409 | Aceptar un viaje que ya no está `REQUESTED` (lo tomó otro, se canceló o venció la búsqueda). |
 | `PASSENGER_HAS_ACTIVE_RIDE` | 409 | El pasajero ya tiene un viaje activo (índice `rides_one_active_per_passenger`). |
@@ -96,7 +99,7 @@ El dominio lanza `DomainError` con un código y nunca sabe de HTTP.
 | `IDEMPOTENCY_KEY_REUSED` | 422 | La misma `Idempotency-Key` con otro cuerpo. |
 | `RATE_LIMIT_EXCEEDED` | 429 | Límite global de `/api` por IP. |
 | `AUTH_RATE_LIMIT_EXCEEDED` | 429 | Límite de `register/*`, `login` y `refresh` por IP. |
-| `USER_RATE_LIMIT_EXCEEDED` | 429 | Límite por usuario en `/driver/location`, `/rides/estimate` y `POST /rides`. |
+| `USER_RATE_LIMIT_EXCEEDED` | 429 | Límite por usuario en `/driver/location`, `/rides/estimate`, `POST /rides`, `/routes` y `/places/search`. |
 | `INTERNAL_SERVER_ERROR` | 500 | Cualquier error no previsto. |
 
 Los 429 traen `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` y `Retry-After`.

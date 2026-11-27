@@ -8,6 +8,7 @@ import { RideView, TrackPoint } from '../../domain/rides/ride.js';
 import { RideOffer } from '../../domain/rides/offer.js';
 import { Coordinates } from '../../domain/rides/fare.js';
 import { UserRole } from '../../domain/users/user.js';
+import { DEFAULT_VEHICLE_TYPE, VehicleType } from '../../domain/drivers/vehicle.js';
 import { DomainError } from '../../domain/errors/DomainError.js';
 import { QuoteRide, Quote } from '../use-cases/QuoteRide.js';
 import { RequestRide, RequestRideCommand } from '../use-cases/RequestRide.js';
@@ -52,8 +53,8 @@ export class RideService {
 
   // ───────────────────────── Comandos ─────────────────────────
 
-  async quote(origin: Coordinates, destination: Coordinates) {
-    const quote: Quote = await this.useCases.quote.execute(origin, destination);
+  async quote(origin: Coordinates, destination: Coordinates, vehicleType: VehicleType = DEFAULT_VEHICLE_TYPE) {
+    const quote: Quote = await this.useCases.quote.execute(origin, destination, vehicleType);
     const nearby = await this.locationIndex.findNearby({
       origin,
       radiusMeters: this.dispatchSettings.searchRadiusMeters,
@@ -64,7 +65,11 @@ export class RideService {
     // El índice en memoria sabe DÓNDE está cada chofer, no si está disponible: uno que se desconectó o está en un
     // viaje sigue en el índice hasta que su última posición vence. La disponibilidad se confirma en la base (igual
     // que al despachar ofertas), así el pasajero no ve "2 choferes cerca" cuando ninguno puede tomar el viaje.
-    const available = await this.queries.availableDriverIds(nearby.map(candidate => candidate.driverId));
+    // Solo cuentan los choferes con el vehículo pedido: a uno en auto no le llega un viaje en moto.
+    const available = await this.queries.availableDriverIds(
+      nearby.map(candidate => candidate.driverId),
+      vehicleType
+    );
     const candidates = nearby.filter(candidate => available.has(candidate.driverId));
     return {
       ...quote,

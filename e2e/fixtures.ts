@@ -13,11 +13,32 @@ export const USERS = {
   chofer1: { button: 'Chofer 1', email: 'chofer1@demo.local', home: '/chofer' },
   chofer2: { button: 'Chofer 2', email: 'chofer2@demo.local', home: '/chofer' },
   chofer3: { button: 'Chofer 3', email: 'chofer3@demo.local', home: '/chofer' },
+  choferMoto: { button: 'Chofer moto', email: 'chofer4@demo.local', home: '/chofer' },
   choferPendiente: { button: 'Chofer pendiente', email: 'chofer.pendiente@demo.local', home: '/chofer' },
   operador: { button: 'Operador', email: 'operador@demo.local', home: '/operador' },
   admin: { button: 'Admin', email: 'admin@demo.local', home: '/admin' }
 } as const;
 export type UserKey = keyof typeof USERS;
+
+/**
+ * Ubicación del "teléfono" en los E2E: la UTN FRRe. El navegador la entrega por la Geolocation API (con permiso), así
+ * el pasajero arranca con su ubicación actual como punto de partida, igual que en un teléfono real.
+ */
+export const DEVICE_LOCATION = { latitude: -27.45123, longitude: -58.97905 };
+
+/**
+ * Pasos del pasajero antes de pedir: elegir el vehículo y el destino (el origen sale de la ubicación actual).
+ * Espera a que llegue la cotización.
+ */
+export async function prepareTrip(page: Page, destination = 'Terminal de Ómnibus', vehicle: 'auto' | 'moto' = 'auto'): Promise<void> {
+  await page.getByRole('button', { name: `Viajar en ${vehicle}` }).click();
+  await expect(page.getByRole('combobox', { name: 'Origen' })).toHaveValue('UTN FRRe - French 414');
+  // Buscador del destino: se escribe parte del nombre y se elige la sugerencia (lugares conocidos, sin internet).
+  await page.getByRole('combobox', { name: 'Destino' }).fill(destination.split(' ')[0]);
+  await page.getByRole('option', { name: destination }).click();
+  await expect(page.getByRole('combobox', { name: 'Destino' })).toHaveValue(destination);
+  await expect(page.getByText(/chofer\(es\) cerca|No hay (autos|motos) cerca/)).toBeVisible();
+}
 
 /** Ingresa con el botón de acceso rápido y espera a llegar a la pantalla del rol. */
 export async function loginAs(page: Page, user: UserKey): Promise<void> {
@@ -64,7 +85,11 @@ export const test = base.extend<Fixtures>({
   openAs: async ({ browser }, use) => {
     const opened: Awaited<ReturnType<Browser['newContext']>>[] = [];
     await use(async user => {
-      const context = await browser.newContext({ baseURL: FRONTEND_URL });
+      const context = await browser.newContext({
+        baseURL: FRONTEND_URL,
+        geolocation: DEVICE_LOCATION,
+        permissions: ['geolocation']
+      });
       opened.push(context);
       const page = await context.newPage();
       await loginAs(page, user);

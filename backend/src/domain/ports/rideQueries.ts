@@ -1,6 +1,7 @@
-import { RideView, TrackPoint } from '../rides/ride.js';
+import { Place, RideView, TrackPoint } from '../rides/ride.js';
 import { RideOffer } from '../rides/offer.js';
 import { Coordinates } from '../rides/fare.js';
+import { VehicleType } from '../drivers/vehicle.js';
 
 /**
  * Lecturas que NO deciden nada (no van dentro de una transacción ni bloquean filas): armar la respuesta,
@@ -40,10 +41,12 @@ export interface RideSearchFilter {
 
 export interface RideQueries {
   findView(rideId: string): Promise<RideView | null>;
-  /** De estos choferes, los que hoy pueden recibir un viaje (habilitados y disponibles). */
-  availableDriverIds(driverIds: string[]): Promise<Set<string>>;
+  /** De estos choferes, los que hoy pueden recibir un viaje (habilitados y disponibles; si se indica, con ese vehículo). */
+  availableDriverIds(driverIds: string[], vehicleType?: VehicleType): Promise<Set<string>>;
   findParticipants(rideId: string): Promise<RideParticipants | null>;
   findActiveRideIdFor(userId: string, role: 'PASSENGER' | 'DRIVER'): Promise<string | null>;
+  /** Últimos destinos DISTINTOS (por dirección) del pasajero, del más reciente al más viejo. */
+  recentDestinations(passengerId: string, limit: number): Promise<Place[]>;
   history(userId: string, role: 'PASSENGER' | 'DRIVER', page: number, limit: number): Promise<Page<RideView>>;
   /** Panel del operador: viajes que todavía no terminaron. */
   listActive(): Promise<RideView[]>;

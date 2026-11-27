@@ -12,6 +12,7 @@ const DEMO_USERS = [
   { label: 'Chofer 1', email: 'chofer1@demo.local' },
   { label: 'Chofer 2', email: 'chofer2@demo.local' },
   { label: 'Chofer 3', email: 'chofer3@demo.local' },
+  { label: 'Chofer moto', email: 'chofer4@demo.local' },
   { label: 'Operador', email: 'operador@demo.local' },
   { label: 'Admin', email: 'admin@demo.local' },
   { label: 'Chofer pendiente', email: 'chofer.pendiente@demo.local' }

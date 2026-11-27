@@ -1,15 +1,16 @@
 import type { Pool } from 'pg';
 import { OfferView, Page, RideParticipants, RideQueries, RideSearchFilter } from '../../../domain/ports/rideQueries.js';
-import { RideView, TrackPoint } from '../../../domain/rides/ride.js';
+import { Place, RideView, TrackPoint } from '../../../domain/rides/ride.js';
 import { RideOffer } from '../../../domain/rides/offer.js';
 import { RideStatus } from '../../../domain/rides/rideStateMachine.js';
+import { VehicleType } from '../../../domain/drivers/vehicle.js';
 
 /** Estados en los que el viaje todavía no terminó (panel del operador y "viaje activo"). */
 const ACTIVE = `('REQUESTED', 'ASSIGNED', 'DRIVER_EN_ROUTE', 'IN_PROGRESS')`;
 
 const VIEW_SELECT = `
-  SELECT r.id, r.status, r.passenger_id, pu.name AS passenger_name,
-         r.driver_id, du.name AS driver_name, d.vehicle_model, d.vehicle_plate, d.vehicle_color,
+  SELECT r.id, r.status, r.vehicle_type, r.passenger_id, pu.name AS passenger_name,
+         r.driver_id, du.name AS driver_name, d.vehicle_type AS driver_vehicle_type, d.vehicle_model, d.vehicle_plate, d.vehicle_color,
          r.origin_address, r.origin_lat, r.origin_lng, r.destination_address, r.destination_lat, r.destination_lng,
          r.estimated_distance_meters, r.estimated_duration_seconds, r.estimated_fare_cents,
          r.final_fare_cents, r.final_distance_meters, r.final_duration_seconds, r.fare_config_id,
@@ -24,6 +25,8 @@ const VIEW_SELECT = `
 interface ViewRow {
   id: string;
   status: RideStatus;
+  vehicle_type: VehicleType;
+  driver_vehicle_type: VehicleType | null;
   passenger_id: string;
   passenger_name: string;
   driver_id: string | null;
@@ -66,11 +69,13 @@ function toView(row: ViewRow): RideView {
   return {
     id: row.id,
     status: row.status,
+    vehicleType: row.vehicle_type,
     passenger: { id: row.passenger_id, name: row.passenger_name },
     driver: row.driver_id
       ? {
           id: row.driver_id,
           name: row.driver_name ?? '',
+          vehicleType: row.driver_vehicle_type ?? row.vehicle_type,
           vehicleModel: row.vehicle_model ?? '',
           vehiclePlate: row.vehicle_plate ?? '',
           vehicleColor: row.vehicle_color ?? ''
@@ -141,12 +146,13 @@ function toOfferView(row: OfferViewRow): OfferView {
 export class PgRideQueries implements RideQueries {
   constructor(private readonly pool: Pool) {}
 
-  async availableDriverIds(driverIds: string[]): Promise<Set<string>> {
+  async availableDriverIds(driverIds: string[], vehicleType?: VehicleType): Promise<Set<string>> {
     if (driverIds.length === 0) return new Set();
     const { rows } = await this.pool.query<{ user_id: string }>(
       `SELECT user_id FROM drivers
-        WHERE user_id = ANY($1::uuid[]) AND approval_status = 'APPROVED' AND availability = 'AVAILABLE'`,
-      [driverIds]
+        WHERE user_id = ANY($1::uuid[]) AND approval_status = 'APPROVED' AND availability = 'AVAILABLE'
+          AND ($2::text IS NULL OR vehicle_type = $2)`,
+      [driverIds, vehicleType ?? null]
     );
     return new Set(rows.map(row => row.user_id));
   }
@@ -187,6 +193,21 @@ export class PgRideQueries implements RideQueries {
       [userId]
     );
     return rows[0]?.id ?? null;
+  }
+
+  async recentDestinations(passengerId: string, limit: number): Promise<Place[]> {
+    // DISTINCT ON se queda con el viaje más reciente de cada dirección; después se ordena por fecha.
+    const { rows } = await this.pool.query<{ destination_address: string; destination_lat: number; destination_lng: number }>(
+      `SELECT destination_address, destination_lat, destination_lng
+         FROM (SELECT DISTINCT ON (lower(destination_address)) destination_address, destination_lat, destination_lng, requested_at
+                 FROM rides
+                WHERE passenger_id = $1
+                ORDER BY lower(destination_address), requested_at DESC) latest
+        ORDER BY requested_at DESC
+        LIMIT $2`,
+      [passengerId, limit]
+    );
+    return rows.map(row => ({ address: row.destination_address, latitude: row.destination_lat, longitude: row.destination_lng }));
   }
 
   async history(userId: string, role: 'PASSENGER' | 'DRIVER', page: number, limit: number): Promise<Page<RideView>> {

@@ -4,7 +4,7 @@ Backend de una plataforma de viajes tipo Uber (Comisión de la plataforma de via
 
 ## Qué hace
 
-1. Un pasajero cotiza un viaje (precio y tiempo calculados en el servidor) y lo pide.
+1. Un pasajero marca origen y destino en un mapa de Gran Resistencia (Chaco); el servidor calcula el recorrido por calles (OSRM) y cotiza sobre esa distancia, y el pasajero pide el viaje.
 2. El sistema busca choferes disponibles cerca del origen y le ofrece el viaje al más cercano con un tiempo límite; si no responde, la oferta vence y pasa al siguiente.
 3. El primer chofer que acepta lo toma: un viaje tiene un solo chofer y un chofer un solo viaje activo, aun con decenas de aceptaciones simultáneas.
 4. El viaje avanza por estados (asignado, en camino, en curso, finalizado o cancelado) y pasajero y chofer lo siguen en tiempo real, con la posición del chofer.
@@ -132,7 +132,8 @@ Los carga `npm run setup` (seed idempotente). Contraseña de todos: **`Demo1234!
 | ADMIN | `admin@demo.local` | |
 | OPERATOR | `operador@demo.local` | |
 | PASSENGER | `pasajero1@demo.local`, `pasajero2@demo.local`, `pasajero3@demo.local` | |
-| DRIVER | `chofer1@demo.local` … `chofer5@demo.local` | Habilitados (`APPROVED`), Toyota Etios, patentes `AA101BB` … `AA105BB` |
+| DRIVER | `chofer1@demo.local` … `chofer3@demo.local` | Habilitados (`APPROVED`), auto Toyota Etios, patentes `AA101BB` … `AA103BB` |
+| DRIVER | `chofer4@demo.local`, `chofer5@demo.local` | Habilitados, **moto** Honda Wave 110, patentes `A104BCD`, `A105BCD` ("Chofer moto" en el acceso rápido) |
 | DRIVER | `chofer.pendiente@demo.local` | Pendiente de habilitación (`PENDING`): no puede conectarse hasta que el admin lo habilite |
 
 El seed también crea la tarifa activa: base $1200, $350 por km, $80 por minuto, mínima $2000, distancia máxima 100 km,
@@ -181,6 +182,9 @@ Decisiones de arquitectura (`docs/adr/`):
 | [0006](docs/adr/0006-usamos-socketio-solo-servidor-a-cliente-con-estado-completo-al-resuscribirse.md) | Usamos Socket.IO, solo servidor → cliente, con estado completo al resuscribirse |
 | [0007](docs/adr/0007-vencemos-las-ofertas-con-un-barredor-en-el-servidor.md) | Vencemos las ofertas con un barredor en el servidor |
 | [0008](docs/adr/0008-quitamos-redis-postgresql-para-lo-persistente-y-memoria-para-lo-efimero.md) | Quitamos Redis: PostgreSQL para lo persistente y memoria para lo efímero |
+| [0009](docs/adr/0009-calculamos-rutas-por-calles-con-osrm-y-mostramos-un-mapa-de-gran-resistencia.md) | Calculamos rutas por calles con OSRM (plan B en línea recta) y mostramos un mapa de Gran Resistencia |
+| [0010](docs/adr/0010-el-pasajero-elige-auto-o-moto-y-parte-de-su-ubicacion-actual.md) | El pasajero elige auto o moto y parte de su ubicación actual |
+| [0011](docs/adr/0011-buscador-de-lugares-con-recientes-lugares-conocidos-y-photon.md) | Buscador de lugares: recientes, lugares conocidos y direcciones de Photon |
 
 ## Alcance del grupo
 
@@ -197,13 +201,48 @@ Pendiente de asignación por la cátedra. Se implementa, con su condición de ca
 
 ## Dependencias
 
-`npm audit` se verifica en CI. Resultado y justificación de lo que quede, si hay algo: <completar con el último resultado
-de CI>. El enunciado exige que no haya vulnerabilidades altas ni críticas, o que estén justificadas acá (§4.5).
+`npm audit` se verifica en CI. El enunciado exige que no haya vulnerabilidades altas ni críticas, o que estén
+justificadas acá (§4.5).
+
+Resultado al 26/11/2026: **1 alta, justificada**.
+
+| Paquete | Aviso | Por qué no nos afecta | Plan |
+|---|---|---|---|
+| `zod` 3.25 (backend) | [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5): puede agotar la memoria al validar colecciones muy grandes con restricciones | Ningún esquema que valida pedidos de clientes tiene colecciones (`z.array`, `z.record`, `z.set`, `z.map`): el único `z.array` valida `CORS_ORIGIN`, que viene del entorno del propio servidor. Además, Express corta con 413 todo cuerpo JSON de más de 10 KB (`JSON_BODY_LIMIT`) antes de que llegue a zod. | El arreglo es zod 4, que cambia la API de mensajes de error usada en los DTOs (`required_error`, `invalid_type_error`, `errorMap`). Se migra después de la muestra, con los tests de validación como red. |
+
+## Mapa y rutas (Gran Resistencia)
+
+- **Pasajero, en pasos:** (1) elige **auto o moto**; (2) el **origen** es su ubicación actual (GPS del navegador, pide
+  permiso), un lugar buscado o un punto del mapa; (3) el **destino** se elige con el buscador o en el mapa.
+- **Buscador "¿A dónde vas?":** al abrirlo muestra tus destinos recientes; mientras escribís filtra unos 40 lugares
+  conocidos de Gran Resistencia (al instante, sin internet) y suma direcciones de OpenStreetMap con Photon, a través
+  del backend (`GET /api/v1/places/search`, con caché y límite por usuario). Se maneja con el teclado. Si Photon no
+  responde quedan los recientes y los lugares conocidos. Sin internet: `PLACES_SEARCH_PROVIDER=none`. Detalle en el
+  [ADR 0011](docs/adr/0011-buscador-de-lugares-con-recientes-lugares-conocidos-y-photon.md). La dirección se
+  completa sola (Nominatim, OpenStreetMap) y la cotización llega en medio segundo con el recorrido dibujado. Los
+  marcadores se pueden arrastrar. Con el viaje en curso, el mapa muestra el recorrido y el vehículo del chofer en vivo.
+- **Auto o moto:** cada tipo tiene su tarifa versionada (el admin elige cuál edita) y la oferta solo les llega a
+  choferes con ese vehículo. Detalle en el [ADR 0010](docs/adr/0010-el-pasajero-elige-auto-o-moto-y-parte-de-su-ubicacion-actual.md).
+- **Ubicación simulada (desarrollo):** en `npm run dev` aparece abajo a la derecha el botón "Dev": permite simular la
+  ubicación (un lugar conocido, un punto del mapa, coordenadas, fuera de zona o permiso denegado) y volver al GPS real.
+  En un build se habilita con `VITE_DEV_TOOLS=true`. Si el GPS real está fuera de Gran Resistencia, la app lo avisa y
+  ofrece elegir el origen en el mapa.
+- **Chofer:** tocá el mapa para ubicar el auto. Las ofertas aparecen como puntos naranjas (solo de pasajeros cercanos:
+  `DRIVER_SEARCH_RADIUS_METERS`, 5 km). Con "Reportar cada 3 s", el auto sigue las calles hasta el pasajero y después
+  hasta el destino (150 m por reporte: acelerado para la demo).
+- **Rutas:** `ROUTING_PROVIDER=osrm` (por defecto) usa el servidor público de OSRM; si no responde en
+  `ROUTING_TIMEOUT_MS`, se cotiza en línea recta y el viaje sigue. Sin internet: `ROUTING_PROVIDER=straight-line`. Los
+  tests y los E2E usan línea recta. Detalle en el [ADR 0009](docs/adr/0009-calculamos-rutas-por-calles-con-osrm-y-mostramos-un-mapa-de-gran-resistencia.md).
+- El mapa y la geocodificación salen a internet desde el navegador (teselas y Nominatim de OpenStreetMap, uso liviano).
 
 ## Limitaciones conocidas
 
 - El backend corre en **una sola instancia**: la última posición de los choferes, las salas de Socket.IO y los contadores
   de límite de tasa viven en la memoria del proceso (ADR 0005, 0006 y 0008).
+- Las rutas por calles dependen del servidor público de OSRM, y el buscador de direcciones, de Photon: servicios
+  públicos sin garantías de disponibilidad (con plan B: línea recta y lugares conocidos).
+- La zona de servicio (`SERVICE_AREA_BBOX`, Gran Resistencia) es un rectángulo: incluye algo de campo y de río en las
+  esquinas. Fuera de ella el backend no cotiza ni acepta viajes (`422 OUT_OF_SERVICE_AREA`).
 - No hay revocación de tokens: un access token vale hasta que vence (15 min) y un refresh token hasta 7 días (ADR 0003).
 
 ## Estructura

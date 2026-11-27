@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, prepareTrip } from './fixtures';
 import { OFFER_TIMEOUT_SECONDS } from './support/env';
 
 /**
@@ -11,16 +11,17 @@ test('si el chofer más cercano no responde, la oferta vence y pasa al siguiente
   const lejano = await openAs('chofer2');
   const pasajero = await openAs('pasajero2');
 
-  // chofer1 queda en la UTN (= origen del viaje); chofer2 se mueve al Hospital Perrando, a ~1,4 km.
+  // chofer1 queda en la UTN (= origen del viaje); chofer2 se mueve al Hospital Perrando, a ~800 m.
   await cercano.getByRole('button', { name: 'Conectarme', exact: true }).click();
   await expect(cercano.getByText('Estado: disponible')).toBeVisible();
 
   await lejano.getByRole('combobox').selectOption('Hospital Perrando');
-  await expect(lejano.getByText('-27.46140, -58.97750')).toBeVisible();
+  await expect(lejano.getByText('-27.45811, -58.97568')).toBeVisible();
   await lejano.getByRole('button', { name: 'Conectarme', exact: true }).click();
   await expect(lejano.getByText('Estado: disponible')).toBeVisible();
 
-  await pasajero.getByRole('button', { name: 'Pedir viaje' }).click();
+  await prepareTrip(pasajero);
+  await pasajero.getByRole('button', { name: 'Pedir auto' }).click();
   await expect(pasajero.getByTitle('REQUESTED')).toBeVisible();
 
   // Primera tanda: solo el más cercano.

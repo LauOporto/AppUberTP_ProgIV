@@ -25,6 +25,10 @@ export default defineConfig({
       DATABASE_URL: testDatabaseUrl,
       TEST_DATABASE_URL: testDatabaseUrl,
       BCRYPT_COST: '4',
+      // Rutas en línea recta: los tests no salen a internet y las distancias esperadas son deterministas.
+      ROUTING_PROVIDER: 'straight-line',
+      // Sin buscador externo: los tests no salen a internet.
+      PLACES_SEARCH_PROVIDER: 'none',
       // Límites fijos: los tests de rate limit cuentan pedidos contra estos valores, sin importar el .env local
       // (que se puede subir para probar con el frontend).
       RATE_LIMIT_WINDOW_MS: '900000',

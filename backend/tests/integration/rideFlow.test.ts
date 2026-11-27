@@ -40,6 +40,35 @@ describe('Ciclo completo de un viaje por la API', () => {
     expect(res.status).toBe(200);
     expect(Number.isInteger(res.body.data.fare.totalCents)).toBe(true);
     expect(res.body.data.pickup.nearbyDrivers).toBe(1);
+    // El recorrido sobre el que se cotizó viaja con la cotización (en los tests, línea recta: sin internet).
+    expect(res.body.data.route.source).toBe('straight-line');
+    expect(res.body.data.route.geometry).toEqual([UTN, TERMINAL]);
+  });
+
+  it('GET /routes devuelve el recorrido entre dos puntos para dibujarlo en el mapa', async () => {
+    const res = await request(app)
+      .get('/api/v1/routes')
+      .query({ fromLat: UTN.latitude, fromLng: UTN.longitude, toLat: TERMINAL.latitude, toLng: TERMINAL.longitude })
+      .set(auth(driver));
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ source: 'straight-line', geometry: [UTN, TERMINAL] });
+    expect(res.body.data.distanceMeters).toBeGreaterThan(2_000);
+  });
+
+  it('GET /routes valida la query: fuera de rango, no numérico o campos de más es 400; sin token, 401', async () => {
+    const zero = { fromLat: 0, fromLng: 0, toLat: 0, toLng: 0 };
+    const outOfRange = await request(app).get('/api/v1/routes').query({ ...zero, fromLat: 95 }).set(auth(passenger));
+    expect(outOfRange.status).toBe(400);
+
+    const notANumber = await request(app).get('/api/v1/routes').query({ ...zero, fromLat: 'abc' }).set(auth(passenger));
+    expect(notANumber.status).toBe(400);
+
+    const extra = await request(app).get('/api/v1/routes').query({ ...zero, provider: 'x' }).set(auth(passenger));
+    expect(extra.status).toBe(400);
+
+    const anonymous = await request(app).get('/api/v1/routes').query(zero);
+    expect(anonymous.status).toBe(401);
   });
 
   it('un chofer que se desconectó no cuenta como "cerca" aunque su última posición siga vigente en el índice', async () => {

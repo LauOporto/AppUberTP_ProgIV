@@ -24,7 +24,7 @@ test('el admin habilita a un chofer pendiente y ese chofer ya puede conectarse',
   await expect(fila).toHaveCount(0);
 
   // En la lista de habilitados aparece con el botón para suspenderlo.
-  await admin.getByRole('combobox').selectOption({ label: 'Habilitados' });
+  await admin.getByRole('combobox', { name: 'Filtrar choferes' }).selectOption({ label: 'Habilitados' });
   const habilitado = admin.getByRole('listitem').filter({ hasText: 'chofer.pendiente@demo.local' });
   await expect(habilitado).toContainText('Habilitado');
   await expect(habilitado.getByRole('button', { name: 'Suspender' })).toBeVisible();

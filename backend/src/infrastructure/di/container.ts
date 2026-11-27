@@ -29,6 +29,11 @@ import { RideService } from '../../application/services/RideService.js';
 import { DriverService } from '../../application/services/DriverService.js';
 import { AdminService } from '../../application/services/AdminService.js';
 import { QuoteRide } from '../../application/use-cases/QuoteRide.js';
+import { RoutePlanner } from '../../domain/ports/routePlanner.js';
+import { straightLinePlanner } from '../../domain/rides/route.js';
+import { OsrmRoutePlanner } from '../routing/OsrmRoutePlanner.js';
+import { PhotonPlaceSearch } from '../places/PhotonPlaceSearch.js';
+import { PlaceSearch, noPlaceSearch } from '../../domain/ports/placeSearch.js';
 import { RequestRide } from '../../application/use-cases/RequestRide.js';
 import { AcceptRide } from '../../application/use-cases/AcceptRide.js';
 import { RejectOffer } from '../../application/use-cases/RejectOffer.js';
@@ -60,6 +65,23 @@ class Container {
       ? new NaiveLocationLog()
       : new GridLocationIndex({ cellSizeMeters: config.location.gridCellMeters });
 
+  // Rutas por calles (ADR 0009): OSRM con plan B en línea recta, o directamente línea recta (sin internet).
+  readonly routePlanner: RoutePlanner =
+    config.routing.provider === 'osrm'
+      ? new OsrmRoutePlanner({ baseUrl: config.routing.osrmUrl, timeoutMs: config.routing.timeoutMs, logger })
+      : straightLinePlanner;
+
+  // Buscador de direcciones (ADR 0011): Photon, o ninguno (sin internet). Si Photon falla, devuelve lista vacía.
+  readonly placeSearch: PlaceSearch =
+    config.placesSearch.provider === 'photon'
+      ? new PhotonPlaceSearch({
+          baseUrl: config.placesSearch.photonUrl,
+          timeoutMs: config.placesSearch.timeoutMs,
+          bbox: config.placesSearch.bbox,
+          logger
+        })
+      : noPlaceSearch;
+
   readonly unitOfWork = new PgUnitOfWork(this.pool);
   readonly users = new PgUserRepository(this.pool);
   readonly driverDirectory = new PgDriverDirectory(this.pool);
@@ -82,8 +104,8 @@ class Container {
 
   readonly rideService = new RideService(
     {
-      quote: new QuoteRide(this.fareConfigs),
-      request: new RequestRide(this.unitOfWork, new QuoteRide(this.fareConfigs), this.clock),
+      quote: new QuoteRide(this.fareConfigs, this.routePlanner, config.serviceArea),
+      request: new RequestRide(this.unitOfWork, new QuoteRide(this.fareConfigs, this.routePlanner, config.serviceArea), this.clock),
       accept: new AcceptRide(this.unitOfWork, this.clock),
       reject: countRejectedOffers(new RejectOffer(this.unitOfWork, this.clock), businessMetrics),
       cancel: new CancelRide(this.unitOfWork, this.clock),

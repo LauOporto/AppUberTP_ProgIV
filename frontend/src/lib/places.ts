@@ -3,20 +3,57 @@ import type { Coordinates } from '../types';
 export interface Place {
   name: string;
   location: Coordinates;
+  /** Solo en los lugares conocidos: para agrupar y mostrar en el buscador. */
+  category?: string;
 }
 
-/** Lugares de Resistencia (Chaco) para probar sin escribir coordenadas a mano. Valores aproximados. */
+/**
+ * Lugares conocidos de Gran Resistencia (Chaco). El buscador los filtra al instante y sin internet; también ubican al
+ * chofer en "Moverme a…". Coordenadas tomadas de OpenStreetMap (Photon) el 26/11/2026.
+ */
 export const PLACES: Place[] = [
-  { name: 'UTN FRRe - French 414', location: { latitude: -27.4514, longitude: -58.9866 } },
-  { name: 'Plaza 25 de Mayo', location: { latitude: -27.4512, longitude: -58.9867 } },
-  { name: 'Terminal de Ómnibus', location: { latitude: -27.4711, longitude: -59.0061 } },
-  { name: 'Aeropuerto Resistencia', location: { latitude: -27.4497, longitude: -59.0561 } },
-  { name: 'Hospital Perrando', location: { latitude: -27.4614, longitude: -58.9775 } },
-  { name: 'Parque 2 de Febrero', location: { latitude: -27.4430, longitude: -58.9720 } },
-  { name: 'Domo del Centenario', location: { latitude: -27.4398, longitude: -58.9800 } },
-  { name: 'UNNE Campus Resistencia', location: { latitude: -27.4677, longitude: -58.9852 } },
-  { name: 'Puente Gral. Belgrano (acceso)', location: { latitude: -27.4720, longitude: -58.9350 } },
-  { name: 'Barranqueras - Puerto', location: { latitude: -27.4845, longitude: -58.9325 } }
+  { name: 'UTN FRRe - French 414', category: 'Educación', location: { latitude: -27.45123, longitude: -58.97905 } },
+  { name: 'Plaza 25 de Mayo', category: 'Plazas y parques', location: { latitude: -27.45114, longitude: -58.98651 } },
+  { name: 'Terminal de Ómnibus', category: 'Transporte', location: { latitude: -27.45618, longitude: -59.02245 } },
+  { name: 'Aeropuerto Resistencia', category: 'Transporte', location: { latitude: -27.44762, longitude: -59.05378 } },
+  { name: 'Hospital Perrando', category: 'Salud', location: { latitude: -27.45811, longitude: -58.97568 } },
+  { name: 'Parque 2 de Febrero', category: 'Plazas y parques', location: { latitude: -27.43767, longitude: -58.9843 } },
+  { name: 'Domo del Centenario', category: 'Cultura y paseos', location: { latitude: -27.43693, longitude: -58.9808 } },
+  { name: 'UNNE Campus Resistencia', category: 'Educación', location: { latitude: -27.46304, longitude: -58.98536 } },
+  { name: 'Casa de Gobierno', category: 'Trámites', location: { latitude: -27.44943, longitude: -58.98744 } },
+  { name: 'Catedral San Fernando Rey', category: 'Cultura y paseos', location: { latitude: -27.45087, longitude: -58.98823 } },
+  { name: 'Municipalidad de Resistencia', category: 'Trámites', location: { latitude: -27.45433, longitude: -58.98036 } },
+  { name: 'Hospital Pediátrico Avelino Castelán', category: 'Salud', location: { latitude: -27.457, longitude: -58.97738 } },
+  { name: 'Sanatorio Frangioli', category: 'Salud', location: { latitude: -27.44725, longitude: -58.97897 } },
+  { name: 'Instituto Cardiológico', category: 'Salud', location: { latitude: -27.44882, longitude: -58.98431 } },
+  { name: 'Facultad de Ingeniería UNNE', category: 'Educación', location: { latitude: -27.46397, longitude: -58.98444 } },
+  { name: 'Facultad de Arquitectura UNNE', category: 'Educación', location: { latitude: -27.46423, longitude: -58.98495 } },
+  { name: 'Facultad de Ciencias Económicas UNNE', category: 'Educación', location: { latitude: -27.46526, longitude: -58.98294 } },
+  { name: 'Escuela Normal Sarmiento', category: 'Educación', location: { latitude: -27.45193, longitude: -58.99343 } },
+  { name: 'Colegio Nacional José María Paz', category: 'Educación', location: { latitude: -27.45646, longitude: -58.98116 } },
+  { name: 'Fogón de los Arrieros', category: 'Cultura y paseos', location: { latitude: -27.45242, longitude: -58.98181 } },
+  { name: 'Museo de Medios de Comunicación', category: 'Cultura y paseos', location: { latitude: -27.45083, longitude: -58.98297 } },
+  { name: 'Complejo Cultural Guido Miranda', category: 'Cultura y paseos', location: { latitude: -27.45538, longitude: -58.98455 } },
+  { name: 'Casino Gala (Amérian Hotel)', category: 'Cultura y paseos', location: { latitude: -27.44985, longitude: -58.99087 } },
+  { name: 'Sarmiento Shopping', category: 'Compras', location: { latitude: -27.43159, longitude: -58.96306 } },
+  { name: 'Supermercado Carrefour', category: 'Compras', location: { latitude: -27.43808, longitude: -58.988 } },
+  { name: 'Hiper ChangoMás', category: 'Compras', location: { latitude: -27.44713, longitude: -59.02105 } },
+  { name: 'Supermercado Impulso', category: 'Compras', location: { latitude: -27.46013, longitude: -58.9773 } },
+  { name: 'Correo Argentino', category: 'Trámites', location: { latitude: -27.45037, longitude: -58.98539 } },
+  { name: 'Jefatura de Policía', category: 'Trámites', location: { latitude: -27.43943, longitude: -58.99905 } },
+  { name: 'Estadio Centenario (Sarmiento)', category: 'Deportes', location: { latitude: -27.44335, longitude: -59.0108 } },
+  { name: 'Club For Ever', category: 'Deportes', location: { latitude: -27.4691, longitude: -58.96666 } },
+  { name: 'Club de Regatas Resistencia', category: 'Deportes', location: { latitude: -27.43591, longitude: -58.98499 } },
+  { name: 'Laguna Argüello', category: 'Plazas y parques', location: { latitude: -27.45364, longitude: -58.97194 } },
+  { name: 'Plaza España', category: 'Plazas y parques', location: { latitude: -27.45809, longitude: -58.98648 } },
+  { name: 'Plaza Belgrano', category: 'Plazas y parques', location: { latitude: -27.45035, longitude: -58.97957 } },
+  { name: 'Parque de la Democracia', category: 'Plazas y parques', location: { latitude: -27.43271, longitude: -58.97315 } },
+  { name: 'Paseo Costanero del Río Negro', category: 'Plazas y parques', location: { latitude: -27.43626, longitude: -58.98231 } },
+  { name: 'Cementerio San Francisco Solano', category: 'Otros', location: { latitude: -27.45537, longitude: -59.00815 } },
+  { name: 'Fontana - Plaza José Palma', category: 'Otras localidades', location: { latitude: -27.41626, longitude: -59.0341 } },
+  { name: 'Barranqueras - Municipalidad', category: 'Otras localidades', location: { latitude: -27.48835, longitude: -58.92952 } },
+  { name: 'Barranqueras - Plaza Sarmiento', category: 'Otras localidades', location: { latitude: -27.48511, longitude: -58.93072 } },
+  { name: 'Puerto Vilelas', category: 'Otras localidades', location: { latitude: -27.51712, longitude: -58.94052 } }
 ];
 
 /** Mueve una coordenada unos metros al azar (para simular que el chofer circula). */

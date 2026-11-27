@@ -1,5 +1,6 @@
 import { RideStatus } from './rideStateMachine.js';
 import { Coordinates } from './fare.js';
+import { VehicleType } from '../drivers/vehicle.js';
 
 /**
  * Viaje tal como lo ven los casos de uso DENTRO de una unidad de trabajo (montos en centavos,
@@ -20,6 +21,8 @@ export interface Ride {
   /** Con qué versión de la tarifa se cotizó: la tarifa final usa la MISMA. */
   fareConfigId?: number;
   startedAt?: Date | null;
+  /** Sin indicar: auto. Solo se le ofrece a choferes con este tipo de vehículo. */
+  vehicleType?: VehicleType;
 }
 
 /** Datos para crear un viaje: todos calculados en el servidor (el cliente solo manda origen y destino). */
@@ -33,6 +36,7 @@ export interface NewRide {
   estimatedDurationSeconds: number;
   estimatedFareCents: number;
   fareConfigId: number;
+  vehicleType: VehicleType;
   requestedAt: Date;
 }
 
@@ -53,8 +57,16 @@ export interface Place {
 export interface RideView {
   id: string;
   status: RideStatus;
+  vehicleType: VehicleType;
   passenger: { id: string; name: string };
-  driver: { id: string; name: string; vehicleModel: string; vehiclePlate: string; vehicleColor: string } | null;
+  driver: {
+    id: string;
+    name: string;
+    vehicleType: VehicleType;
+    vehicleModel: string;
+    vehiclePlate: string;
+    vehicleColor: string;
+  } | null;
   origin: Place;
   destination: Place;
   estimatedDistanceMeters: number;

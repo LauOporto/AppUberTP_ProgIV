@@ -11,6 +11,7 @@ export type DomainErrorCode =
   | 'INVALID_FARE_PARAMS'
   | 'DISTANCE_EXCEEDED'
   | 'FARE_CONFIG_MISSING'
+  | 'OUT_OF_SERVICE_AREA'
   // Viajes y asignación (§6.3)
   | 'RIDE_NOT_FOUND'
   | 'RIDE_NOT_AVAILABLE'

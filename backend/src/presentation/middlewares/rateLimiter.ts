@@ -94,6 +94,23 @@ export const estimateRateLimiter = perUserLimiter(
   'Demasiadas cotizaciones en poco tiempo. Esperá un momento.'
 );
 
+/** Recorridos para el mapa por usuario (RIDE_RATE_LIMIT_PER_MINUTE): cada uno puede consultar al servidor de rutas. */
+export const routeRateLimiter = perUserLimiter(
+  'route',
+  config.rateLimit.ridePerMinute,
+  'Demasiados pedidos de recorrido en poco tiempo. Esperá un momento.'
+);
+
+/**
+ * Búsquedas de direcciones por pasajero: el doble de RIDE_RATE_LIMIT_PER_MINUTE, porque se busca mientras se escribe
+ * (el frontend espera 350 ms entre teclas y la caché del servidor evita repetir pedidos a Photon).
+ */
+export const placeSearchRateLimiter = perUserLimiter(
+  'place-search',
+  config.rateLimit.ridePerMinute * 2,
+  'Demasiadas búsquedas en poco tiempo. Esperá un momento.'
+);
+
 /** Pedidos de viaje por pasajero (RIDE_RATE_LIMIT_PER_MINUTE). */
 export const createRideRateLimiter = perUserLimiter(
   'create-ride',

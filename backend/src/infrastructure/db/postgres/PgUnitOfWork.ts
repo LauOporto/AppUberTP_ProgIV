@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { VehicleType } from '../../../domain/drivers/vehicle.js';
 import {
   DriverRepository,
   OfferRepository,
@@ -50,7 +51,7 @@ const STATUS_TIMESTAMP_COLUMN: Partial<Record<RideStatus, string>> = {
 
 const RIDE_COLUMNS = `
   id, passenger_id, driver_id, status, estimated_distance_meters, estimated_duration_seconds,
-  estimated_fare_cents, version, requested_at, assigned_at, fare_config_id, started_at`;
+  estimated_fare_cents, version, requested_at, assigned_at, fare_config_id, started_at, vehicle_type`;
 
 interface RideRow {
   id: string;
@@ -65,6 +66,7 @@ interface RideRow {
   assigned_at: Date | null;
   fare_config_id: number;
   started_at: Date | null;
+  vehicle_type: VehicleType;
 }
 
 function toRide(row: RideRow): Ride {
@@ -80,7 +82,8 @@ function toRide(row: RideRow): Ride {
     requestedAt: row.requested_at,
     assignedAt: row.assigned_at,
     fareConfigId: row.fare_config_id,
-    startedAt: row.started_at
+    startedAt: row.started_at,
+    vehicleType: row.vehicle_type
   };
 }
 
@@ -92,8 +95,8 @@ class PgRideRepository implements RideRepository {
       `INSERT INTO rides (passenger_id, status, origin_address, origin_lat, origin_lng,
                           destination_address, destination_lat, destination_lng,
                           estimated_distance_meters, estimated_duration_seconds, estimated_fare_cents,
-                          fare_config_id, requested_at, updated_at)
-       VALUES ($1, 'REQUESTED', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+                          fare_config_id, requested_at, updated_at, vehicle_type)
+       VALUES ($1, 'REQUESTED', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13)
        RETURNING ${RIDE_COLUMNS}`,
       [
         ride.passengerId,
@@ -107,7 +110,8 @@ class PgRideRepository implements RideRepository {
         ride.estimatedDurationSeconds,
         ride.estimatedFareCents,
         ride.fareConfigId,
-        ride.requestedAt
+        ride.requestedAt,
+        ride.vehicleType
       ]
     );
     return toRide(rows[0]);
@@ -255,6 +259,8 @@ class PgOfferRepository implements OfferRepository {
         WHERE d.user_id = ANY($1::uuid[])
           AND d.approval_status = 'APPROVED'
           AND d.availability = 'AVAILABLE'
+          -- Un viaje en moto solo se le ofrece a choferes con moto (y uno en auto, a choferes con auto).
+          AND d.vehicle_type = (SELECT r.vehicle_type FROM rides r WHERE r.id = $2)
           AND NOT EXISTS (SELECT 1 FROM ride_offers o WHERE o.ride_id = $2 AND o.driver_id = d.user_id)
           AND NOT EXISTS (SELECT 1 FROM ride_offers o WHERE o.driver_id = d.user_id AND o.status = 'PENDING')`,
       [candidateIds, rideId]

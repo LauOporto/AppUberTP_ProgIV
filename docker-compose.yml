@@ -67,6 +67,14 @@ services:
       BCRYPT_COST: ${BCRYPT_COST:-12}
       SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-10000}
       OFFER_TIMEOUT_SECONDS: ${OFFER_TIMEOUT_SECONDS:-20}
+      # Rutas por calles (ADR 0009). Sin salida a internet, usar ROUTING_PROVIDER=straight-line.
+      ROUTING_PROVIDER: ${ROUTING_PROVIDER:-osrm}
+      OSRM_URL: ${OSRM_URL:-https://router.project-osrm.org}
+      ROUTING_TIMEOUT_MS: ${ROUTING_TIMEOUT_MS:-3000}
+      # Buscador de direcciones (ADR 0011). Sin salida a internet, usar PLACES_SEARCH_PROVIDER=none.
+      PLACES_SEARCH_PROVIDER: ${PLACES_SEARCH_PROVIDER:-photon}
+      PHOTON_URL: ${PHOTON_URL:-https://photon.komoot.io}
+      PLACES_SEARCH_TIMEOUT_MS: ${PLACES_SEARCH_TIMEOUT_MS:-3000}
       # Observabilidad (Tema 6, docs/observabilidad.md). Vacías = deshabilitado.
       # Alloy scrapea /metrics/prometheus desde OTRO contenedor (no es loopback): hace falta el token.
       METRICS_TOKEN: ${METRICS_TOKEN:-}

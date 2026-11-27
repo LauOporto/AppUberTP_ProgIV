@@ -392,7 +392,8 @@ paths:
       summary: Cotizar un viaje (precio y tiempo estimados, antes de confirmar)
       description: |
         Rol: `PASSENGER`. La tarifa se calcula en el servidor con la versión de tarifa vigente y la misma función que la
-        tarifa final. Distancia en línea recta (haversine); duración según `averageSpeedKmh`. Informa además cuántos
+        tarifa final. Distancia del recorrido por calles (OSRM, ADR 0009; línea recta si el servidor de rutas no responde o
+        con `ROUTING_PROVIDER=straight-line`); duración según `averageSpeedKmh` de la tarifa. Devuelve el trazado en `route`. Informa además cuántos
         choferes hay cerca del origen. Límite por usuario: `RIDE_RATE_LIMIT_PER_MINUTE`.
       operationId: estimateRide
       parameters:
@@ -420,10 +421,98 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/ForbiddenRole' }
         '422':
-          description: '`DISTANCE_EXCEEDED` (supera `maxDistanceMeters` de la tarifa) o `INVALID_FARE_INPUT`.'
+          description: '`OUT_OF_SERVICE_AREA` (origen o destino fuera de `SERVICE_AREA_BBOX`), `DISTANCE_EXCEEDED` (supera `maxDistanceMeters` de la tarifa) o `INVALID_FARE_INPUT`.'
           content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/FareConfigMissing' }
+  /api/v1/routes:
+    get:
+      tags: [Viajes]
+      summary: Recorrido por calles entre dos puntos (para el mapa)
+      description: |
+        Roles: `PASSENGER`, `DRIVER`. Devuelve el recorrido en auto entre dos puntos, calculado con OSRM (ADR 0009). Si
+        el servidor de rutas no responde, la línea recta. Solo sirve para dibujar: los precios salen siempre de
+        `/rides/estimate` y `/rides`. Límite por usuario: `RIDE_RATE_LIMIT_PER_MINUTE`.
+      operationId: planRoute
+      parameters:
+        - { name: fromLat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: fromLng, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: toLat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: toLng, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Recorrido.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: '#/components/schemas/PlannedRoute' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/places/search:
+    get:
+      tags: [Viajes]
+      summary: Buscar direcciones y lugares (para elegir origen o destino)
+      description: |
+        Rol: `PASSENGER`. Sugerencias dentro de la zona de servicio (`SERVICE_AREA_BBOX`), de Photon / OpenStreetMap
+        (ADR 0011). Si el buscador externo no responde, o con `PLACES_SEARCH_PROVIDER=none`, devuelve una lista vacía.
+        Límite por usuario: el doble de `RIDE_RATE_LIMIT_PER_MINUTE`.
+      operationId: searchPlaces
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 3, maxLength: 100 } }
+        - { name: lat, in: query, required: false, description: Con lng, prioriza lo cercano., schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: lng, in: query, required: false, schema: { type: number, minimum: -180, maximum: 180 } }
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Sugerencias (puede ser una lista vacía).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, detail, location]
+                      properties:
+                        name: { type: string }
+                        detail: { type: string, nullable: true }
+                        location: { $ref: '#/components/schemas/Coordinates' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/places/recent:
+    get:
+      tags: [Viajes]
+      summary: Destinos recientes del pasajero
+      description: 'Rol: `PASSENGER`. Los últimos 5 destinos distintos (por dirección) del pasajero del token.'
+      operationId: recentPlaces
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Destinos recientes, del más nuevo al más viejo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { type: array, items: { $ref: '#/components/schemas/Place' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
   /api/v1/rides:
     post:
       tags: [Viajes]
@@ -464,7 +553,7 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '422':
-          description: '`DISTANCE_EXCEEDED`, `INVALID_FARE_INPUT` o `IDEMPOTENCY_KEY_REUSED`.'
+          description: '`OUT_OF_SERVICE_AREA`, `DISTANCE_EXCEEDED`, `INVALID_FARE_INPUT` o `IDEMPOTENCY_KEY_REUSED`.'
           content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/FareConfigMissing' }
@@ -992,9 +1081,10 @@ paths:
     get:
       tags: [Administración]
       summary: Tarifa vigente
-      description: 'Rol: `ADMIN`.'
+      description: 'Rol: `ADMIN`. Una tarifa activa por tipo de vehículo; sin `vehicleType`, la del auto.'
       operationId: getFareConfig
       parameters:
+        - { name: vehicleType, in: query, required: false, schema: { $ref: '#/components/schemas/VehicleType' } }
         - $ref: '#/components/parameters/XRequestId'
       responses:
         '200':
@@ -1012,7 +1102,7 @@ paths:
       summary: Publicar una versión nueva de la tarifa
       description: |
         Rol: `ADMIN`. **`Idempotency-Key` obligatorio.** Nunca se edita una tarifa: se crea una versión nueva y se
-        activa (como máximo una activa, índice `fare_config_single_active`). Los viajes ya cotizados conservan la suya.
+        activa (como máximo una activa POR TIPO DE VEHÍCULO, índice `fare_config_single_active_per_type`). Los viajes ya cotizados conservan la suya.
       operationId: setFareConfig
       parameters:
         - $ref: '#/components/parameters/IdempotencyKeyRequired'
@@ -1297,6 +1387,7 @@ components:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, minLength: 8, description: Máximo 72 bytes UTF-8. }
         phone: { type: string, pattern: '^\+?[0-9 ()-]{6,30}$' }
+        vehicleType: { allOf: [{ $ref: '#/components/schemas/VehicleType' }], default: CAR, description: Define qué viajes le llegan (ADR 0010). }
         vehicleModel: { type: string, minLength: 2, maxLength: 60 }
         vehiclePlate: { type: string, minLength: 4, maxLength: 10, pattern: '^[A-Za-z0-9 -]+$' }
         vehicleColor: { type: string, minLength: 3, maxLength: 30 }
@@ -1351,6 +1442,7 @@ components:
       properties:
         originLocation: { $ref: '#/components/schemas/Coordinates' }
         destinationLocation: { $ref: '#/components/schemas/Coordinates' }
+        vehicleType: { allOf: [{ $ref: '#/components/schemas/VehicleType' }], default: CAR, description: Cada tipo cotiza con su tarifa. }
     CreateRideRequest:
       type: object
       additionalProperties: false
@@ -1360,6 +1452,7 @@ components:
         originLocation: { $ref: '#/components/schemas/Coordinates' }
         destinationAddress: { type: string, minLength: 3, maxLength: 200 }
         destinationLocation: { $ref: '#/components/schemas/Coordinates' }
+        vehicleType: { allOf: [{ $ref: '#/components/schemas/VehicleType' }], default: CAR, description: Solo se le ofrece a choferes con ese vehículo. }
     CancelRideRequest:
       type: object
       additionalProperties: false
@@ -1375,29 +1468,54 @@ components:
         subtotalCents: { type: integer }
         minimumApplied: { type: boolean, description: true si se cobró la tarifa mínima. }
         totalCents: { type: integer }
+    RouteSource:
+      type: string
+      enum: [osrm, straight-line]
+      description: '`osrm`: por calles (OpenStreetMap). `straight-line`: línea recta (plan B o configuración).'
+    PlannedRoute:
+      type: object
+      required: [distanceMeters, durationSeconds, geometry, source]
+      properties:
+        distanceMeters: { type: integer }
+        durationSeconds: { type: integer, nullable: true, description: La del proveedor de rutas (informativa). }
+        geometry: { type: array, items: { $ref: '#/components/schemas/Coordinates' } }
+        source: { $ref: '#/components/schemas/RouteSource' }
     Quote:
       type: object
-      required: [distanceMeters, durationSeconds, fare, fareConfigId, pickup]
+      required: [distanceMeters, durationSeconds, fare, fareConfigId, vehicleType, pickup, route]
       properties:
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
         distanceMeters: { type: integer }
         durationSeconds: { type: integer }
         fare: { $ref: '#/components/schemas/FareBreakdown' }
         fareConfigId: { type: integer, description: Versión de tarifa usada. }
+        route:
+          type: object
+          description: Recorrido sobre el que se cotizó, para dibujarlo en el mapa.
+          required: [source, geometry]
+          properties:
+            source: { $ref: '#/components/schemas/RouteSource' }
+            geometry: { type: array, items: { $ref: '#/components/schemas/Coordinates' } }
         pickup:
           type: object
           required: [nearbyDrivers, nearestDriverMeters]
           properties:
             nearbyDrivers: { type: integer, description: Choferes con posición reciente dentro del radio de búsqueda (hasta 10). }
             nearestDriverMeters: { type: integer, nullable: true }
+    VehicleType:
+      type: string
+      enum: [CAR, MOTORCYCLE]
+      description: Auto o moto (ADR 0010).
     RideView:
       type: object
       description: Vista completa de un viaje (respuestas HTTP y evento `ride:updated`).
-      required: [id, status, passenger, driver, origin, destination, estimatedDistanceMeters, estimatedDurationSeconds,
+      required: [id, status, vehicleType, passenger, driver, origin, destination, estimatedDistanceMeters, estimatedDurationSeconds,
                  estimatedFareCents, finalFareCents, finalDistanceMeters, finalDurationSeconds, fareConfigId, payment,
                  cancellationReason, requestedAt, assignedAt, enRouteAt, startedAt, completedAt, cancelledAt]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/RideStatus' }
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
         passenger:
           type: object
           required: [id, name]
@@ -1407,10 +1525,11 @@ components:
         driver:
           type: object
           nullable: true
-          required: [id, name, vehicleModel, vehiclePlate, vehicleColor]
+          required: [id, name, vehicleType, vehicleModel, vehiclePlate, vehicleColor]
           properties:
             id: { type: string, format: uuid }
             name: { type: string }
+            vehicleType: { $ref: '#/components/schemas/VehicleType' }
             vehicleModel: { type: string }
             vehiclePlate: { type: string }
             vehicleColor: { type: string }
@@ -1507,6 +1626,7 @@ components:
         name: { type: string }
         email: { type: string }
         phone: { type: string, nullable: true }
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
         vehicleModel: { type: string }
         vehiclePlate: { type: string }
         vehicleColor: { type: string }
@@ -1527,6 +1647,7 @@ components:
       additionalProperties: false
       required: [baseCents, perKmCents, perMinuteCents, minimumFareCents, maxDistanceMeters, averageSpeedKmh]
       properties:
+        vehicleType: { allOf: [{ $ref: '#/components/schemas/VehicleType' }], default: CAR }
         baseCents: { type: integer, minimum: 0, maximum: 100000000 }
         perKmCents: { type: integer, minimum: 0, maximum: 100000000 }
         perMinuteCents: { type: integer, minimum: 0, maximum: 100000000 }
@@ -1535,9 +1656,10 @@ components:
         averageSpeedKmh: { type: integer, minimum: 5, maximum: 120 }
     FareConfig:
       type: object
-      required: [id, baseCents, perKmCents, perMinuteCents, minimumFareCents, maxDistanceMeters, averageSpeedKmh, createdAt]
+      required: [id, vehicleType, baseCents, perKmCents, perMinuteCents, minimumFareCents, maxDistanceMeters, averageSpeedKmh, createdAt]
       properties:
         id: { type: integer }
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
         baseCents: { type: integer }
         perKmCents: { type: integer }
         perMinuteCents: { type: integer }

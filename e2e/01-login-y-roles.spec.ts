@@ -13,7 +13,8 @@ test.describe('Ingreso y roles', () => {
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
 
     await expect(page).toHaveURL(/\/pasajero$/);
-    await expect(page.getByRole('heading', { name: 'Nuevo viaje' })).toBeVisible();
+    // Lo primero que ve el pasajero: con qué quiere viajar.
+    await expect(page.getByRole('heading', { name: '¿Cómo querés viajar?' })).toBeVisible();
   });
 
   test('una contraseña incorrecta muestra el 401 y no inicia sesión', async ({ page }) => {
@@ -27,7 +28,7 @@ test.describe('Ingreso y roles', () => {
   });
 
   const casos = [
-    { user: 'pasajera1', heading: 'Nuevo viaje' },
+    { user: 'pasajera1', heading: '¿Cómo querés viajar?' },
     { user: 'chofer1', heading: 'Mi estado' },
     { user: 'operador', heading: /Viajes en curso/ },
     { user: 'admin', heading: 'Choferes' }
@@ -47,7 +48,7 @@ test.describe('Ingreso y roles', () => {
 
     await expect(page).toHaveURL(/\/pasajero$/);
     await expect(page.getByRole('heading', { name: 'Choferes' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Nuevo viaje' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '¿Cómo querés viajar?' })).toBeVisible();
   });
 
   test('sin sesión, una pantalla protegida redirige al login', async ({ page }) => {

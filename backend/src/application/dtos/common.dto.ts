@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VEHICLE_TYPES } from '../../domain/drivers/vehicle.js';
 
 /**
  * Piezas de validación compartidas por los DTOs (Bloque 5).
@@ -56,3 +57,8 @@ export const RideIdParamsSchema = z
   .strict();
 
 export type RideIdParams = z.infer<typeof RideIdParamsSchema>;
+
+/** Auto o moto (ADR 0010). */
+export const VehicleTypeSchema = z.enum(VEHICLE_TYPES, {
+  errorMap: () => ({ message: `vehicleType debe ser uno de: ${VEHICLE_TYPES.join(', ')}` })
+});

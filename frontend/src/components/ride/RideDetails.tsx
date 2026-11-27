@@ -1,9 +1,10 @@
-import { MapPin, Flag, Car, Navigation } from 'lucide-react';
+import { MapPin, Flag, Navigation } from 'lucide-react';
 import type { Ride, TrackPoint } from '../../types';
 import { StatusBadge } from '../common/Badge';
 import { HAPPY_PATH, STATUS_LABELS, isCancelled } from '../../lib/rideStatus';
 import { formatCents, formatMeters, formatSeconds, formatTime, shortId } from '../../lib/format';
 import { formatCoords } from '../../lib/places';
+import { VEHICLES } from '../../lib/vehicles';
 
 function Timeline({ ride }: { ride: Ride }) {
   const cancelled = isCancelled(ride.status);
@@ -72,7 +73,7 @@ export function RideDetails({ ride, driverLocation }: { ride: Ride; driverLocati
 
       {ride.driver && (
         <div className="flex items-center gap-2 text-sm bg-slate-50 rounded-lg p-2">
-          <Car className="w-4 h-4 text-slate-600" />
+          <span aria-hidden>{VEHICLES[ride.driver.vehicleType ?? ride.vehicleType ?? 'CAR'].emoji}</span>
           <span>
             <strong>{ride.driver.name}</strong> · {ride.driver.vehicleModel} {ride.driver.vehicleColor} ·{' '}
             <code>{ride.driver.vehiclePlate}</code>

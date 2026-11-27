@@ -18,8 +18,8 @@ function advance(to: DriverStep) {
 
 export const rideController = {
   async estimate(req: Request, res: Response): Promise<void> {
-    const { originLocation, destinationLocation } = req.body as EstimateFareDto;
-    res.status(200).json({ success: true, data: await container.rideService.quote(originLocation, destinationLocation) });
+    const { originLocation, destinationLocation, vehicleType } = req.body as EstimateFareDto;
+    res.status(200).json({ success: true, data: await container.rideService.quote(originLocation, destinationLocation, vehicleType) });
   },
 
   async request(req: Request, res: Response): Promise<void> {
@@ -29,7 +29,8 @@ export const rideController = {
       originAddress: body.originAddress,
       origin: body.originLocation,
       destinationAddress: body.destinationAddress,
-      destination: body.destinationLocation
+      destination: body.destinationLocation,
+      vehicleType: body.vehicleType
     });
     res.status(201).json({ success: true, data: ride });
   },

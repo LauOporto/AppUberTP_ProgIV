@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { DriverApproval, DriverSummary, FareConfig } from '../types';
+import type { DriverApproval, DriverSummary, FareConfig, VehicleType } from '../types';
 import { adminService } from '../services/driverService';
 import { parseApiError, type ApiErrorInfo } from '../services/api';
 import { Button, Card, Empty, ErrorAlert, Field, SuccessAlert, inputClass } from '../components/common/ui';
 import { formatCents, formatDateTime } from '../lib/format';
+import { VEHICLES, VEHICLE_TYPES } from '../lib/vehicles';
 
 const APPROVAL_LABEL: Record<DriverApproval, string> = { PENDING: 'Pendiente', APPROVED: 'Habilitado', SUSPENDED: 'Suspendido' };
-const FARE_FIELDS: Array<{ key: keyof Omit<FareConfig, 'id' | 'createdAt'>; label: string; cents?: boolean }> = [
+const FARE_FIELDS: Array<{ key: keyof Omit<FareConfig, 'id' | 'createdAt' | 'vehicleType'>; label: string; cents?: boolean }> = [
   { key: 'baseCents', label: 'Bajada de bandera', cents: true },
   { key: 'perKmCents', label: 'Por km', cents: true },
   { key: 'perMinuteCents', label: 'Por minuto', cents: true },
@@ -19,6 +20,8 @@ const FARE_FIELDS: Array<{ key: keyof Omit<FareConfig, 'id' | 'createdAt'>; labe
 export function AdminPage() {
   const [filter, setFilter] = useState<DriverApproval | ''>('PENDING');
   const [drivers, setDrivers] = useState<DriverSummary[]>([]);
+  // Cada tipo de vehículo tiene su tarifa versionada (ADR 0010).
+  const [fareVehicle, setFareVehicle] = useState<VehicleType>('CAR');
   const [fare, setFare] = useState<FareConfig | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [error, setError] = useState<ApiErrorInfo | null>(null);
@@ -35,14 +38,21 @@ export function AdminPage() {
   }, [filter]);
 
   useEffect(() => {
+    let cancelled = false;
     adminService
-      .fare()
+      .fare(fareVehicle)
       .then(current => {
+        if (cancelled) return;
         setFare(current);
         setForm(Object.fromEntries(FARE_FIELDS.map(f => [f.key, String(current[f.key])])));
       })
-      .catch(err => setError(parseApiError(err)));
-  }, []);
+      .catch(err => {
+        if (!cancelled) setError(parseApiError(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fareVehicle]);
 
   const setApproval = async (userId: string, approvalStatus: DriverApproval) => {
     setError(null);
@@ -60,10 +70,13 @@ export function AdminPage() {
     setSaved(null);
     try {
       // Se manda como número: si alguien escribe decimales en centavos, el backend lo rechaza (dinero en enteros).
-      const payload = Object.fromEntries(FARE_FIELDS.map(f => [f.key, Number(form[f.key])])) as Omit<FareConfig, 'id' | 'createdAt'>;
+      const payload = {
+        ...(Object.fromEntries(FARE_FIELDS.map(f => [f.key, Number(form[f.key])])) as Omit<FareConfig, 'id' | 'createdAt' | 'vehicleType'>),
+        vehicleType: fareVehicle
+      };
       const created = await adminService.setFare(payload);
       setFare(created);
-      setSaved(`Tarifa v${created.id} activa. Los viajes ya cotizados siguen con su versión.`);
+      setSaved(`Tarifa de ${VEHICLES[fareVehicle].label.toLowerCase()} v${created.id} activa. Los viajes ya cotizados siguen con su versión.`);
     } catch (err) {
       setError(parseApiError(err));
     }
@@ -74,7 +87,7 @@ export function AdminPage() {
       <Card
         title="Choferes"
         actions={
-          <select className={`${inputClass} w-auto`} value={filter} onChange={e => setFilter(e.target.value as DriverApproval | '')}>
+          <select className={`${inputClass} w-auto`} aria-label="Filtrar choferes" value={filter} onChange={e => setFilter(e.target.value as DriverApproval | '')}>
             <option value="PENDING">Pendientes</option>
             <option value="APPROVED">Habilitados</option>
             <option value="SUSPENDED">Suspendidos</option>
@@ -93,7 +106,7 @@ export function AdminPage() {
                     {d.name} <span className="text-xs text-slate-500">{d.email}</span>
                   </p>
                   <p className="text-xs text-slate-500">
-                    {d.vehicleModel} {d.vehicleColor} · <code>{d.vehiclePlate}</code> · licencia {d.licenseNumber} ·{' '}
+                    {VEHICLES[d.vehicleType ?? 'CAR'].emoji} {d.vehicleModel} {d.vehicleColor} · <code>{d.vehiclePlate}</code> · licencia {d.licenseNumber} ·{' '}
                     {APPROVAL_LABEL[d.approvalStatus]} · {d.availability}
                   </p>
                 </div>
@@ -116,7 +129,26 @@ export function AdminPage() {
       </Card>
 
       <div className="space-y-4">
-        <Card title={fare ? `Tarifa vigente (v${fare.id})` : 'Tarifa'}>
+        <Card
+          title={fare ? `Tarifa vigente (v${fare.id})` : 'Tarifa'}
+          actions={
+            <select
+              className={`${inputClass} w-auto`}
+              aria-label="Tipo de vehículo de la tarifa"
+              value={fareVehicle}
+              onChange={e => {
+                setSaved(null);
+                setFareVehicle(e.target.value as VehicleType);
+              }}
+            >
+              {VEHICLE_TYPES.map(type => (
+                <option key={type} value={type}>
+                  {VEHICLES[type].emoji} {VEHICLES[type].label}
+                </option>
+              ))}
+            </select>
+          }
+        >
           {fare && (
             <p className="text-xs text-slate-500 mb-3">
               Desde {formatDateTime(fare.createdAt)}. Las tarifas no se editan: guardar crea una versión nueva.

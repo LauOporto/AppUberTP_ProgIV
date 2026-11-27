@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { parseApiError, type ApiErrorInfo } from '../services/api';
 import { Button, Card, ErrorAlert, Field, inputClass } from '../components/common/ui';
 import { homeFor } from '../routes';
+import type { VehicleType } from '../types';
+import { VEHICLES, VEHICLE_TYPES } from '../lib/vehicles';
 
 type Kind = 'PASSENGER' | 'DRIVER';
 
@@ -12,6 +14,7 @@ const EMPTY = {
   email: '',
   password: '',
   phone: '',
+  vehicleType: 'CAR' as VehicleType,
   vehicleModel: '',
   vehiclePlate: '',
   vehicleColor: '',
@@ -26,6 +29,7 @@ function randomDriver() {
     email: `chofer${n}@prueba.local`,
     password: 'Password123!',
     phone: `+54 362 4${n}00`,
+    vehicleType: 'CAR' as VehicleType,
     vehicleModel: 'Fiat Cronos',
     vehiclePlate: `AB ${n % 1000} CD`,
     vehicleColor: 'Blanco',
@@ -107,7 +111,16 @@ export function RegisterPage() {
 
           {kind === 'DRIVER' && (
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Vehículo">
+              <Field label="Tipo de vehículo">
+                <select className={inputClass} value={form.vehicleType} onChange={e => setForm({ ...form, vehicleType: e.target.value as VehicleType })}>
+                  {VEHICLE_TYPES.map(type => (
+                    <option key={type} value={type}>
+                      {VEHICLES[type].emoji} {VEHICLES[type].label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Modelo">
                 <input className={inputClass} value={form.vehicleModel} onChange={set('vehicleModel')} />
               </Field>
               <Field label="Patente">

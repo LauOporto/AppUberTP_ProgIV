@@ -36,6 +36,7 @@ function ride(overrides: Partial<RideView>): RideView {
   return {
     id: 'ride-1',
     status: 'REQUESTED',
+    vehicleType: 'CAR',
     passenger: { id: 'p-1', name: 'Pasajero' },
     driver: null,
     origin: { address: 'UTN', latitude: -27.45, longitude: -58.98 },

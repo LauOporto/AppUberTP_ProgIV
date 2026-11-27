@@ -247,6 +247,8 @@ async function registerDrivers(): Promise<Array<{ email: string; token: string; 
       email,
       password: PASSWORD,
       phone: '3624000000',
+      // Uno de cada cuatro con moto, para que también haya candidatos para los viajes en moto (ADR 0010).
+      vehicleType: index % 4 === 3 ? 'MOTORCYCLE' : 'CAR',
       vehicleModel: 'Simulado',
       // La patente es UNIQUE en la base: con `SIM${index}` la segunda corrida contra la misma base fallaba con 409.
       // Se le agrega el final del runId (≤ 10 caracteres en total, lo que admite el registro).

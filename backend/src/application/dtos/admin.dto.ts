@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VehicleTypeSchema } from './common.dto.js';
 
 const approval = z.enum(['PENDING', 'APPROVED', 'SUSPENDED']);
 
@@ -12,8 +13,12 @@ export const UserIdParamsSchema = z.object({ userId: z.string().uuid('userId deb
 const cents = (label: string) =>
   z.number({ required_error: `${label} es obligatorio`, invalid_type_error: `${label} debe ser un número` }).int(`${label} debe ser un entero (centavos)`).min(0).max(100_000_000);
 
+/** Sin vehicleType: la tarifa del auto (lo que había antes de los tipos de vehículo). */
+export const FareConfigQuerySchema = z.object({ vehicleType: VehicleTypeSchema.optional() }).strict();
+
 export const FareConfigSchema = z
   .object({
+    vehicleType: VehicleTypeSchema.default('CAR'),
     baseCents: cents('baseCents'),
     perKmCents: cents('perKmCents'),
     perMinuteCents: cents('perMinuteCents'),
@@ -24,3 +29,4 @@ export const FareConfigSchema = z
   .strict();
 
 export type FareConfigDto = z.infer<typeof FareConfigSchema>;
+export type FareConfigQueryDto = z.infer<typeof FareConfigQuerySchema>;

@@ -70,6 +70,51 @@ const EnvSchema = z
     // Tarea pesada (§6.6, ADR-0005): `optimized` en uso normal; `naive` solo para medir y comparar.
     LOCATION_MODE: z.enum(['naive', 'optimized']).default('optimized'),
     LOCATION_GRID_CELL_METERS: z.coerce.number().int().min(50).max(50_000).default(1_000),
+    // Rutas por calles (mapa de Gran Resistencia, ADR 0009). `osrm` pide el recorrido a un servidor OSRM; si no
+    // responde se usa la línea recta. `straight-line` no sale a internet (tests, E2E, demo sin conexión).
+    ROUTING_PROVIDER: z.enum(['osrm', 'straight-line']).default('osrm'),
+    // Servidor público de demostración de OSRM (uso liviano). Se puede apuntar a uno propio en Docker.
+    OSRM_URL: z
+      .string()
+      .trim()
+      .url('debe ser una URL, p. ej. https://router.project-osrm.org')
+      .transform(value => value.replace(/\/+$/, ''))
+      .default('https://router.project-osrm.org'),
+    ROUTING_TIMEOUT_MS: z.coerce.number().int().min(200).max(30_000).default(3_000),
+    // Buscador de direcciones (ADR 0011). `photon` busca en Photon (OpenStreetMap); `none` no sale a internet (tests,
+    // E2E, demo sin conexión): el pasajero igual tiene lugares conocidos y destinos recientes.
+    PLACES_SEARCH_PROVIDER: z.enum(['photon', 'none']).default('photon'),
+    PHOTON_URL: z
+      .string()
+      .trim()
+      .url('debe ser una URL, p. ej. https://photon.komoot.io')
+      .transform(value => value.replace(/\/+$/, ''))
+      .default('https://photon.komoot.io'),
+    PLACES_SEARCH_TIMEOUT_MS: z.coerce.number().int().min(200).max(30_000).default(3_000),
+    // Zona de servicio: oeste,sur,este,norte (por defecto, Gran Resistencia). Fuera de ella no se cotiza ni se pide un
+    // viaje, y el buscador de direcciones no sugiere nada.
+    SERVICE_AREA_NAME: z.string().trim().min(1).max(60).default('Gran Resistencia'),
+    SERVICE_AREA_BBOX: z
+      .string()
+      .trim()
+      .default('-59.08,-27.53,-58.9,-27.39')
+      .transform((value, ctx) => {
+        const [west, south, east, north] = value.split(',').map(Number);
+        const valid =
+          value.split(',').length === 4 &&
+          [west, south, east, north].every(Number.isFinite) &&
+          west < east &&
+          south < north &&
+          west >= -180 &&
+          east <= 180 &&
+          south >= -90 &&
+          north <= 90;
+        if (!valid) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'debe ser oeste,sur,este,norte (p. ej. -59.08,-27.53,-58.9,-27.39)' });
+          return z.NEVER;
+        }
+        return { west, south, east, north };
+      }),
     // Ofertas a choferes (§6.5)
     OFFER_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(120).default(20),
     OFFERS_PER_WAVE: z.coerce.number().int().min(1).max(50).default(1),
@@ -106,6 +151,14 @@ export interface EnvironmentConfig {
   tracing: { enabled: boolean; endpoint: string | undefined; serviceName: string };
   shutdownTimeoutMs: number;
   location: { mode: 'naive' | 'optimized'; gridCellMeters: number };
+  routing: { provider: 'osrm' | 'straight-line'; osrmUrl: string; timeoutMs: number };
+  serviceArea: { name: string; west: number; south: number; east: number; north: number };
+  placesSearch: {
+    provider: 'photon' | 'none';
+    photonUrl: string;
+    timeoutMs: number;
+    bbox: { west: number; south: number; east: number; north: number };
+  };
   dispatch: {
     offerTimeoutMs: number;
     offersPerWave: number;
@@ -173,6 +226,14 @@ export function parseEnvironment(env: Record<string, string | undefined>): Envir
     },
     shutdownTimeoutMs: e.SHUTDOWN_TIMEOUT_MS,
     location: { mode: e.LOCATION_MODE, gridCellMeters: e.LOCATION_GRID_CELL_METERS },
+    routing: { provider: e.ROUTING_PROVIDER, osrmUrl: e.OSRM_URL, timeoutMs: e.ROUTING_TIMEOUT_MS },
+    serviceArea: { name: e.SERVICE_AREA_NAME, ...e.SERVICE_AREA_BBOX },
+    placesSearch: {
+      provider: e.PLACES_SEARCH_PROVIDER,
+      photonUrl: e.PHOTON_URL,
+      timeoutMs: e.PLACES_SEARCH_TIMEOUT_MS,
+      bbox: e.SERVICE_AREA_BBOX
+    },
     dispatch: {
       offerTimeoutMs: e.OFFER_TIMEOUT_SECONDS * 1000,
       offersPerWave: e.OFFERS_PER_WAVE,

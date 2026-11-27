@@ -1,6 +1,7 @@
 import { DriverDirectory, DriverSummary } from '../../domain/ports/userRepository.js';
 import { FareConfig, FareConfigRepository } from '../../domain/ports/fareConfigRepository.js';
 import { DriverApprovalStatus } from '../../domain/drivers/driver.js';
+import { DEFAULT_VEHICLE_TYPE, VEHICLE_TYPE_LABEL, VehicleType } from '../../domain/drivers/vehicle.js';
 import { DomainError } from '../../domain/errors/DomainError.js';
 
 /** Administración (§6.1): habilitar choferes y configurar la tarifa. */
@@ -20,9 +21,9 @@ export class AdminService {
     return updated;
   }
 
-  async currentFare(): Promise<FareConfig> {
-    const config = await this.fareConfigs.findActive();
-    if (!config) throw new DomainError('FARE_CONFIG_MISSING', 'No hay una tarifa activa configurada');
+  async currentFare(vehicleType: VehicleType = DEFAULT_VEHICLE_TYPE): Promise<FareConfig> {
+    const config = await this.fareConfigs.findActive(vehicleType);
+    if (!config) throw new DomainError('FARE_CONFIG_MISSING', `No hay una tarifa activa configurada para ${VEHICLE_TYPE_LABEL[vehicleType]}`);
     return config;
   }
 

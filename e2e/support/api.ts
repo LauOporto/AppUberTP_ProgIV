@@ -17,9 +17,9 @@ export interface Coordinates {
 
 /** Mismos lugares que frontend/src/lib/places.ts (Resistencia, Chaco). */
 export const PLACES = {
-  utn: { name: 'UTN FRRe - French 414', location: { latitude: -27.4514, longitude: -58.9866 } },
-  terminal: { name: 'Terminal de Ómnibus', location: { latitude: -27.4711, longitude: -59.0061 } },
-  hospital: { name: 'Hospital Perrando', location: { latitude: -27.4614, longitude: -58.9775 } }
+  utn: { name: 'UTN FRRe - French 414', location: { latitude: -27.45123, longitude: -58.97905 } },
+  terminal: { name: 'Terminal de Ómnibus', location: { latitude: -27.45618, longitude: -59.02245 } },
+  hospital: { name: 'Hospital Perrando', location: { latitude: -27.45811, longitude: -58.97568 } }
 } as const;
 
 type Envelope<T> = { success: boolean; data: T };

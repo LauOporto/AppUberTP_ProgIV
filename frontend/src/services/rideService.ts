@@ -1,12 +1,15 @@
 import { apiClient, idempotencyHeaders } from './api';
-import type { Coordinates, Ride, RideStatus, TrackPoint } from '../types';
+import type { Coordinates, Ride, RideStatus, TrackPoint, VehicleType } from '../types';
 
 export interface Quote {
   distanceMeters: number;
   durationSeconds: number;
   fareConfigId: number;
+  vehicleType: VehicleType;
   fare: { baseCents: number; distanceCents: number; timeCents: number; minimumApplied: boolean; totalCents: number };
   pickup: { nearbyDrivers: number; nearestDriverMeters: number | null };
+  /** Recorrido sobre el que se cotizó (por calles con OSRM, o línea recta si no hay servidor de rutas). */
+  route: { source: 'osrm' | 'straight-line'; geometry: Coordinates[] };
 }
 
 export interface CreateRidePayload {
@@ -14,6 +17,7 @@ export interface CreateRidePayload {
   originLocation: Coordinates;
   destinationAddress: string;
   destinationLocation: Coordinates;
+  vehicleType: VehicleType;
 }
 
 export interface PaginatedRides {
@@ -31,8 +35,8 @@ export const ACTIVE_STATUSES: RideStatus[] = ['REQUESTED', 'ASSIGNED', 'DRIVER_E
 export const isActive = (status: RideStatus) => ACTIVE_STATUSES.includes(status);
 
 export const rideService = {
-  estimate: (originLocation: Coordinates, destinationLocation: Coordinates) =>
-    data<Quote>(apiClient.post('/rides/estimate', { originLocation, destinationLocation })),
+  estimate: (originLocation: Coordinates, destinationLocation: Coordinates, vehicleType: VehicleType) =>
+    data<Quote>(apiClient.post('/rides/estimate', { originLocation, destinationLocation, vehicleType })),
   // Pedir, aceptar y finalizar exigen Idempotency-Key (el backend responde 400 sin ella): ver idempotencyHeaders.
   request: (payload: CreateRidePayload) => data<Ride>(apiClient.post('/rides', payload, { headers: idempotencyHeaders() })),
   active: () => data<Ride | null>(apiClient.get('/rides/active')),

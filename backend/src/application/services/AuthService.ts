@@ -47,6 +47,7 @@ export class AuthService {
         phone: dto.phone
       },
       {
+        vehicleType: dto.vehicleType,
         vehicleModel: dto.vehicleModel,
         vehiclePlate: dto.vehiclePlate,
         vehicleColor: dto.vehicleColor,

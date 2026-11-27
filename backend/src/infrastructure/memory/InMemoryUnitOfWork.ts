@@ -73,7 +73,8 @@ export class InMemoryUnitOfWork implements UnitOfWork {
             requestedAt: ride.requestedAt,
             assignedAt: null,
             fareConfigId: ride.fareConfigId,
-            startedAt: null
+            startedAt: null,
+            vehicleType: ride.vehicleType
           }),
         findByIdForUpdate: async id => structuredClone(draft.rides.get(id) ?? null),
         assignDriver: async (id, driverId, at) => {
@@ -109,11 +110,13 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         lastWave: async rideId => Math.max(0, ...[...draft.offers.values()].filter(o => o.rideId === rideId).map(o => o.wave)),
         eligibleDrivers: async (rideId, candidateIds) => {
           const offers = [...draft.offers.values()];
+          const rideType = draft.rides.get(rideId)?.vehicleType ?? 'CAR';
           return candidateIds.filter(id => {
             const driver = draft.drivers.get(id);
             return (
               driver?.approvalStatus === 'APPROVED' &&
               driver.availability === 'AVAILABLE' &&
+              (driver.vehicleType ?? 'CAR') === rideType &&
               !offers.some(o => o.rideId === rideId && o.driverId === id) &&
               !offers.some(o => o.driverId === id && o.status === 'PENDING')
             );

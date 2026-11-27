@@ -10,6 +10,7 @@ export const DOMAIN_ERROR_HTTP_STATUS: Record<DomainErrorCode, number> = {
   INVALID_FARE_INPUT: 422,
   INVALID_FARE_PARAMS: 500, // parámetros de tarifa mal configurados: es un error nuestro, no del cliente
   DISTANCE_EXCEEDED: 422,
+  OUT_OF_SERVICE_AREA: 422, // origen o destino fuera de la zona donde funciona el servicio
   FARE_CONFIG_MISSING: 503, // falta correr `npm run seed` o el admin no cargó tarifa: el servicio no puede cotizar
   RIDE_NOT_FOUND: 404,
   RIDE_NOT_AVAILABLE: 409,

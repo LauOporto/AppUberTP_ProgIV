@@ -3,6 +3,7 @@ import { Clock } from '../../domain/ports/clock.js';
 import { Coordinates } from '../../domain/rides/fare.js';
 import { Ride } from '../../domain/rides/ride.js';
 import { QuoteRide } from './QuoteRide.js';
+import { DEFAULT_VEHICLE_TYPE, VehicleType } from '../../domain/drivers/vehicle.js';
 
 export interface RequestRideCommand {
   passengerId: string;
@@ -10,6 +11,8 @@ export interface RequestRideCommand {
   origin: Coordinates;
   destinationAddress: string;
   destination: Coordinates;
+  /** Sin indicar: auto. */
+  vehicleType?: VehicleType;
 }
 
 /**
@@ -27,7 +30,8 @@ export class RequestRide {
   ) {}
 
   async execute(command: RequestRideCommand): Promise<Ride> {
-    const quote = await this.quoteRide.execute(command.origin, command.destination);
+    const vehicleType = command.vehicleType ?? DEFAULT_VEHICLE_TYPE;
+    const quote = await this.quoteRide.execute(command.origin, command.destination, vehicleType);
     const now = this.clock.now();
 
     return this.unitOfWork.run(async ({ rides, rideHistory }) => {
@@ -41,6 +45,7 @@ export class RequestRide {
         estimatedDurationSeconds: quote.durationSeconds,
         estimatedFareCents: quote.fare.totalCents,
         fareConfigId: quote.fareConfigId,
+        vehicleType,
         requestedAt: now
       });
       await rideHistory.record({

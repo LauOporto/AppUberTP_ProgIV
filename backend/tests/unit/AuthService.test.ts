@@ -33,6 +33,7 @@ describe('AuthService', () => {
       email: 'chofer@test.local',
       password: 'Password123!',
       phone: '+54 362 4000000',
+      vehicleType: 'MOTORCYCLE',
       vehicleModel: 'Fiat Cronos',
       vehiclePlate: 'AB123CD',
       vehicleColor: 'Blanco',
@@ -40,7 +41,7 @@ describe('AuthService', () => {
     });
 
     expect(result.user.role).toBe('DRIVER');
-    expect(users.drivers.get(result.user.id)).toMatchObject({ vehiclePlate: 'AB123CD' });
+    expect(users.drivers.get(result.user.id)).toMatchObject({ vehiclePlate: 'AB123CD', vehicleType: 'MOTORCYCLE' });
   });
 
   it('impide registrar dos veces el mismo email', async () => {

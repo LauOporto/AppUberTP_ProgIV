@@ -1,12 +1,13 @@
 import { z } from 'zod';
-import { CoordinatesSchema, text } from './common.dto.js';
+import { CoordinatesSchema, VehicleTypeSchema, text } from './common.dto.js';
 import { RIDE_STATUSES } from '../../domain/rides/rideStateMachine.js';
 
-/** Cotizar: solo origen y destino. El precio lo calcula el servidor. */
+/** Cotizar: origen, destino y con qué se viaja (auto por defecto). El precio lo calcula el servidor. */
 export const EstimateFareSchema = z
   .object({
     originLocation: CoordinatesSchema,
-    destinationLocation: CoordinatesSchema
+    destinationLocation: CoordinatesSchema,
+    vehicleType: VehicleTypeSchema.default('CAR')
   })
   .strict();
 
@@ -19,7 +20,8 @@ export const CreateRideSchema = z
     originAddress: text(3, 200, 'La dirección de origen'),
     originLocation: CoordinatesSchema,
     destinationAddress: text(3, 200, 'La dirección de destino'),
-    destinationLocation: CoordinatesSchema
+    destinationLocation: CoordinatesSchema,
+    vehicleType: VehicleTypeSchema.default('CAR')
   })
   .strict();
 

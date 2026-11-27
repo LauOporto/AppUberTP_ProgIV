@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { VehicleType } from '../../../domain/drivers/vehicle.js';
 import { User, UserRole, UserStatus } from '../../../domain/users/user.js';
 import {
   DriverDirectory,
@@ -63,9 +64,9 @@ export class PgUserRepository implements UserRepository {
       if (driver) {
         // Un chofer nuevo arranca PENDING y OFFLINE: el administrador lo habilita (§6.2).
         await client.query(
-          `INSERT INTO drivers (user_id, vehicle_plate, vehicle_model, vehicle_color, license_number)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [rows[0].id, driver.vehiclePlate, driver.vehicleModel, driver.vehicleColor, driver.licenseNumber]
+          `INSERT INTO drivers (user_id, vehicle_plate, vehicle_model, vehicle_color, license_number, vehicle_type)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [rows[0].id, driver.vehiclePlate, driver.vehicleModel, driver.vehicleColor, driver.licenseNumber, driver.vehicleType]
         );
       }
       await client.query('COMMIT');
@@ -92,6 +93,7 @@ interface DriverRow {
   name: string;
   email: string;
   phone: string | null;
+  vehicle_type: VehicleType;
   vehicle_model: string;
   vehicle_plate: string;
   vehicle_color: string;
@@ -102,7 +104,7 @@ interface DriverRow {
 }
 
 const DRIVER_SELECT = `
-  SELECT d.user_id, u.name, u.email, u.phone, d.vehicle_model, d.vehicle_plate, d.vehicle_color,
+  SELECT d.user_id, u.name, u.email, u.phone, d.vehicle_type, d.vehicle_model, d.vehicle_plate, d.vehicle_color,
          d.license_number, d.approval_status, d.availability, d.created_at
     FROM drivers d JOIN users u ON u.id = d.user_id`;
 
@@ -112,6 +114,7 @@ function toDriverSummary(row: DriverRow): DriverSummary {
     name: row.name,
     email: row.email,
     phone: row.phone,
+    vehicleType: row.vehicle_type,
     vehicleModel: row.vehicle_model,
     vehiclePlate: row.vehicle_plate,
     vehicleColor: row.vehicle_color,

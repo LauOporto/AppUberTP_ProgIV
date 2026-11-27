@@ -84,5 +84,8 @@ export const BACKEND_ENV: Record<string, string> = {
   RIDE_SEARCH_TIMEOUT_SECONDS: '60',
   DRIVER_SEARCH_RADIUS_METERS: '5000',
   DRIVER_LOCATION_MAX_AGE_SECONDS: '30',
-  LOCATION_MODE: 'optimized'
+  LOCATION_MODE: 'optimized',
+  // Rutas en línea recta: los E2E no dependen de que el servidor público de OSRM responda.
+  ROUTING_PROVIDER: 'straight-line',
+  PLACES_SEARCH_PROVIDER: 'none'
 };

@@ -1,8 +1,10 @@
 import type { Pool } from 'pg';
 import { FareConfig, FareConfigRepository } from '../../../domain/ports/fareConfigRepository.js';
+import { VehicleType } from '../../../domain/drivers/vehicle.js';
 
 interface FareRow {
   id: number;
+  vehicle_type: VehicleType;
   base_cents: number;
   per_km_cents: number;
   per_minute_cents: number;
@@ -13,11 +15,12 @@ interface FareRow {
 }
 
 const COLUMNS =
-  'id, base_cents, per_km_cents, per_minute_cents, minimum_fare_cents, max_distance_meters, average_speed_kmh, created_at';
+  'id, vehicle_type, base_cents, per_km_cents, per_minute_cents, minimum_fare_cents, max_distance_meters, average_speed_kmh, created_at';
 
 function toFareConfig(row: FareRow): FareConfig {
   return {
     id: row.id,
+    vehicleType: row.vehicle_type,
     baseCents: row.base_cents,
     perKmCents: row.per_km_cents,
     perMinuteCents: row.per_minute_cents,
@@ -31,8 +34,10 @@ function toFareConfig(row: FareRow): FareConfig {
 export class PgFareConfigRepository implements FareConfigRepository {
   constructor(private readonly pool: Pool) {}
 
-  async findActive(): Promise<FareConfig | null> {
-    const { rows } = await this.pool.query<FareRow>(`SELECT ${COLUMNS} FROM fare_config WHERE active`);
+  async findActive(vehicleType: VehicleType): Promise<FareConfig | null> {
+    const { rows } = await this.pool.query<FareRow>(`SELECT ${COLUMNS} FROM fare_config WHERE active AND vehicle_type = $1`, [
+      vehicleType
+    ]);
     return rows[0] ? toFareConfig(rows[0]) : null;
   }
 
@@ -45,12 +50,12 @@ export class PgFareConfigRepository implements FareConfigRepository {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      // El índice único parcial (una sola activa) obliga a desactivar primero, en la misma transacción.
-      await client.query('UPDATE fare_config SET active = false WHERE active');
+      // El índice único parcial (una sola activa por tipo) obliga a desactivar primero, en la misma transacción.
+      await client.query('UPDATE fare_config SET active = false WHERE active AND vehicle_type = $1', [params.vehicleType]);
       const { rows } = await client.query<FareRow>(
         `INSERT INTO fare_config (base_cents, per_km_cents, per_minute_cents, minimum_fare_cents, max_distance_meters,
-                                  average_speed_kmh, active, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, true, $7)
+                                  average_speed_kmh, active, created_by, vehicle_type)
+         VALUES ($1, $2, $3, $4, $5, $6, true, $7, $8)
          RETURNING ${COLUMNS}`,
         [
           params.baseCents,
@@ -59,7 +64,8 @@ export class PgFareConfigRepository implements FareConfigRepository {
           params.minimumFareCents,
           params.maxDistanceMeters,
           params.averageSpeedKmh,
-          createdBy
+          createdBy,
+          params.vehicleType
         ]
       );
       await client.query('COMMIT');

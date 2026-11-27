@@ -35,12 +35,12 @@ La tabla de permisos por endpoint está en el [README](../README.md#roles-y-perm
 | Entidad | Tabla | Qué es | Invariantes | Qué las garantiza |
 |---|---|---|---|---|
 | **User** | `users` | Cuenta de cualquier rol. | Email único sin distinguir mayúsculas. Rol y estado dentro de su lista. La contraseña nunca se guarda en claro. | `users_email_unique ON lower(email)`; `CHECK` de `role` y `status`; bcrypt con costo `BCRYPT_COST` (12). |
-| **Driver** | `drivers` | Perfil de chofer de un `User` (vehículo, licencia, habilitación, disponibilidad). | Patente única. Solo un chofer `APPROVED` se pone `AVAILABLE` o acepta. Un chofer `BUSY` siempre tiene un viaje activo. | `drivers_plate_unique ON upper(vehicle_plate)`; `CHECK` de estados; `SetDriverAvailability` y `AcceptRide` con la fila bloqueada; `BUSY` solo lo cambian los casos de uso del viaje dentro de la misma transacción. |
-| **Ride** | `rides` | Viaje. Guarda origen, destino, estimación, tarifa final, versión de tarifa y marcas de tiempo por estado. | Un viaje tiene como máximo un chofer. Un chofer y un pasajero tienen como máximo un viaje activo cada uno. Estado y chofer son coherentes. Solo transiciones de la tabla. Montos ≥ 0 y coordenadas en rango. | Bloqueo de la fila (ADR 0004); índices únicos parciales `rides_one_active_per_driver` y `rides_one_active_per_passenger`; `CHECK rides_driver_matches_status`; máquina de estados en código (`rideStateMachine.ts`); `CHECK` de montos y coordenadas. |
+| **Driver** | `drivers` | Perfil de chofer de un `User` (vehículo y su tipo, auto o moto; licencia, habilitación, disponibilidad). | Patente única. Solo recibe ofertas de viajes de su mismo tipo de vehículo (ADR 0010). Solo un chofer `APPROVED` se pone `AVAILABLE` o acepta. Un chofer `BUSY` siempre tiene un viaje activo. | `drivers_plate_unique ON upper(vehicle_plate)`; `CHECK` de estados; `SetDriverAvailability` y `AcceptRide` con la fila bloqueada; `BUSY` solo lo cambian los casos de uso del viaje dentro de la misma transacción. |
+| **Ride** | `rides` | Viaje. Guarda tipo de vehículo, origen y destino (dentro de la zona de servicio), estimación, tarifa final, versión de tarifa y marcas de tiempo por estado. | Un viaje tiene como máximo un chofer. Un chofer y un pasajero tienen como máximo un viaje activo cada uno. Estado y chofer son coherentes. Solo transiciones de la tabla. Montos ≥ 0 y coordenadas en rango. | Bloqueo de la fila (ADR 0004); índices únicos parciales `rides_one_active_per_driver` y `rides_one_active_per_passenger`; `CHECK rides_driver_matches_status`; máquina de estados en código (`rideStateMachine.ts`); `CHECK` de montos y coordenadas. |
 | **RideOffer** | `ride_offers` | Oferta de un viaje a un chofer, con vencimiento. | A un chofer no se le ofrece dos veces el mismo viaje. Como máximo una oferta aceptada por viaje. Solo se acepta una oferta `PENDING` y no vencida. `expires_at > offered_at`. | `UNIQUE (ride_id, driver_id)`; `ride_offers_one_accepted_per_ride` (único parcial); `isOfferOpen` con el reloj del servidor sobre la oferta bloqueada; `CHECK`. |
 | **Payment** | `payments` | Cobro simulado de un viaje finalizado. | Un cobro por viaje. Nunca "a medias": `CAPTURED` o `FAILED`, explícito. | `UNIQUE (ride_id)`; se registra en la misma transacción que finaliza el viaje (`AdvanceRide`); `CHECK` de `status` y monto. |
 | **RideLocation** | `ride_locations` | Punto del recorrido del chofer durante un viaje activo. | Solo se agrega (no se edita). Solo se registra si el chofer tiene un viaje activo. | Ningún caso de uso hace `UPDATE`/`DELETE`; `DriverService.reportLocation` escribe solo con viaje activo. Sin política de retención: es la exención del grupo de dos (ver README). |
-| **FareConfig** | `fare_config` | Versión de los parámetros de tarifa. | Nunca se edita: se inserta una versión nueva. Como máximo una activa. Cada viaje conserva la versión con la que se cotizó y la tarifa final usa la misma. | `fare_config_single_active` (único parcial sobre `active`); `activateNew` desactiva y activa en una transacción; `rides.fare_config_id NOT NULL`. |
+| **FareConfig** | `fare_config` | Versión de los parámetros de tarifa de un tipo de vehículo. | Nunca se edita: se inserta una versión nueva. Como máximo una activa por tipo de vehículo. Cada viaje conserva la versión con la que se cotizó y la tarifa final usa la misma. | `fare_config_single_active_per_type` (único parcial sobre `vehicle_type` donde `active`); `activateNew` desactiva y activa en una transacción; `rides.fare_config_id NOT NULL`. |
 | **RideStatusHistory** | `ride_status_history` | Registro de cada transición: desde, hacia, quién, motivo y cuándo. | Solo se inserta. Toda transición queda registrada en la misma transacción que el cambio de estado. | Ningún caso de uso hace `UPDATE`/`DELETE`; cada caso de uso llama a `rideHistory.record` dentro de su unidad de trabajo. |
 
 Convenciones: montos en **centavos enteros** (nunca `number` con decimales), distancias en metros, duraciones en
@@ -76,24 +76,27 @@ erDiagram
   DRIVERS {
     uuid user_id PK, FK
     text vehicle_plate "única (upper)"
+    text vehicle_type "CAR | MOTORCYCLE"
     text approval_status "PENDING | APPROVED | SUSPENDED"
     text availability "OFFLINE | AVAILABLE | BUSY"
   }
   FARE_CONFIG {
     int id PK
+    text vehicle_type "CAR | MOTORCYCLE"
     int base_cents
     int per_km_cents
     int per_minute_cents
     int minimum_fare_cents
     int max_distance_meters
     int average_speed_kmh
-    bool active "como máximo una"
+    bool active "como máximo una por tipo"
   }
   RIDES {
     uuid id PK
     uuid passenger_id FK
     uuid driver_id FK "nulo en REQUESTED / NO_DRIVERS_AVAILABLE"
     text status
+    text vehicle_type "CAR | MOTORCYCLE"
     int estimated_fare_cents
     int final_fare_cents
     int final_distance_meters

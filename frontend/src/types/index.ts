@@ -12,6 +12,9 @@ export type RideStatus =
   | 'CANCELLED_BY_OPERATOR'
   | 'NO_DRIVERS_AVAILABLE';
 
+/** Auto o moto (ADR 0010): el pasajero elige con qué viaja y la oferta solo les llega a choferes con ese vehículo. */
+export type VehicleType = 'CAR' | 'MOTORCYCLE';
+
 export interface Coordinates {
   latitude: number;
   longitude: number;
@@ -35,8 +38,16 @@ export interface Place {
 export interface Ride {
   id: string;
   status: RideStatus;
+  vehicleType: VehicleType;
   passenger: { id: string; name: string };
-  driver: { id: string; name: string; vehicleModel: string; vehiclePlate: string; vehicleColor: string } | null;
+  driver: {
+    id: string;
+    name: string;
+    vehicleType: VehicleType;
+    vehicleModel: string;
+    vehiclePlate: string;
+    vehicleColor: string;
+  } | null;
   origin: Place;
   destination: Place;
   estimatedDistanceMeters: number;
@@ -80,6 +91,7 @@ export interface DriverSummary {
   name: string;
   email: string;
   phone: string | null;
+  vehicleType: VehicleType;
   vehicleModel: string;
   vehiclePlate: string;
   vehicleColor: string;
@@ -91,6 +103,7 @@ export interface DriverSummary {
 
 export interface FareConfig {
   id: number;
+  vehicleType: VehicleType;
   baseCents: number;
   perKmCents: number;
   perMinuteCents: number;

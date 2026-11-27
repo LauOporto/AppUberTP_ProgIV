@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { container } from '../../infrastructure/di/container.js';
-import { DriverApprovalSchema, DriversQuerySchema, FareConfigDto, UserIdParamsSchema } from '../../application/dtos/admin.dto.js';
+import { DriverApprovalSchema, DriversQuerySchema, FareConfigDto, FareConfigQueryDto, UserIdParamsSchema } from '../../application/dtos/admin.dto.js';
 import { z } from 'zod';
 import { OperatorRidesQueryDto } from '../../application/dtos/ride.dto.js';
 
@@ -16,8 +16,9 @@ export const adminController = {
     res.status(200).json({ success: true, data: await container.adminService.setDriverApproval(userId, approvalStatus) });
   },
 
-  async currentFare(_req: Request, res: Response): Promise<void> {
-    res.status(200).json({ success: true, data: await container.adminService.currentFare() });
+  async currentFare(req: Request, res: Response): Promise<void> {
+    const { vehicleType } = req.query as FareConfigQueryDto;
+    res.status(200).json({ success: true, data: await container.adminService.currentFare(vehicleType) });
   },
 
   async setFare(req: Request, res: Response): Promise<void> {

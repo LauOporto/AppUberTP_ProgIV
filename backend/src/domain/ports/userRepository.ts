@@ -1,5 +1,6 @@
 import { User, UserRole } from '../users/user.js';
 import { DriverApprovalStatus, DriverAvailability } from '../drivers/driver.js';
+import { VehicleType } from '../drivers/vehicle.js';
 
 export interface NewUser {
   email: string;
@@ -10,6 +11,7 @@ export interface NewUser {
 }
 
 export interface NewDriverProfile {
+  vehicleType: VehicleType;
   vehicleModel: string;
   vehiclePlate: string;
   vehicleColor: string;
@@ -21,6 +23,7 @@ export interface DriverSummary {
   name: string;
   email: string;
   phone: string | null;
+  vehicleType: VehicleType;
   vehicleModel: string;
   vehiclePlate: string;
   vehicleColor: string;
