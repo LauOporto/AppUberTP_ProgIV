@@ -64,8 +64,11 @@ describe('Outbox transaccional', () => {
 
     await inTransaction(async client => {
       const outbox = new PgOutboxWriter(client);
-      await outbox.add(newMessage('RideRequested', { rideId: RIDE, passengerId: RIDE, estimatedFareCents: 1, vehicleType: 'CAR' }, RIDE));
-      await outbox.add(newMessage('RideCompleted', completed(), RIDE));
+      const requested = newMessage('RideRequested', { rideId: RIDE, passengerId: RIDE, estimatedFareCents: 1, vehicleType: 'CAR' }, RIDE);
+      await outbox.add(requested);
+      // Misma hora a propósito: dos mensajes de una transacción suelen caer en el mismo milisegundo, y el orden tiene
+      // que ser el de inserción (antes desempataba un UUID al azar y este test fallaba de vez en cuando).
+      await outbox.add({ ...newMessage('RideCompleted', completed(), RIDE), occurredAt: requested.occurredAt });
     });
 
     expect(await relay.publishPending()).toBe(0);

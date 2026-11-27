@@ -116,7 +116,7 @@ export class OutboxRelay {
   /** Mensajes de un viaje (para la línea de tiempo de la demo). */
   async messagesFor(correlationId: string): Promise<Array<{ id: string; kind: string; type: string; occurredAt: string; publishedAt: string | null; causationId: string | null }>> {
     const { rows } = await this.pool.query<{ id: string; kind: string; type: string; occurred_at: Date; published_at: Date | null; causation_id: string | null }>(
-      `SELECT id, kind, type, occurred_at, published_at, causation_id FROM outbox WHERE correlation_id = $1 ORDER BY occurred_at, id`,
+      `SELECT id, kind, type, occurred_at, published_at, causation_id FROM outbox WHERE correlation_id = $1 ORDER BY occurred_at, seq`,
       [correlationId]
     );
     return rows.map(row => ({
@@ -160,7 +160,7 @@ export class OutboxRelay {
       const { rows } = await client.query<OutboxRow>(
         `SELECT id, kind, type, payload, correlation_id, causation_id, occurred_at
            FROM outbox WHERE published_at IS NULL
-          ORDER BY occurred_at, id
+          ORDER BY occurred_at, seq
           LIMIT $1
           FOR UPDATE SKIP LOCKED`,
         [this.options.batchSize]
