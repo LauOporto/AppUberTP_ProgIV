@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
-import { PaymentRecord, RideStatusChange, TransactionalRepositories, UnitOfWork } from '../../domain/ports/unitOfWork.js';
+import { RideStatusChange, TransactionalRepositories, UnitOfWork } from '../../domain/ports/unitOfWork.js';
+import { MessageEnvelope } from '../../shared/messaging/contracts.js';
 import { Ride } from '../../domain/rides/ride.js';
 import { RideOffer } from '../../domain/rides/offer.js';
 import { Driver } from '../../domain/drivers/driver.js';
@@ -15,12 +16,14 @@ export interface InMemoryStore {
   rides: Map<string, Ride>;
   drivers: Map<string, Driver>;
   offers: Map<string, RideOffer>;
-  payments: PaymentRecord[];
   rideHistory: RideStatusChange[];
+  /** Mensajes guardados en el "outbox" (se confirman con la unidad de trabajo, igual que en Postgres). */
+  outbox: MessageEnvelope[];
+  processed: Set<string>;
 }
 
 export function createInMemoryStore(): InMemoryStore {
-  return { rides: new Map(), drivers: new Map(), offers: new Map(), payments: [], rideHistory: [] };
+  return { rides: new Map(), drivers: new Map(), offers: new Map(), rideHistory: [], outbox: [], processed: new Set() };
 }
 
 /** Atajo para los tests: deja una oferta pendiente de `rideId` para `driverId`. */
@@ -74,7 +77,11 @@ export class InMemoryUnitOfWork implements UnitOfWork {
             assignedAt: null,
             fareConfigId: ride.fareConfigId,
             startedAt: null,
-            vehicleType: ride.vehicleType
+            vehicleType: ride.vehicleType,
+            paymentStatus: ride.paymentStatus,
+            dispatchStartedAt: null,
+            originAddress: ride.originAddress,
+            destinationAddress: ride.destinationAddress
           }),
         findByIdForUpdate: async id => structuredClone(draft.rides.get(id) ?? null),
         assignDriver: async (id, driverId, at) => {
@@ -93,6 +100,12 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         complete: async id => {
           const ride = mustRide(id);
           return saveRide({ ...ride, status: 'COMPLETED', version: ride.version + 1 });
+        },
+        setPaymentStatus: async (id, status) => {
+          saveRide({ ...mustRide(id), paymentStatus: status });
+        },
+        markDispatchStarted: async (id, at) => {
+          saveRide({ ...mustRide(id), dispatchStartedAt: at });
         }
       },
       drivers: {
@@ -136,15 +149,22 @@ export class InMemoryUnitOfWork implements UnitOfWork {
           return structuredClone(pending.map(o => ({ ...o, status: 'CANCELLED' as const })));
         }
       },
-      payments: {
-        record: async payment => {
-          if (draft.payments.some(p => p.rideId === payment.rideId)) throw new Error('Cobro duplicado para el viaje');
-          draft.payments.push(payment);
-        }
-      },
       rideHistory: {
         record: async change => {
           draft.rideHistory.push(change);
+        }
+      },
+      outbox: {
+        add: async message => {
+          draft.outbox.push(structuredClone(message));
+        }
+      },
+      inbox: {
+        markProcessed: async (consumer, messageId) => {
+          const key = `${consumer}|${messageId}`;
+          if (draft.processed.has(key)) return false;
+          draft.processed.add(key);
+          return true;
         }
       }
     });

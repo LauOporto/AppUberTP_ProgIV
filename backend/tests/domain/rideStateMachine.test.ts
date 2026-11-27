@@ -19,6 +19,7 @@ import { DomainError } from '../../src/domain/errors/DomainError.js';
 const VALID_TRANSITIONS: ReadonlyArray<[RideStatus, RideStatus, RideActor]> = [
   ['REQUESTED', 'ASSIGNED', 'DRIVER'],
   ['REQUESTED', 'NO_DRIVERS_AVAILABLE', 'SYSTEM'],
+  ['REQUESTED', 'CANCELLED_BY_SYSTEM', 'SYSTEM'], // compensación de la saga de cobro (ADR 0013)
   ['REQUESTED', 'CANCELLED_BY_PASSENGER', 'PASSENGER'],
   ['REQUESTED', 'CANCELLED_BY_OPERATOR', 'OPERATOR'],
   ['ASSIGNED', 'DRIVER_EN_ROUTE', 'DRIVER'],

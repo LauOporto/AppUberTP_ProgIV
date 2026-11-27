@@ -1,6 +1,7 @@
 import { Coordinates } from '../../domain/rides/fare.js';
 import { PlaceSearch, PlaceSuggestion } from '../../domain/ports/placeSearch.js';
 import { AppLogger } from '../../domain/ports/logger.js';
+import { CallGuard, guardedCall, httpError } from '../resilience/guardedCall.js';
 
 /** Rectángulo de la zona de servicio. */
 export interface BoundingBox {
@@ -21,6 +22,8 @@ export interface PhotonPlaceSearchOptions {
   cacheSize?: number;
   /** Inyectable para los tests (por defecto, el fetch global de Node). */
   fetchFn?: typeof fetch;
+  /** Resiliencia (Tema 7, ADR 0015). Con el circuito abierto, se responde [] al instante (plan B: lugares conocidos). */
+  guard?: CallGuard;
 }
 
 interface PhotonFeature {
@@ -83,12 +86,14 @@ export class PhotonPlaceSearch implements PlaceSearch {
       params.set('lon', String(near.longitude));
     }
 
-    const response = await this.fetchFn(`${this.options.baseUrl}/api/?${params}`, {
-      signal: AbortSignal.timeout(this.options.timeoutMs),
-      headers: { Accept: 'application/json', 'User-Agent': 'utndrive-tp/1.0 (TP Programacion IV)' }
+    const body = await guardedCall('places', this.options.guard ?? {}, this.options.timeoutMs, async signal => {
+      const response = await this.fetchFn(`${this.options.baseUrl}/api/?${params}`, {
+        signal,
+        headers: { Accept: 'application/json', 'User-Agent': 'utndrive-tp/1.0 (TP Programacion IV)' }
+      });
+      if (!response.ok) throw httpError('Photon', response.status);
+      return (await response.json()) as { features?: unknown };
     });
-    if (!response.ok) throw new Error(`Photon respondió HTTP ${response.status}`);
-    const body = (await response.json()) as { features?: unknown };
     if (!Array.isArray(body.features)) throw new Error('Photon devolvió una respuesta sin "features"');
 
     const seen = new Set<string>();

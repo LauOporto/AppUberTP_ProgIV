@@ -11,6 +11,7 @@ import { HistoryPage } from './pages/HistoryPage';
 import { StatusPage } from './pages/StatusPage';
 import { OperatorPage } from './pages/OperatorPage';
 import { AdminPage } from './pages/AdminPage';
+import { SystemPage } from './pages/SystemPage';
 import { homeFor } from './routes';
 import type { UserRole } from './types';
 
@@ -50,6 +51,7 @@ export default function App() {
               <Route path="/historial" element={<RequireRole roles={['PASSENGER', 'DRIVER']}><HistoryPage /></RequireRole>} />
               <Route path="/operador" element={<RequireRole roles={['OPERATOR', 'ADMIN']}><OperatorPage /></RequireRole>} />
               <Route path="/admin" element={<RequireRole roles={['ADMIN']}><AdminPage /></RequireRole>} />
+              <Route path="/sistema" element={<RequireRole roles={['ADMIN']}><SystemPage /></RequireRole>} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>

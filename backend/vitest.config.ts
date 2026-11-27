@@ -29,6 +29,15 @@ export default defineConfig({
       ROUTING_PROVIDER: 'straight-line',
       // Sin buscador externo: los tests no salen a internet.
       PLACES_SEARCH_PROVIDER: 'none',
+      // Sin Redis (aunque esté en el .env): caché, índice y bus EN MEMORIA, deterministas. Los adaptadores de Redis
+      // tienen su propio test (tests/integration/redis.test.ts), que corre solo si se define TEST_REDIS_URL.
+      REDIS_URL: '',
+      // Pasarela simulada dentro del proceso y reintentos rápidos: un test no espera 30 s de reintentos.
+      PAYMENT_PROVIDER_URL: '',
+      MESSAGING_MAX_ATTEMPTS: '4',
+      MESSAGING_RETRY_BASE_MS: '20',
+      OUTBOX_POLL_INTERVAL_MS: '20',
+      CHAOS_ENABLED: 'true',
       // Límites fijos: los tests de rate limit cuentan pedidos contra estos valores, sin importar el .env local
       // (que se puede subir para probar con el frontend).
       RATE_LIMIT_WINDOW_MS: '900000',

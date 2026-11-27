@@ -26,7 +26,9 @@ async function count(sql: string, params: unknown[] = []): Promise<number> {
   return rows[0].n;
 }
 const ridesOf = (passengerId: string) => count('SELECT count(*)::int AS n FROM rides WHERE passenger_id = $1', [passengerId]);
-const paymentsOf = (rideId: string) => count('SELECT count(*)::int AS n FROM payments WHERE ride_id = $1', [rideId]);
+/** El cobro ahora lo dispara el evento RideCompleted (outbox): finalizar dos veces no puede generar dos eventos. */
+const completedEventsOf = (rideId: string) =>
+  count(`SELECT count(*)::int AS n FROM outbox WHERE correlation_id = $1 AND type = 'RideCompleted'`, [rideId]);
 
 /** Viaje EN CURSO del chofer de prueba, listo para finalizar (y cobrar). */
 async function rideInProgress(): Promise<string> {
@@ -102,13 +104,13 @@ describe('Idempotency-Key en las operaciones que crean, cobran o disparan efecto
     const second = await request(app).post(`/api/v1/rides/${rideId}/complete`).set(withKey(driver, key));
 
     expect(first.status).toBe(200);
-    expect(first.body.data.payment.status).toBe('CAPTURED');
+    expect(first.body.data.status).toBe('COMPLETED');
     // Sin idempotencia el segundo pedido sería un 409 INVALID_RIDE_TRANSITION: el cliente que reintenta tras un
     // corte no sabría si el viaje se cobró. Con la clave recibe exactamente la misma respuesta.
     expect(second.status).toBe(200);
     expect(second.headers['idempotency-replayed']).toBe('true');
     expect(second.body).toEqual(first.body);
-    expect(await paymentsOf(rideId)).toBe(1);
+    expect(await completedEventsOf(rideId)).toBe(1);
   });
 
   it('10 "finalizar" simultáneos con la misma clave → un solo cobro', async () => {
@@ -123,7 +125,7 @@ describe('Idempotency-Key en las operaciones que crean, cobran o disparan efecto
     for (const r of responses) {
       expect(r.status === 200 || r.body.code === 'IDEMPOTENCY_REQUEST_IN_PROGRESS').toBe(true);
     }
-    expect(await paymentsOf(rideId)).toBe(1);
+    expect(await completedEventsOf(rideId)).toBe(1);
   });
 
   it('aceptar con la misma clave: la repetición no vuelve a ejecutar (sin clave nueva sería 409)', async () => {

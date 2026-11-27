@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { OfferView, Page, RideParticipants, RideQueries, RideSearchFilter } from '../../../domain/ports/rideQueries.js';
-import { Place, RideView, TrackPoint } from '../../../domain/rides/ride.js';
+import { Place, RidePaymentStatus, RideView, TrackPoint } from '../../../domain/rides/ride.js';
 import { RideOffer } from '../../../domain/rides/offer.js';
 import { RideStatus } from '../../../domain/rides/rideStateMachine.js';
 import { VehicleType } from '../../../domain/drivers/vehicle.js';
@@ -14,13 +14,14 @@ const VIEW_SELECT = `
          r.origin_address, r.origin_lat, r.origin_lng, r.destination_address, r.destination_lat, r.destination_lng,
          r.estimated_distance_meters, r.estimated_duration_seconds, r.estimated_fare_cents,
          r.final_fare_cents, r.final_distance_meters, r.final_duration_seconds, r.fare_config_id,
-         p.status AS payment_status, p.amount_cents AS payment_amount_cents,
+         r.payment_status, r.payment_amount_cents,
          r.cancellation_reason, r.requested_at, r.assigned_at, r.en_route_at, r.started_at, r.completed_at, r.cancelled_at
     FROM rides r
     JOIN users pu ON pu.id = r.passenger_id
     LEFT JOIN drivers d ON d.user_id = r.driver_id
-    LEFT JOIN users du ON du.id = r.driver_id
-    LEFT JOIN payments p ON p.ride_id = r.id`;
+    LEFT JOIN users du ON du.id = r.driver_id`;
+// El estado del cobro sale de la copia local de `rides` (payment_status), no de un JOIN con `payments`: esa tabla es
+// del módulo de cobros y ningún otro módulo la lee (ADR 0012, lo verifica tests/architecture/modules.test.ts).
 
 interface ViewRow {
   id: string;
@@ -47,7 +48,7 @@ interface ViewRow {
   final_distance_meters: number | null;
   final_duration_seconds: number | null;
   fare_config_id: number;
-  payment_status: 'CAPTURED' | 'FAILED' | null;
+  payment_status: RidePaymentStatus;
   payment_amount_cents: number | null;
   cancellation_reason: string | null;
   requested_at: Date;
@@ -90,7 +91,7 @@ function toView(row: ViewRow): RideView {
     finalDistanceMeters: row.final_distance_meters,
     finalDurationSeconds: row.final_duration_seconds,
     fareConfigId: row.fare_config_id,
-    payment: row.payment_status ? { status: row.payment_status, amountCents: row.payment_amount_cents ?? 0 } : null,
+    payment: row.payment_status === 'NOT_REQUIRED' ? null : { status: row.payment_status, amountCents: row.payment_amount_cents },
     cancellationReason: row.cancellation_reason,
     requestedAt: row.requested_at.toISOString(),
     assignedAt: iso(row.assigned_at),
@@ -256,6 +257,7 @@ export class PgRideQueries implements RideQueries {
     const { rows } = await this.pool.query<{ id: string }>(
       `SELECT r.id FROM rides r
         WHERE r.status = 'REQUESTED'
+          AND r.payment_status IN ('NOT_REQUIRED', 'AUTHORIZED') -- saga: sin pago autorizado no se busca chofer
           AND NOT EXISTS (SELECT 1 FROM ride_offers o WHERE o.ride_id = r.id AND o.status = 'PENDING')
         ORDER BY r.requested_at
         LIMIT 100`

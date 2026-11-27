@@ -15,6 +15,7 @@ export const RIDE_STATUSES = [
   'CANCELLED_BY_PASSENGER',
   'CANCELLED_BY_DRIVER',
   'CANCELLED_BY_OPERATOR',
+  'CANCELLED_BY_SYSTEM', // compensación de la saga de cobro: el pago no se pudo autorizar (ADR 0013)
   'NO_DRIVERS_AVAILABLE' // se agotaron los candidatos
 ] as const;
 
@@ -42,6 +43,7 @@ const TRANSITIONS: TransitionTable = {
   REQUESTED: {
     ASSIGNED: ['DRIVER'],
     NO_DRIVERS_AVAILABLE: ['SYSTEM'],
+    CANCELLED_BY_SYSTEM: ['SYSTEM'],
     CANCELLED_BY_PASSENGER: ['PASSENGER'],
     CANCELLED_BY_OPERATOR: ['OPERATOR']
   },
@@ -62,6 +64,7 @@ const TRANSITIONS: TransitionTable = {
   CANCELLED_BY_PASSENGER: {},
   CANCELLED_BY_DRIVER: {},
   CANCELLED_BY_OPERATOR: {},
+  CANCELLED_BY_SYSTEM: {},
   NO_DRIVERS_AVAILABLE: {}
 };
 

@@ -90,6 +90,7 @@ describe('Tipos de vehículo: auto y moto', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.data).toMatchObject({ status: 'REQUESTED', vehicleType: 'MOTORCYCLE', fareConfigId: motoFareId });
+    await container.drainMessaging(); // saga de cobro: autorización → despacho
 
     const motoOffers = await request(app).get('/api/v1/driver/offers').set(auth(motoDriver));
     expect(motoOffers.body.data.map((o: { rideId: string }) => o.rideId)).toEqual([res.body.data.id]);
@@ -110,6 +111,7 @@ describe('Tipos de vehículo: auto y moto', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.data.vehicleType).toBe('CAR');
+    await container.drainMessaging();
     const carOffers = await request(app).get('/api/v1/driver/offers').set(auth(carDriver));
     expect(carOffers.body.data.map((o: { rideId: string }) => o.rideId)).toEqual([res.body.data.id]);
   });

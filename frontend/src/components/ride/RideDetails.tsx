@@ -5,6 +5,7 @@ import { HAPPY_PATH, STATUS_LABELS, isCancelled } from '../../lib/rideStatus';
 import { formatCents, formatMeters, formatSeconds, formatTime, shortId } from '../../lib/format';
 import { formatCoords } from '../../lib/places';
 import { VEHICLES } from '../../lib/vehicles';
+import { PaymentStatus } from './PaymentStatus';
 
 function Timeline({ ride }: { ride: Ride }) {
   const cancelled = isCancelled(ride.status);
@@ -106,11 +107,7 @@ export function RideDetails({ ride, driverLocation }: { ride: Ride; driverLocati
         </div>
       </dl>
 
-      {ride.payment && (
-        <p className={`text-sm ${ride.payment.status === 'CAPTURED' ? 'text-emerald-700' : 'text-rose-700'}`}>
-          Cobro simulado: <strong>{ride.payment.status === 'CAPTURED' ? 'cobrado' : 'falló'}</strong> {formatCents(ride.payment.amountCents)}
-        </p>
-      )}
+      {ride.payment && <PaymentStatus ride={ride} />}
 
       <dl className="grid grid-cols-3 sm:grid-cols-6 gap-x-3 gap-y-1 text-xs text-slate-600">
         {(

@@ -1,6 +1,6 @@
 # ADR-0008: Quitamos Redis: PostgreSQL para lo persistente y la memoria del proceso para lo efímero
 
-- **Estado:** propuesto (pasa a aceptado cuando lo revisen los dos integrantes)
+- **Estado:** reemplazado parcialmente por el [ADR 0016](0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) (vuelve Redis para caché, posiciones con TTL y colas)
 - **Fecha:** 26/11/2026
 - **Participantes:** <completar>
 

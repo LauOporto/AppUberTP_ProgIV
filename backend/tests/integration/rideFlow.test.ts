@@ -98,8 +98,13 @@ describe('Ciclo completo de un viaje por la API', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.data.status).toBe('REQUESTED');
+    // Saga de cobro: el viaje nace esperando la autorización del pago y todavía no se le ofrece a nadie.
+    expect(res.body.data.payment).toMatchObject({ status: 'AUTHORIZING' });
     rideId = res.body.data.id;
+    expect((await request(app).get('/api/v1/driver/offers').set(auth(driver))).body.data).toEqual([]);
 
+    // La saga autoriza el pago (mensajes) → StartRideDispatch → recién ahí sale la oferta.
+    await container.drainMessaging();
     const offers = await request(app).get('/api/v1/driver/offers').set(auth(driver));
     expect(offers.body.data.map((o: { rideId: string }) => o.rideId)).toEqual([rideId]);
     const none = await request(app).get('/api/v1/driver/offers').set(auth(otherDriver));
@@ -167,9 +172,14 @@ describe('Ciclo completo de un viaje por la API', () => {
     const res = await request(app).post(`/api/v1/rides/${rideId}/complete`).set(withKey(driver));
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ status: 'COMPLETED', payment: { status: 'CAPTURED' } });
-    expect(res.body.data.payment.amountCents).toBe(res.body.data.finalFareCents);
+    // El viaje cierra al instante; el cobro queda PENDIENTE (nunca se muestra como pagado antes de confirmarse).
+    expect(res.body.data).toMatchObject({ status: 'COMPLETED', payment: { status: 'CAPTURE_PENDING' } });
     expect(res.body.data.finalDistanceMeters).toBeGreaterThan(0);
+
+    // La saga pide el cobro del importe FINAL al módulo de cobros; el viaje se entera por el evento PaymentCaptured.
+    await container.drainMessaging();
+    const after = await request(app).get(`/api/v1/rides/${rideId}`).set(auth(passenger));
+    expect(after.body.data.payment).toEqual({ status: 'CAPTURED', amountCents: res.body.data.finalFareCents });
 
     const { rows } = await container.pool.query('SELECT availability FROM drivers WHERE user_id = $1', [USERS.driver.userId]);
     expect(rows[0].availability).toBe('AVAILABLE');

@@ -1,5 +1,5 @@
 import { apiClient, idempotencyHeaders } from './api';
-import type { Coordinates, Ride, RideStatus, TrackPoint, VehicleType } from '../types';
+import type { Coordinates, Receipt, Ride, RideStatus, TrackPoint, VehicleType } from '../types';
 
 export interface Quote {
   distanceMeters: number;
@@ -41,6 +41,8 @@ export const rideService = {
   request: (payload: CreateRidePayload) => data<Ride>(apiClient.post('/rides', payload, { headers: idempotencyHeaders() })),
   active: () => data<Ride | null>(apiClient.get('/rides/active')),
   get: (rideId: string) => data<Ride>(apiClient.get(`/rides/${rideId}`)),
+  // Comprobante (módulo de notificaciones): 404 mientras el cobro no se confirmó.
+  receipt: (rideId: string) => data<Receipt>(apiClient.get(`/rides/${rideId}/receipt`)),
   tracking: (rideId: string) =>
     data<{ rideId: string; status: RideStatus; driverLocation: TrackPoint | null }>(apiClient.get(`/rides/${rideId}/tracking`)),
   accept: (rideId: string) => data<Ride>(apiClient.post(`/rides/${rideId}/accept`, undefined, { headers: idempotencyHeaders() })),

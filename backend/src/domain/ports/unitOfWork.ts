@@ -1,4 +1,5 @@
-import { FinalFare, NewRide, Ride } from '../rides/ride.js';
+import { FinalFare, NewRide, Ride, RidePaymentStatus } from '../rides/ride.js';
+import { OutboxWriter } from '../../shared/messaging/outbox.js';
 import { RideActor, RideStatus } from '../rides/rideStateMachine.js';
 import { Driver, DriverAvailability } from '../drivers/driver.js';
 import { NewOffer, RideOffer } from '../rides/offer.js';
@@ -23,6 +24,9 @@ export interface RideRepository {
   assignDriver(rideId: string, driverId: string, at: Date): Promise<Ride>;
   updateStatus(rideId: string, update: RideStatusUpdate): Promise<Ride>;
   complete(rideId: string, fare: FinalFare): Promise<Ride>;
+  /** Copia local del estado del cobro (la actualizan los mensajes de la saga y del módulo de cobros). */
+  setPaymentStatus(rideId: string, status: RidePaymentStatus, amountCents?: number | null): Promise<void>;
+  markDispatchStarted(rideId: string, at: Date): Promise<void>;
 }
 
 export interface DriverRepository {
@@ -47,17 +51,12 @@ export interface OfferRepository {
   cancelPending(rideId: string, at: Date): Promise<RideOffer[]>;
 }
 
-export interface PaymentRecord {
-  rideId: string;
-  passengerId: string;
-  amountCents: number;
-  status: 'CAPTURED' | 'FAILED';
-  providerReference: string | null;
-  failureReason: string | null;
-}
-
-export interface PaymentRepository {
-  record(payment: PaymentRecord): Promise<void>;
+/**
+ * Idempotencia del consumidor de mensajes del módulo de viajes: registra que el mensaje se procesó, en la misma
+ * transacción que su efecto. Devuelve false si ya estaba (entonces no hay que hacer nada).
+ */
+export interface MessageInbox {
+  markProcessed(consumer: string, messageId: string): Promise<boolean>;
 }
 
 export interface RideStatusChange {
@@ -78,8 +77,13 @@ export interface TransactionalRepositories {
   rides: RideRepository;
   drivers: DriverRepository;
   offers: OfferRepository;
-  payments: PaymentRepository;
   rideHistory: RideStatusHistoryRepository;
+  /**
+   * Outbox transaccional (ADR 0014): los eventos del viaje se guardan en la MISMA transacción que el cambio. El
+   * módulo de viajes ya no cobra: avisa "el viaje se completó" y el cobro lo hace su módulo (ADR 0012).
+   */
+  outbox: OutboxWriter;
+  inbox: MessageInbox;
 }
 
 /**

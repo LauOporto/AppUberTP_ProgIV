@@ -19,6 +19,51 @@ services:
       timeout: 5s
       retries: 5
 
+  # Redis (Tema 4 del parcial, ADR 0016): caché de la tarifa vigente, posiciones de choferes con TTL (Redis GEO) y
+  # colas de mensajes (BullMQ, ADR 0014). Si no está, el backend usa adaptadores en memoria y sigue funcionando.
+  redis:
+    image: redis:7.4-alpine
+    container_name: uber_redis
+    restart: always
+    # appendonly: los trabajos encolados sobreviven a un reinicio de Redis.
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Pasarela de pagos de PRUEBA (Tema 6 del parcial, ADR 0013): un servicio aparte para poder apagarlo, volverlo
+  # lento o hacer que rechace, y demostrar la saga de cobro y la recuperación.
+  #   docker compose stop payment-sandbox   /   docker compose start payment-sandbox
+  # Su estado se guarda en un volumen: una autorización hecha antes de un reinicio se puede cobrar después.
+  # Arranca con `docker compose up -d` (como la base y Redis): así sirve también con el backend corriendo local
+  # (PAYMENT_PROVIDER_URL=http://localhost:4010 en .env).
+  # Sin build ni dependencias: es un solo archivo que usa solo módulos de Node (Node 22 ejecuta TypeScript quitando
+  # los tipos, --experimental-strip-types).
+  payment-sandbox:
+    image: node:22-alpine
+    container_name: uber_payment_sandbox
+    restart: unless-stopped
+    command: ["node", "--experimental-strip-types", "--no-warnings", "/app/payment-sandbox.ts"]
+    environment:
+      SANDBOX_PORT: 4010
+      SANDBOX_DATA_FILE: /data/sandbox.json
+    ports:
+      - "${PAYMENT_SANDBOX_PORT:-4010}:4010"
+    volumes:
+      - ./backend/scripts/payment-sandbox.ts:/app/payment-sandbox.ts:ro
+      - payment_sandbox_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:4010/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
   # Migraciones + datos de prueba dentro de Docker (perfil app). Corre una vez y termina; el backend espera a que
   # termine bien. Usa la etapa `tools` de la imagen del backend (tiene tsx para los scripts).
   migrate:
@@ -54,6 +99,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     ports:
       - "${BACKEND_PORT:-3000}:3000"
     environment:
@@ -75,6 +122,9 @@ services:
       PLACES_SEARCH_PROVIDER: ${PLACES_SEARCH_PROVIDER:-photon}
       PHOTON_URL: ${PHOTON_URL:-https://photon.komoot.io}
       PLACES_SEARCH_TIMEOUT_MS: ${PLACES_SEARCH_TIMEOUT_MS:-3000}
+      REDIS_URL: redis://redis:6379
+      # Saga de cobro contra la pasarela de prueba (contenedor payment-sandbox).
+      PAYMENT_PROVIDER_URL: http://payment-sandbox:4010
       # Observabilidad (Tema 6, docs/observabilidad.md). Vacías = deshabilitado.
       # Alloy scrapea /metrics/prometheus desde OTRO contenedor (no es loopback): hace falta el token.
       METRICS_TOKEN: ${METRICS_TOKEN:-}
@@ -149,4 +199,6 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:
+  payment_sandbox_data:
   alloy_data:

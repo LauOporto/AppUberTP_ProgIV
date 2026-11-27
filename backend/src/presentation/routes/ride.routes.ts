@@ -26,6 +26,8 @@ router.get('/active', requireRoles('PASSENGER', 'DRIVER'), validateRequest(), ri
 router.get('/history', requireRoles('PASSENGER', 'DRIVER'), validateRequest({ query: RidePaginationQuerySchema }), rideController.history);
 router.get('/:rideId', validateRequest(byId), rideController.get);
 router.get('/:rideId/tracking', validateRequest(byId), rideController.tracking);
+// Comprobante (módulo de notificaciones): solo quien puede ver el viaje.
+router.get('/:rideId/receipt', validateRequest(byId), rideController.receipt);
 
 // Chofer: responder la oferta y avanzar el viaje. Sin body: el chofer sale del token, nunca del pedido.
 router.post('/:rideId/accept', requireRoles('DRIVER'), validateRequest(byId), requireIdempotencyKey, rideController.accept);

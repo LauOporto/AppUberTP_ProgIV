@@ -5,6 +5,7 @@ import { Coordinates } from '../../domain/rides/fare.js';
 import { Ride } from '../../domain/rides/ride.js';
 import { RideOffer } from '../../domain/rides/offer.js';
 import { assertTransition } from '../../domain/rides/rideStateMachine.js';
+import { newMessage } from '../../shared/messaging/contracts.js';
 
 export interface DispatchSettings {
   /** Cuánto dura cada oferta antes de vencer (§6.5 sugiere 15 a 30 s). */
@@ -54,9 +55,11 @@ export class DispatchOffers {
     });
     const distanceById = new Map(nearby.map(candidate => [candidate.driverId, candidate.distanceMeters]));
 
-    return this.unitOfWork.run(async ({ rides, offers, rideHistory }) => {
+    return this.unitOfWork.run(async ({ rides, offers, rideHistory, outbox }) => {
       const locked = await rides.findByIdForUpdate(ride.rideId);
       if (!locked || locked.status !== 'REQUESTED') return { kind: 'CLOSED' };
+      // Saga de cobro: sin el pago autorizado no se busca chofer (lo habilita la orden StartRideDispatch).
+      if (locked.paymentStatus === 'AUTHORIZING') return { kind: 'WAITING' };
       if ((await offers.countPending(ride.rideId)) > 0) return { kind: 'WAITING' };
 
       const eligible = await offers.eligibleDrivers(ride.rideId, [...distanceById.keys()]);
@@ -79,7 +82,9 @@ export class DispatchOffers {
       }
 
       // Sin candidatos: se espera hasta agotar el tiempo de búsqueda; después, "sin choferes disponibles".
-      if (now.getTime() - locked.requestedAt.getTime() < this.settings.searchTimeoutMs) return { kind: 'WAITING' };
+      // El plazo corre desde que se habilitó la búsqueda (pago autorizado), no desde el pedido.
+      const searchStartedAt = locked.dispatchStartedAt ?? locked.requestedAt;
+      if (now.getTime() - searchStartedAt.getTime() < this.settings.searchTimeoutMs) return { kind: 'WAITING' };
 
       assertTransition(locked.status, 'NO_DRIVERS_AVAILABLE', 'SYSTEM');
       const closed = await rides.updateStatus(ride.rideId, { status: 'NO_DRIVERS_AVAILABLE', at: now });
@@ -92,6 +97,9 @@ export class DispatchOffers {
         reason: 'Se agotaron los candidatos',
         at: now
       });
+      await outbox.add(
+        newMessage('RideCancelled', { rideId: ride.rideId, passengerId: locked.passengerId, status: 'NO_DRIVERS_AVAILABLE', reason: 'Sin choferes disponibles' }, ride.rideId, null, now)
+      );
       return { kind: 'NO_DRIVERS', ride: closed };
     });
   }

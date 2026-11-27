@@ -3,7 +3,7 @@ import { container } from '../../infrastructure/di/container.js';
 import { RideIdParams } from '../../application/dtos/common.dto.js';
 import { CancelRideDto, CreateRideDto, EstimateFareDto, RidePaginationQueryDto } from '../../application/dtos/ride.dto.js';
 import { DriverStep } from '../../application/use-cases/AdvanceRide.js';
-import { ValidationError } from '../errors/httpErrors.js';
+import { NotFoundError, ValidationError } from '../errors/httpErrors.js';
 import { Actor } from '../../application/services/RideService.js';
 
 /** El actor sale SIEMPRE del token verificado, nunca del cuerpo ni de la URL. */
@@ -33,6 +33,17 @@ export const rideController = {
       vehicleType: body.vehicleType
     });
     res.status(201).json({ success: true, data: ride });
+  },
+
+  /**
+   * Comprobante del viaje. Primero se autoriza la lectura del VIAJE (dueño, chofer o soporte; si no, 404), y recién
+   * después se pide el comprobante al módulo de notificaciones. Sin comprobante emitido todavía: 404 con motivo.
+   */
+  async receipt(req: Request, res: Response): Promise<void> {
+    const ride = await container.rideService.get(actorOf(req), rideIdOf(req));
+    const receipt = await container.notifications.receiptFor(ride.id);
+    if (!receipt?.issuedAt) throw new NotFoundError('El comprobante todavía no se emitió (el cobro está pendiente)');
+    res.status(200).json({ success: true, data: receipt });
   },
 
   async active(req: Request, res: Response): Promise<void> {

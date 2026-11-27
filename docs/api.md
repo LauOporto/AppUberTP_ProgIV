@@ -19,7 +19,7 @@ respuestas) está en la spec. La colección ejecutable de la demo está en [`doc
 | Autenticación | `POST /api/v1/auth/register/passenger`, `/register/driver`, `/login`, `/refresh`; `GET /api/v1/auth/me` | público; `/me` cualquier rol |
 | Viajes | `POST /api/v1/rides/estimate`, `POST /api/v1/rides` | PASSENGER |
 | | `GET /api/v1/rides/active`, `GET /api/v1/rides/history` | PASSENGER, DRIVER |
-| | `GET /api/v1/rides/{rideId}`, `GET /api/v1/rides/{rideId}/tracking` | cualquiera, con autorización por recurso |
+| | `GET /api/v1/rides/{rideId}`, `GET /api/v1/rides/{rideId}/tracking`, `GET /api/v1/rides/{rideId}/receipt` | cualquiera, con autorización por recurso |
 | | `POST /api/v1/rides/{rideId}/accept`, `/reject`, `/en-route`, `/start`, `/complete` | DRIVER |
 | | `POST /api/v1/rides/{rideId}/cancel` | PASSENGER, DRIVER, OPERATOR |
 | Mapa | `GET /api/v1/routes` (recorrido por calles entre dos puntos, para dibujar) | PASSENGER, DRIVER |
@@ -27,6 +27,51 @@ respuestas) está en la spec. La colección ejecutable de la demo está en [`doc
 | Chofer | `GET /api/v1/driver/me`, `GET /api/v1/driver/offers`, `POST /api/v1/driver/online`, `POST /api/v1/driver/location` | DRIVER |
 | Operador | `GET /api/v1/operator/rides` (`q`, `status`) | OPERATOR, ADMIN |
 | Administración | `GET /api/v1/admin/drivers`, `PATCH /api/v1/admin/drivers/{userId}/approval`, `GET` y `POST /api/v1/admin/fare-config` | ADMIN |
+| Sistema (recuperatorio) | `GET /api/v1/admin/system`, `GET /api/v1/admin/system/rides/{rideId}` y los controles de la demo (ver abajo) | ADMIN |
+
+## Estado del viaje y del cobro
+
+Estados del viaje: `REQUESTED`, `ASSIGNED`, `DRIVER_EN_ROUTE`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED_BY_PASSENGER`,
+`CANCELLED_BY_DRIVER`, `CANCELLED_BY_OPERATOR`, **`CANCELLED_BY_SYSTEM`** y `NO_DRIVERS_AVAILABLE`.
+`CANCELLED_BY_SYSTEM` es la compensación de la saga de cobro: el pago no se pudo autorizar (tarjeta rechazada o
+pasarela caída durante todos los reintentos) y el viaje se cancela antes de buscar chofer. `cancellationReason` dice
+cuál ([ADR 0013](adr/0013-saga-orquestada-para-el-cobro-autorizar-capturar-anular.md)).
+
+El campo `payment` del viaje es `null` en viajes anteriores a la saga; si no, `{ status, amountCents }`:
+
+| `payment.status` | Significado | Lo que ve el pasajero |
+|---|---|---|
+| `AUTHORIZING` | se está reteniendo el importe estimado; todavía no se busca chofer | "Autorizando el pago…" |
+| `AUTHORIZED` | importe estimado retenido; se busca chofer | "Pago autorizado" |
+| `AUTHORIZATION_FAILED` | rechazado o pasarela caída; el viaje queda `CANCELLED_BY_SYSTEM` | "Pago no autorizado" |
+| `CAPTURE_PENDING` | el viaje terminó; se está cobrando el importe final | "Cobro pendiente" |
+| `CAPTURED` | cobro confirmado por la pasarela (`amountCents` = lo cobrado) | "Pagado" + comprobante |
+| `CAPTURE_FAILED` | no se pudo cobrar; queda para revisión de soporte (nunca "pagado") | "Cobro en revisión" |
+| `VOIDED` | el viaje no se hizo y se liberó la retención | "Retención liberada" |
+
+El estado del cobro cambia **después** de la respuesta HTTP (mensajes asíncronos, [ADR 0014](adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md)):
+el cliente recibe cada cambio por `ride:updated`. Finalizar responde con `CAPTURE_PENDING`, no con `CAPTURED`.
+
+`GET /api/v1/rides/{rideId}/receipt`: comprobante emitido por el módulo de notificaciones (número, recorrido, importe
+cobrado, referencia de pago, fecha). Misma autorización por recurso que el viaje (404 si no es tuyo); 404 también
+mientras el cobro no se confirmó. Al emitirse, el pasajero recibe el evento de tiempo real `receipt:issued`.
+
+## Panel Sistema (`/api/v1/admin/system*`, solo ADMIN)
+
+Consola de la demo de los temas del recuperatorio. Ninguno de estos endpoints es necesario para operar la plataforma.
+Los `POST` fijan un estado (repetirlos da lo mismo), por eso no piden `Idempotency-Key`.
+
+| Método y ruta | Para qué |
+|---|---|
+| `GET /api/v1/admin/system` | Estado en vivo: colas por consumidor, outbox, mensajes muertos, últimas entregas, Circuit Breakers y Bulkheads, caché, Redis, pasarela, sagas recientes y tablero de actividad |
+| `GET /api/v1/admin/system/rides/{rideId}` | Línea de tiempo de un viaje: pasos de la saga, mensajes del outbox, entregas, cobro y comprobante (404 si no hay mensajes) |
+| `POST /api/v1/admin/system/chaos` | Inyecta una falla: `{ target: routing\|places\|payments\|redis\|notifications, delayMs (0–20000), failRate (0–1) }`. Requiere `CHAOS_ENABLED` |
+| `DELETE /api/v1/admin/system/chaos` | Quita todas las fallas inyectadas |
+| `POST /api/v1/admin/system/resilience/protection` | `{ enabled }`: activa o desactiva timeout, reintentos, breaker y bulkhead (solo para comparar) |
+| `POST /api/v1/admin/system/resilience/reset` | Cierra todos los circuitos |
+| `POST /api/v1/admin/system/payments/decline` | `{ enabled }`: la pasarela rechaza las autorizaciones nuevas ("tarjeta rechazada") |
+| `POST /api/v1/admin/system/dead-letters/{consumer}/{jobId}/retry` | Reintenta un mensaje muerto (404 si no existe) |
+| `POST /api/v1/admin/system/sagas/{rideId}/retry-capture` | Reintenta un cobro en `CAPTURE_FAILED` con la misma clave de idempotencia (409 si no está en ese estado) |
 
 ## Formato de error (RFC 7807)
 
@@ -122,5 +167,5 @@ Las claves vencen a las 24 h.
 
 Socket.IO en la misma URL del servidor, autenticado con `auth.token` en el handshake. Eventos: `ride:subscribe`
 (con ack `{ ok, data: { ride, driverLocation } }`), `ride:unsubscribe`, `ride:updated`, `ride:driver_location`,
-`offer:new` y `offer:closed`. Al reconectar, el cliente vuelve a suscribirse y recibe el estado completo. Detalle en
+`offer:new`, `offer:closed` y `receipt:issued` (comprobante emitido, solo al pasajero). Al reconectar, el cliente vuelve a suscribirse y recibe el estado completo. Detalle en
 la descripción general de la spec y en el [ADR 0006](adr/0006-usamos-socketio-solo-servidor-a-cliente-con-estado-completo-al-resuscribirse.md).

@@ -66,6 +66,30 @@ const EnvSchema = z
     OTEL_EXPORTER_OTLP_ENDPOINT: optional(z.string().trim().url('debe ser una URL, p. ej. https://otlp-gateway-prod-sa-east-1.grafana.net/otlp')),
     OTEL_EXPORTER_OTLP_HEADERS: optional(z.string().regex(OTLP_HEADERS, 'formato esperado: clave=valor[,clave=valor], p. ej. Authorization=Basic%20<base64>')),
     OTEL_SERVICE_NAME: optional(z.string().trim().max(100)).transform(value => value ?? 'utndrive-backend'),
+    // Redis (Tema 4 del parcial, ADR 0016: caché, posiciones de choferes con TTL y colas de BullMQ). Opcional: sin
+    // REDIS_URL se usan adaptadores en memoria (no se comparten entre réplicas). No es crítica: si se cae, la caché va
+    // a la base, las búsquedas usan la grilla local y los mensajes esperan en el outbox de PostgreSQL.
+    REDIS_URL: optional(z.string().trim().regex(/^rediss?:\/\/.+/, 'debe ser una URL de Redis (redis://host:6379)')),
+    // Cuánto vive la tarifa vigente en la caché. Se invalida al crear una versión nueva; el TTL es la red de seguridad.
+    FARE_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(3_600).default(60),
+    // Mensajería (Tema 3, ADR 0014): intentos por mensaje antes de mandarlo a la cola de mensajes muertos y espera
+    // base entre reintentos (1 s, 2 s, 4 s...). Con 6 intentos y 1 s, un mensaje se reintenta durante ~30 s.
+    MESSAGING_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(6),
+    MESSAGING_RETRY_BASE_MS: z.coerce.number().int().min(1).max(60_000).default(1_000),
+    // Cada cuánto el relé revisa el outbox.
+    OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(10).max(10_000).default(250),
+    // Pasarela de pagos de prueba (Tema 6, ADR 0013). Sin URL se usa un proveedor simulado dentro del proceso.
+    // Con docker compose: http://payment-sandbox:4010; corriendo local: npm run payments:sandbox → http://localhost:4010
+    PAYMENT_PROVIDER_URL: optional(
+      z
+        .string()
+        .trim()
+        .url('debe ser una URL, p. ej. http://localhost:4010')
+        .transform(value => value.replace(/\/+$/, ''))
+    ),
+    PAYMENT_PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
+    // Inyección de fallas desde el panel de admin (Tema 7). Por defecto, habilitada fuera de producción.
+    CHAOS_ENABLED: optional(z.enum(['true', 'false'])),
     SHUTDOWN_TIMEOUT_MS: positiveInt(10_000),
     // Tarea pesada (§6.6, ADR-0005): `optimized` en uso normal; `naive` solo para medir y comparar.
     LOCATION_MODE: z.enum(['naive', 'optimized']).default('optimized'),
@@ -149,6 +173,10 @@ export interface EnvironmentConfig {
   metrics: { token: string | undefined };
   /** Trazas OpenTelemetry: `enabled` solo si hay endpoint OTLP configurado. */
   tracing: { enabled: boolean; endpoint: string | undefined; serviceName: string };
+  redis: { url: string | undefined; fareCacheTtlSeconds: number };
+  messaging: { maxAttempts: number; retryBaseDelayMs: number; outboxPollIntervalMs: number };
+  payments: { providerUrl: string | undefined; timeoutMs: number };
+  chaos: { enabled: boolean };
   shutdownTimeoutMs: number;
   location: { mode: 'naive' | 'optimized'; gridCellMeters: number };
   routing: { provider: 'osrm' | 'straight-line'; osrmUrl: string; timeoutMs: number };
@@ -219,6 +247,14 @@ export function parseEnvironment(env: Record<string, string | undefined>): Envir
       ridePerMinute: e.RIDE_RATE_LIMIT_PER_MINUTE
     },
     metrics: { token: e.METRICS_TOKEN },
+    redis: { url: e.REDIS_URL, fareCacheTtlSeconds: e.FARE_CACHE_TTL_SECONDS },
+    messaging: {
+      maxAttempts: e.MESSAGING_MAX_ATTEMPTS,
+      retryBaseDelayMs: e.MESSAGING_RETRY_BASE_MS,
+      outboxPollIntervalMs: e.OUTBOX_POLL_INTERVAL_MS
+    },
+    payments: { providerUrl: e.PAYMENT_PROVIDER_URL, timeoutMs: e.PAYMENT_PROVIDER_TIMEOUT_MS },
+    chaos: { enabled: e.CHAOS_ENABLED === undefined ? e.NODE_ENV !== 'production' : e.CHAOS_ENABLED === 'true' },
     tracing: {
       enabled: e.OTEL_EXPORTER_OTLP_ENDPOINT !== undefined,
       endpoint: e.OTEL_EXPORTER_OTLP_ENDPOINT,

@@ -35,7 +35,7 @@ Requisitos: Node.js 22, npm y Docker con Docker Compose.
 # 1. Variables de entorno (los valores de ejemplo sirven tal cual para correr en local)
 cp .env.example .env
 
-# 2. Servicios: levanta PostgreSQL 16 en el puerto DB_PORT (5432 por defecto)
+# 2. Servicios: PostgreSQL 16 (DB_PORT, 5432 por defecto), Redis (6379) y la pasarela de pagos de prueba (4010)
 docker compose up -d
 
 # 3. Dependencias (backend y frontend, con el package-lock.json versionado)
@@ -185,6 +185,28 @@ Decisiones de arquitectura (`docs/adr/`):
 | [0009](docs/adr/0009-calculamos-rutas-por-calles-con-osrm-y-mostramos-un-mapa-de-gran-resistencia.md) | Calculamos rutas por calles con OSRM (plan B en línea recta) y mostramos un mapa de Gran Resistencia |
 | [0010](docs/adr/0010-el-pasajero-elige-auto-o-moto-y-parte-de-su-ubicacion-actual.md) | El pasajero elige auto o moto y parte de su ubicación actual |
 | [0011](docs/adr/0011-buscador-de-lugares-con-recientes-lugares-conocidos-y-photon.md) | Buscador de lugares: recientes, lugares conocidos y direcciones de Photon |
+| [0012](docs/adr/0012-monolito-modular-extraemos-cobros-y-notificaciones-como-modulos.md) | Monolito modular: cobros y notificaciones como módulos con datos propios, comunicados por mensajes |
+| [0013](docs/adr/0013-saga-orquestada-para-el-cobro-autorizar-capturar-anular.md) | Saga orquestada para el cobro: autorizar, capturar o anular, con compensaciones |
+| [0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md) | Outbox transaccional y colas BullMQ: comando vs evento, idempotencia del consumidor |
+| [0015](docs/adr/0015-resiliencia-timeout-reintentos-circuit-breaker-y-bulkhead.md) | Resiliencia: timeout, reintentos limitados, Circuit Breaker y Bulkhead |
+| [0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) | Volvemos a Redis: caché de tarifa, posiciones con TTL y colas (reemplaza parcialmente al 0008) |
+
+## Recuperatorio del parcial (temas 1, 3, 4, 6 y 7)
+
+Guion de la demo como una sola historia, frases para la defensa y preguntas probables:
+[`docs/recuperatorio/demo.md`](docs/recuperatorio/demo.md). Resultados medidos: [`docs/recuperatorio/evidencias.md`](docs/recuperatorio/evidencias.md).
+
+| Tema | Dónde se ve | Prueba |
+|---|---|---|
+| 1 · Monolito modular | `backend/src/modules/payments`, `backend/src/modules/notifications` | `tests/architecture/modules.test.ts` |
+| 3 · Colas, comando vs evento | `backend/src/shared/messaging`, `infrastructure/messaging` (outbox, inbox, BullMQ) | `tests/integration/outbox.test.ts`, `paymentSaga.test.ts` |
+| 4 · Redis y TTL | `infrastructure/cache`, `infrastructure/location/RedisGeoLocationIndex.ts` | `tests/unit/fareCache.test.ts`, `tests/integration/redis.test.ts` |
+| 6 · Saga y laboratorio | `application/sagas/ridePaymentSaga.ts`, pasarela `scripts/payment-sandbox.ts` (contenedor `payment-sandbox`) | `tests/integration/paymentSaga.test.ts`, `tests/unit/ridePaymentSaga.test.ts` |
+| 7 · Resiliencia | `infrastructure/resilience` | `tests/unit/resilience.test.ts`, `load/k6/resilience.js` |
+
+- **Consola de la demo:** pantalla **Sistema** del admin (`/sistema`). Muestra colas, outbox, mensajes muertos,
+  sagas, circuitos, caché e inyección de fallas.
+- **Demo por consola:** `npm run demo:recuperatorio --workspace=backend -- --docker` recorre los 7 actos de la historia.
 
 ## Alcance del grupo
 
@@ -237,8 +259,9 @@ Resultado al 26/11/2026: **1 alta, justificada**.
 
 ## Limitaciones conocidas
 
-- El backend corre en **una sola instancia**: la última posición de los choferes, las salas de Socket.IO y los contadores
-  de límite de tasa viven en la memoria del proceso (ADR 0005, 0006 y 0008).
+- Con Redis, la posición de los choferes, la caché y las colas ya se comparten entre réplicas (ADR 0016).
+- Todavía en memoria de cada proceso: las salas de Socket.IO (haría falta el adaptador de Redis de Socket.IO) y los
+  contadores de límite de tasa. Por eso el despliegue sigue siendo de una sola instancia.
 - Las rutas por calles dependen del servidor público de OSRM, y el buscador de direcciones, de Photon: servicios
   públicos sin garantías de disponibilidad (con plan B: línea recta y lugares conocidos).
 - La zona de servicio (`SERVICE_AREA_BBOX`, Gran Resistencia) es un rectángulo: incluye algo de campo y de río en las

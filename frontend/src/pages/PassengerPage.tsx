@@ -353,7 +353,13 @@ export function PassengerPage() {
             {VEHICLES[ride.vehicleType ?? 'CAR'].emoji} Viaje en {VEHICLES[ride.vehicleType ?? 'CAR'].label.toLowerCase()}
           </p>
           <RideDetails ride={ride} driverLocation={active ? driverLocation : null} />
-          {ride.status === 'REQUESTED' && (
+          {ride.status === 'REQUESTED' && ride.payment?.status === 'AUTHORIZING' && (
+            <p className="text-sm text-amber-700">
+              Todavía no buscamos chofer: primero se autoriza el pago. Si la pasarela tarda, reintentamos solos; si la
+              rechaza, el viaje se cancela sin cobrarte nada.
+            </p>
+          )}
+          {ride.status === 'REQUESTED' && ride.payment?.status !== 'AUTHORIZING' && (
             <p className="text-sm text-amber-700">
               Buscando {ride.vehicleType === 'MOTORCYCLE' ? 'una moto' : 'un auto'}: se le ofrece al chofer más cercano y,
               si no responde a tiempo, pasa al siguiente. Abrí otra ventana con un chofer conectado para aceptarlo.

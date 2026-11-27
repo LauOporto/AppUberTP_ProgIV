@@ -45,6 +45,11 @@ export class SocketIoRideEventPublisher implements RideEventPublisher {
   offerClosed(driverId: string, event: { offerId: string; rideId: string; reason: OfferClosedReason }): void {
     this.io?.to(rooms.user(driverId)).emit('offer:closed', event);
   }
+
+  /** Aviso directo a UN usuario (p. ej. "tu comprobante está listo", del módulo de notificaciones). */
+  notifyUser(userId: string, event: string, payload: unknown): void {
+    this.io?.to(rooms.user(userId)).emit(event, payload);
+  }
 }
 
 /** Adaptador EN MEMORIA: guarda los eventos en una lista para que los tests verifiquen qué se avisó y a quién. */
@@ -62,5 +67,8 @@ export class InMemoryRideEventPublisher implements RideEventPublisher {
   }
   offerClosed(driverId: string, event: { offerId: string; rideId: string; reason: OfferClosedReason }): void {
     this.events.push({ type: 'offer:closed', payload: { driverId, ...event } });
+  }
+  notifyUser(userId: string, event: string, payload: unknown): void {
+    this.events.push({ type: event, payload: { userId, payload } });
   }
 }

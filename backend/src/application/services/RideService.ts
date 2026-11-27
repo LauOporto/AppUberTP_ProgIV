@@ -140,6 +140,24 @@ export class RideService {
     return { expired: expired.length, dispatched: pending.length };
   }
 
+  /**
+   * El pago del viaje se autorizó (orden StartRideDispatch de la saga): se buscan choferes y se avisa el cambio.
+   * Antes de esto el viaje estaba en REQUESTED con el pago AUTHORIZING y el despachador no le ofrecía a nadie.
+   */
+  async startDispatch(rideId: string): Promise<void> {
+    const participants = await this.queries.findParticipants(rideId);
+    if (!participants) return;
+    await this.publishRide(rideId);
+    await this.dispatchAndNotify(rideId, participants.origin).catch(error =>
+      this.logger.error('Falló el despacho después de autorizar el pago; lo reintenta el barredor', error as Error, 'RideService', { rideId })
+    );
+  }
+
+  /** Avisa por tiempo real el estado actual del viaje (lo usan los manejadores de mensajes). */
+  async publish(rideId: string): Promise<void> {
+    await this.publishRide(rideId);
+  }
+
   // ───────────────────────── Lecturas (con autorización por recurso) ─────────────────────────
 
   async get(actor: Actor, rideId: string): Promise<RideView> {

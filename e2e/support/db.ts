@@ -18,7 +18,7 @@ export async function resetDatabaseState(): Promise<void> {
   try {
     await client.query('BEGIN');
     // TRUNCATE de todas las tablas del ciclo de viaje en una sola sentencia (respeta las FK entre ellas).
-    await client.query('TRUNCATE payments, ride_locations, ride_offers, ride_status_history, rides');
+    await client.query('TRUNCATE outbox, processed_messages, ride_payment_sagas, receipts, payments, ride_locations, ride_offers, ride_status_history, rides');
     await client.query(`UPDATE drivers SET availability = 'OFFLINE', updated_at = now()`);
     await client.query(
       `UPDATE drivers SET approval_status = 'PENDING', updated_at = now()

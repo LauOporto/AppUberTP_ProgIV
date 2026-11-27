@@ -2,16 +2,16 @@ import type { Pool, PoolClient } from 'pg';
 import { VehicleType } from '../../../domain/drivers/vehicle.js';
 import {
   DriverRepository,
+  MessageInbox,
   OfferRepository,
-  PaymentRecord,
-  PaymentRepository,
   RideRepository,
   RideStatusUpdate,
   RideStatusHistoryRepository,
   TransactionalRepositories,
   UnitOfWork
 } from '../../../domain/ports/unitOfWork.js';
-import { FinalFare, NewRide, Ride } from '../../../domain/rides/ride.js';
+import { FinalFare, NewRide, Ride, RidePaymentStatus } from '../../../domain/rides/ride.js';
+import { PgOutboxWriter } from '../../messaging/PgOutbox.js';
 import { NewOffer, OfferStatus, RideOffer } from '../../../domain/rides/offer.js';
 import { RideStatus } from '../../../domain/rides/rideStateMachine.js';
 import { Driver, DriverApprovalStatus, DriverAvailability } from '../../../domain/drivers/driver.js';
@@ -46,12 +46,14 @@ const STATUS_TIMESTAMP_COLUMN: Partial<Record<RideStatus, string>> = {
   COMPLETED: 'completed_at',
   CANCELLED_BY_PASSENGER: 'cancelled_at',
   CANCELLED_BY_DRIVER: 'cancelled_at',
-  CANCELLED_BY_OPERATOR: 'cancelled_at'
+  CANCELLED_BY_OPERATOR: 'cancelled_at',
+  CANCELLED_BY_SYSTEM: 'cancelled_at'
 };
 
 const RIDE_COLUMNS = `
   id, passenger_id, driver_id, status, estimated_distance_meters, estimated_duration_seconds,
-  estimated_fare_cents, version, requested_at, assigned_at, fare_config_id, started_at, vehicle_type`;
+  estimated_fare_cents, version, requested_at, assigned_at, fare_config_id, started_at, vehicle_type,
+  payment_status, dispatch_started_at, origin_address, destination_address`;
 
 interface RideRow {
   id: string;
@@ -67,6 +69,10 @@ interface RideRow {
   fare_config_id: number;
   started_at: Date | null;
   vehicle_type: VehicleType;
+  payment_status: RidePaymentStatus;
+  dispatch_started_at: Date | null;
+  origin_address: string;
+  destination_address: string;
 }
 
 function toRide(row: RideRow): Ride {
@@ -83,7 +89,11 @@ function toRide(row: RideRow): Ride {
     assignedAt: row.assigned_at,
     fareConfigId: row.fare_config_id,
     startedAt: row.started_at,
-    vehicleType: row.vehicle_type
+    vehicleType: row.vehicle_type,
+    paymentStatus: row.payment_status,
+    dispatchStartedAt: row.dispatch_started_at,
+    originAddress: row.origin_address,
+    destinationAddress: row.destination_address
   };
 }
 
@@ -95,8 +105,8 @@ class PgRideRepository implements RideRepository {
       `INSERT INTO rides (passenger_id, status, origin_address, origin_lat, origin_lng,
                           destination_address, destination_lat, destination_lng,
                           estimated_distance_meters, estimated_duration_seconds, estimated_fare_cents,
-                          fare_config_id, requested_at, updated_at, vehicle_type)
-       VALUES ($1, 'REQUESTED', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13)
+                          fare_config_id, requested_at, updated_at, vehicle_type, payment_status)
+       VALUES ($1, 'REQUESTED', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14)
        RETURNING ${RIDE_COLUMNS}`,
       [
         ride.passengerId,
@@ -111,10 +121,22 @@ class PgRideRepository implements RideRepository {
         ride.estimatedFareCents,
         ride.fareConfigId,
         ride.requestedAt,
-        ride.vehicleType
+        ride.vehicleType,
+        ride.paymentStatus
       ]
     );
     return toRide(rows[0]);
+  }
+
+  async setPaymentStatus(rideId: string, status: RidePaymentStatus, amountCents?: number | null): Promise<void> {
+    await this.client.query(
+      'UPDATE rides SET payment_status = $2, payment_amount_cents = COALESCE($3, payment_amount_cents), updated_at = now() WHERE id = $1',
+      [rideId, status, amountCents ?? null]
+    );
+  }
+
+  async markDispatchStarted(rideId: string, at: Date): Promise<void> {
+    await this.client.query('UPDATE rides SET dispatch_started_at = $2 WHERE id = $1', [rideId, at]);
   }
 
   async complete(rideId: string, fare: FinalFare): Promise<Ride> {
@@ -303,15 +325,15 @@ class PgOfferRepository implements OfferRepository {
   }
 }
 
-class PgPaymentRepository implements PaymentRepository {
+class PgMessageInbox implements MessageInbox {
   constructor(private readonly client: PoolClient) {}
 
-  async record(payment: PaymentRecord): Promise<void> {
-    await this.client.query(
-      `INSERT INTO payments (ride_id, passenger_id, amount_cents, status, provider_reference, failure_reason)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [payment.rideId, payment.passengerId, payment.amountCents, payment.status, payment.providerReference, payment.failureReason]
+  async markProcessed(consumer: string, messageId: string): Promise<boolean> {
+    const result = await this.client.query(
+      'INSERT INTO processed_messages (consumer, message_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [consumer, messageId]
     );
+    return result.rowCount === 1;
   }
 }
 
@@ -351,8 +373,9 @@ export class PgUnitOfWork implements UnitOfWork {
           rides: new PgRideRepository(client),
           drivers: new PgDriverRepository(client),
           offers: new PgOfferRepository(client),
-          payments: new PgPaymentRepository(client),
-          rideHistory: new PgRideStatusHistoryRepository(client)
+          rideHistory: new PgRideStatusHistoryRepository(client),
+          outbox: new PgOutboxWriter(client),
+          inbox: new PgMessageInbox(client)
         });
         await client.query('COMMIT');
         return result;

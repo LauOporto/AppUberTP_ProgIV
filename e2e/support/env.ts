@@ -87,5 +87,11 @@ export const BACKEND_ENV: Record<string, string> = {
   LOCATION_MODE: 'optimized',
   // Rutas en línea recta: los E2E no dependen de que el servidor público de OSRM responda.
   ROUTING_PROVIDER: 'straight-line',
-  PLACES_SEARCH_PROVIDER: 'none'
+  PLACES_SEARCH_PROVIDER: 'none',
+  // Sin Redis aunque esté en el .env: colas y caché en memoria. Si este backend usara el Redis de desarrollo,
+  // compartiría las colas con el backend de desarrollo (que tiene OTRA base) y se robarían los mensajes.
+  REDIS_URL: '',
+  // Pasarela simulada dentro del proceso (la saga de cobro corre igual) y relé del outbox rápido.
+  PAYMENT_PROVIDER_URL: '',
+  OUTBOX_POLL_INTERVAL_MS: '100'
 };

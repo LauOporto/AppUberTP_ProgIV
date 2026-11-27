@@ -4,6 +4,7 @@ import { Ride } from '../../domain/rides/ride.js';
 import { RideOffer } from '../../domain/rides/offer.js';
 import { assertTransition, cancellationStatusFor } from '../../domain/rides/rideStateMachine.js';
 import { DomainError } from '../../domain/errors/DomainError.js';
+import { newMessage } from '../../shared/messaging/contracts.js';
 
 export interface CancelRideCommand {
   rideId: string;
@@ -39,7 +40,7 @@ export class CancelRide {
   }
 
   async executeWithDetails({ rideId, actorId, actorRole, reason }: CancelRideCommand): Promise<CancelRideResult> {
-    return this.unitOfWork.run(async ({ rides, drivers, offers, rideHistory }) => {
+    return this.unitOfWork.run(async ({ rides, drivers, offers, rideHistory, outbox }) => {
       // Orden de bloqueo: viaje → chofer (el mismo que AcceptRide; si no, podrían trabarse entre sí).
       const ride = await rides.findByIdForUpdate(rideId);
 
@@ -65,6 +66,8 @@ export class CancelRide {
 
       const closedOffers = await offers.cancelPending(rideId, now);
       await rideHistory.record({ rideId, from: ride.status, to, actorId, actorRole, reason, at: now });
+      // La saga de cobro lo recibe y, si el pago estaba autorizado, libera la retención (compensación).
+      await outbox.add(newMessage('RideCancelled', { rideId, passengerId: ride.passengerId, status: to, reason: reason ?? null }, rideId, null, now));
       return { ride: cancelled, closedOffers };
     });
   }

@@ -10,7 +10,31 @@ export type RideStatus =
   | 'CANCELLED_BY_PASSENGER'
   | 'CANCELLED_BY_DRIVER'
   | 'CANCELLED_BY_OPERATOR'
+  | 'CANCELLED_BY_SYSTEM'
   | 'NO_DRIVERS_AVAILABLE';
+
+/** Estado del cobro del viaje (saga de cobro, ADR 0013). */
+export type RidePaymentStatus =
+  | 'AUTHORIZING'
+  | 'AUTHORIZED'
+  | 'AUTHORIZATION_FAILED'
+  | 'CAPTURE_PENDING'
+  | 'CAPTURED'
+  | 'CAPTURE_FAILED'
+  | 'VOIDED'
+  | 'NOT_REQUIRED';
+
+export interface Receipt {
+  rideId: string;
+  number: number;
+  originAddress: string | null;
+  destinationAddress: string | null;
+  distanceMeters: number | null;
+  durationSeconds: number | null;
+  amountCents: number | null;
+  paymentReference: string | null;
+  issuedAt: string | null;
+}
 
 /** Auto o moto (ADR 0010): el pasajero elige con qué viaja y la oferta solo les llega a choferes con ese vehículo. */
 export type VehicleType = 'CAR' | 'MOTORCYCLE';
@@ -57,7 +81,7 @@ export interface Ride {
   finalDistanceMeters: number | null;
   finalDurationSeconds: number | null;
   fareConfigId: number;
-  payment: { status: 'CAPTURED' | 'FAILED'; amountCents: number } | null;
+  payment: { status: RidePaymentStatus; amountCents: number | null } | null;
   cancellationReason: string | null;
   requestedAt: string;
   assignedAt: string | null;

@@ -20,7 +20,9 @@
     "test:coverage": "vitest run --coverage",
     "simulate": "tsx scripts/simulate-drivers.ts",
     "bench": "tsx scripts/bench.ts",
-    "demo:shutdown": "tsx scripts/demo-shutdown.ts"
+    "demo:shutdown": "tsx scripts/demo-shutdown.ts",
+    "payments:sandbox": "tsx scripts/payment-sandbox.ts",
+    "demo:recuperatorio": "tsx scripts/demo-recuperatorio.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
@@ -30,11 +32,13 @@
     "@opentelemetry/sdk-node": "^0.301.2",
     "@scalar/express-api-reference": "^0.10.17",
     "bcryptjs": "^3.0.3",
+    "bullmq": "^5.81.5",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.3.0",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
+    "ioredis": "^5.11.1",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.23.1",
     "prom-client": "^15.1.3",

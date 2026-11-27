@@ -47,6 +47,7 @@ describe('GET /metrics/prometheus', () => {
       .set(idem())
       .send({ originAddress: 'UTN FRRe', originLocation: UTN, destinationAddress: 'Terminal', destinationLocation: TERMINAL });
     rideId = created.body.data.id;
+    await container.drainMessaging(); // saga de cobro: autorización → despacho de la oferta
     expect((await request(app).post(`/api/v1/rides/${rideId}/accept`).set(auth(driver)).set(idem())).status).toBe(200);
     await request(app).post(`/api/v1/rides/${rideId}/en-route`).set(auth(driver));
     await request(app).post(`/api/v1/rides/${rideId}/start`).set(auth(driver));

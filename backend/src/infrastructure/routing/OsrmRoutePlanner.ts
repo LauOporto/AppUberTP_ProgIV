@@ -2,6 +2,7 @@ import { Coordinates } from '../../domain/rides/fare.js';
 import { PlannedRoute, RoutePlanner } from '../../domain/ports/routePlanner.js';
 import { straightLineRoute } from '../../domain/rides/route.js';
 import { AppLogger } from '../../domain/ports/logger.js';
+import { CallGuard, guardedCall, httpError } from '../resilience/guardedCall.js';
 
 export interface OsrmRoutePlannerOptions {
   /** Raíz del servidor OSRM, p. ej. https://router.project-osrm.org (sin barra final). */
@@ -13,6 +14,11 @@ export interface OsrmRoutePlannerOptions {
   cacheSize?: number;
   /** Inyectable para los tests (por defecto, el fetch global de Node). */
   fetchFn?: typeof fetch;
+  /**
+   * Resiliencia (Tema 7, ADR 0015): timeout, reintentos, Circuit Breaker y Bulkhead. Con el circuito abierto, la
+   * cotización usa la línea recta AL INSTANTE en lugar de esperar el timeout en cada pedido.
+   */
+  guard?: CallGuard;
 }
 
 interface OsrmResponse {
@@ -73,13 +79,14 @@ export class OsrmRoutePlanner implements RoutePlanner {
     const points = `${from.longitude},${from.latitude};${to.longitude},${to.latitude}`;
     const url = `${this.options.baseUrl}/route/v1/driving/${points}?overview=full&geometries=geojson&alternatives=false&steps=false`;
 
-    const response = await this.fetchFn(url, {
-      signal: AbortSignal.timeout(this.options.timeoutMs),
-      headers: { Accept: 'application/json', 'User-Agent': 'utndrive-tp/1.0 (TP Programacion IV)' }
+    const body = await guardedCall('routing', this.options.guard ?? {}, this.options.timeoutMs, async signal => {
+      const response = await this.fetchFn(url, {
+        signal,
+        headers: { Accept: 'application/json', 'User-Agent': 'utndrive-tp/1.0 (TP Programacion IV)' }
+      });
+      if (!response.ok) throw httpError('OSRM', response.status);
+      return (await response.json()) as OsrmResponse;
     });
-    if (!response.ok) throw new Error(`OSRM respondió HTTP ${response.status}`);
-
-    const body = (await response.json()) as OsrmResponse;
     if (body.code !== 'Ok') throw new Error(`OSRM respondió ${body.code ?? 'sin código'}: ${body.message ?? ''}`.trim());
 
     const route = body.routes?.[0];

@@ -14,7 +14,6 @@ import { PgFareConfigRepository } from '../../src/infrastructure/db/postgres/PgF
 import { PgOfferExpiry, PgRideTrackRepository } from '../../src/infrastructure/db/postgres/PgRideTrack.js';
 import { GridLocationIndex } from '../../src/infrastructure/location/GridLocationIndex.js';
 import { InMemoryRideEventPublisher } from '../../src/infrastructure/realtime/SocketIoRideEventPublisher.js';
-import { SimulatedPaymentGateway } from '../../src/infrastructure/external/SimulatedPaymentGateway.js';
 import { FixedClock } from '../../src/infrastructure/time/clocks.js';
 import { createTestPool, insertDriver, insertFareConfig, insertUser, resetDatabase } from '../helpers/postgres.js';
 
@@ -62,7 +61,7 @@ describe('Ofertas que vencen y pasan al siguiente candidato — PostgreSQL', () 
         accept: new AcceptRide(uow, clock),
         reject: new RejectOffer(uow, clock),
         cancel: new CancelRide(uow, clock),
-        advance: new AdvanceRide(uow, clock, fares, new PgRideTrackRepository(pool), new SimulatedPaymentGateway()),
+        advance: new AdvanceRide(uow, clock, fares, new PgRideTrackRepository(pool)),
         dispatch: new DispatchOffers(uow, locations, clock, SETTINGS)
       },
       queries,
@@ -75,15 +74,22 @@ describe('Ofertas que vencen y pasan al siguiente candidato — PostgreSQL', () 
     );
   });
 
+  /**
+   * Pide un viaje y hace lo que haría la saga de cobro con el pago autorizado (orden StartRideDispatch): este
+   * archivo prueba el despacho y el vencimiento de ofertas, no la saga (esa está en tests/integration/paymentSaga.test.ts).
+   */
   async function requestRide() {
     const passengerId = await insertUser(pool, 'PASSENGER');
-    return rides.request({
+    const ride = await rides.request({
       passengerId,
       originAddress: 'UTN FRRe',
       origin: UTN,
       destinationAddress: 'Plaza',
       destination: { latitude: -27.4511, longitude: -58.9868 }
     });
+    await pool.query(`UPDATE rides SET payment_status = 'AUTHORIZED' WHERE id = $1`, [ride.id]);
+    await rides.startDispatch(ride.id);
+    return ride;
   }
 
   const offersOf = async (rideId: string) =>

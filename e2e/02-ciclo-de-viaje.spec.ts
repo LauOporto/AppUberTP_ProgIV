@@ -46,8 +46,13 @@ test('ciclo completo: cotizar, pedir, aceptar, viajar, finalizar y cobrar', asyn
   await expect(estado).toBeVisible();
   await expect(estado).toContainText('Finalizado');
   await expect(pasajera.getByText('Tarifa final')).toBeVisible();
-  await expect(pasajera.getByText('cobrado', { exact: true })).toBeVisible();
-  await expect(pasajera.getByText(/Cobro simulado: cobrado \$/)).toBeVisible();
+  // Saga de cobro (ADR 0013): el viaje cierra al instante y el cobro pasa a "Pagado" cuando la pasarela confirma
+  // (llega por tiempo real, sin recargar). Nunca se muestra "Pagado" antes de que el módulo de cobros lo confirme.
+  const cobro = pasajera.getByTestId('payment-status');
+  await expect(cobro).toHaveAttribute('data-status', 'CAPTURED');
+  await expect(cobro).toContainText('Pagado');
+  await cobro.getByRole('button', { name: 'Ver comprobante' }).click();
+  await expect(pasajera.getByLabel('Comprobante')).toContainText('Comprobante N.º');
 
   // El chofer queda libre para el próximo viaje.
   await expect(chofer.getByText('Estado: disponible')).toBeVisible();

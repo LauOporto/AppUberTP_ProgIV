@@ -38,6 +38,7 @@ export function Navbar() {
           {role === 'DRIVER' && <Item to="/chofer">Panel chofer</Item>}
           {(role === 'OPERATOR' || role === 'ADMIN') && <Item to="/operador">Viajes en curso</Item>}
           {role === 'ADMIN' && <Item to="/admin">Admin</Item>}
+          {role === 'ADMIN' && <Item to="/sistema">Sistema</Item>}
           {(role === 'PASSENGER' || role === 'DRIVER') && <Item to="/historial">Historial</Item>}
           <Item to="/estado">Estado</Item>
         </nav>

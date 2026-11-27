@@ -3,7 +3,8 @@
 > Enunciado §2.5: entidades, invariantes y estados, con diagrama.
 > Código: `backend/src/domain/` (reglas puras, sin Express ni base de datos), casos de uso en
 > `backend/src/application/use-cases/` y esquema en `backend/db/migrations/` (`001_initial_schema.sql`,
-> `002_offers_payments_tracking.sql`).
+> `002_offers_payments_tracking.sql`, ..., `005_payments_saga_outbox.sql`). Los módulos de cobros y notificaciones
+> están en `backend/src/modules/` (ADR 0012).
 
 ## 1. Glosario
 
@@ -36,9 +37,13 @@ La tabla de permisos por endpoint está en el [README](../README.md#roles-y-perm
 |---|---|---|---|---|
 | **User** | `users` | Cuenta de cualquier rol. | Email único sin distinguir mayúsculas. Rol y estado dentro de su lista. La contraseña nunca se guarda en claro. | `users_email_unique ON lower(email)`; `CHECK` de `role` y `status`; bcrypt con costo `BCRYPT_COST` (12). |
 | **Driver** | `drivers` | Perfil de chofer de un `User` (vehículo y su tipo, auto o moto; licencia, habilitación, disponibilidad). | Patente única. Solo recibe ofertas de viajes de su mismo tipo de vehículo (ADR 0010). Solo un chofer `APPROVED` se pone `AVAILABLE` o acepta. Un chofer `BUSY` siempre tiene un viaje activo. | `drivers_plate_unique ON upper(vehicle_plate)`; `CHECK` de estados; `SetDriverAvailability` y `AcceptRide` con la fila bloqueada; `BUSY` solo lo cambian los casos de uso del viaje dentro de la misma transacción. |
-| **Ride** | `rides` | Viaje. Guarda tipo de vehículo, origen y destino (dentro de la zona de servicio), estimación, tarifa final, versión de tarifa y marcas de tiempo por estado. | Un viaje tiene como máximo un chofer. Un chofer y un pasajero tienen como máximo un viaje activo cada uno. Estado y chofer son coherentes. Solo transiciones de la tabla. Montos ≥ 0 y coordenadas en rango. | Bloqueo de la fila (ADR 0004); índices únicos parciales `rides_one_active_per_driver` y `rides_one_active_per_passenger`; `CHECK rides_driver_matches_status`; máquina de estados en código (`rideStateMachine.ts`); `CHECK` de montos y coordenadas. |
+| **Ride** | `rides` | Viaje. Guarda tipo de vehículo, origen y destino (dentro de la zona de servicio), una copia local del estado del cobro (`payment_status`, `payment_amount_cents`, alimentada por eventos), cuándo empezó la búsqueda de chofer (`dispatch_started_at`), estimación, tarifa final, versión de tarifa y marcas de tiempo por estado. | Un viaje tiene como máximo un chofer. Un chofer y un pasajero tienen como máximo un viaje activo cada uno. Estado y chofer son coherentes. Solo transiciones de la tabla. Montos ≥ 0 y coordenadas en rango. | Bloqueo de la fila (ADR 0004); índices únicos parciales `rides_one_active_per_driver` y `rides_one_active_per_passenger`; `CHECK rides_driver_matches_status`; máquina de estados en código (`rideStateMachine.ts`); `CHECK` de montos y coordenadas. |
 | **RideOffer** | `ride_offers` | Oferta de un viaje a un chofer, con vencimiento. | A un chofer no se le ofrece dos veces el mismo viaje. Como máximo una oferta aceptada por viaje. Solo se acepta una oferta `PENDING` y no vencida. `expires_at > offered_at`. | `UNIQUE (ride_id, driver_id)`; `ride_offers_one_accepted_per_ride` (único parcial); `isOfferOpen` con el reloj del servidor sobre la oferta bloqueada; `CHECK`. |
-| **Payment** | `payments` | Cobro simulado de un viaje finalizado. | Un cobro por viaje. Nunca "a medias": `CAPTURED` o `FAILED`, explícito. | `UNIQUE (ride_id)`; se registra en la misma transacción que finaliza el viaje (`AdvanceRide`); `CHECK` de `status` y monto. |
+| **Payment** | `payments` (módulo de cobros) | Cobro de un viaje contra la pasarela: retención del estimado, captura del final o anulación (ADR 0013). | Un cobro por viaje. Estado explícito (`AUTHORIZING`, `AUTHORIZED`, `AUTHORIZATION_FAILED`, `CAPTURED`, `CAPTURE_FAILED`, `VOIDED`; `FAILED` es de los cobros anteriores a la saga). Nunca se cobra dos veces la misma operación. | `UNIQUE (ride_id)`; `CHECK` de `status` y montos; claves de idempotencia por operación en la pasarela; inbox `processed_messages`. **Sin FK** a `rides` ni `users` (ADR 0012). |
+| **RidePaymentSaga** | `ride_payment_sagas` (orquestador) | Estado durable de la saga de cobro de un viaje, con el historial de cada paso. | Una saga por viaje. Solo transiciones de `decideNextStep`. | `PRIMARY KEY (ride_id)`; `CHECK` de `state`; la fila se bloquea (`FOR UPDATE`) al procesar cada evento. |
+| **OutboxMessage** | `outbox` (mensajería) | Comando o evento guardado en la misma transacción que el cambio que lo origina, hasta que el relé lo publica (ADR 0014). | Existe si y solo si se confirmó la transacción que lo creó. Se publica al menos una vez, en orden. | Mismo cliente de la transacción (`PgOutboxWriter`); relé con `FOR UPDATE SKIP LOCKED`; índice parcial `outbox_unpublished`. |
+| **ProcessedMessage** | `processed_messages` (mensajería) | Registro de qué mensaje procesó cada consumidor. | Un mensaje se procesa una sola vez por consumidor. | `PRIMARY KEY (consumer, message_id)`, insertado en la misma transacción que el efecto. |
+| **Receipt** | `receipts` (módulo de notificaciones) | Comprobante del viaje, armado con `RideCompleted` y `PaymentCaptured` (en cualquier orden). | Uno por viaje; se emite solo con el recorrido **y** el cobro confirmados. | `PRIMARY KEY (ride_id)`; `number` serial único; `issued_at` solo se completa con las dos mitades. |
 | **RideLocation** | `ride_locations` | Punto del recorrido del chofer durante un viaje activo. | Solo se agrega (no se edita). Solo se registra si el chofer tiene un viaje activo. | Ningún caso de uso hace `UPDATE`/`DELETE`; `DriverService.reportLocation` escribe solo con viaje activo. Sin política de retención: es la exención del grupo de dos (ver README). |
 | **FareConfig** | `fare_config` | Versión de los parámetros de tarifa de un tipo de vehículo. | Nunca se edita: se inserta una versión nueva. Como máximo una activa por tipo de vehículo. Cada viaje conserva la versión con la que se cotizó y la tarifa final usa la misma. | `fare_config_single_active_per_type` (único parcial sobre `vehicle_type` donde `active`); `activateNew` desactiva y activa en una transacción; `rides.fare_config_id NOT NULL`. |
 | **RideStatusHistory** | `ride_status_history` | Registro de cada transición: desde, hacia, quién, motivo y cuándo. | Solo se inserta. Toda transición queda registrada en la misma transacción que el cambio de estado. | Ningún caso de uso hace `UPDATE`/`DELETE`; cada caso de uso llama a `rideHistory.record` dentro de su unidad de trabajo. |
@@ -46,8 +51,21 @@ La tabla de permisos por endpoint está en el [README](../README.md#roles-y-perm
 Convenciones: montos en **centavos enteros** (nunca `number` con decimales), distancias en metros, duraciones en
 segundos, fechas `timestamptz` en UTC.
 
-La **última posición** de cada chofer disponible no es una entidad persistida: vive en el índice en memoria
-`GridLocationIndex` (ADR 0005) y se reconstruye sola con el próximo reporte de cada chofer.
+La **última posición** de cada chofer disponible no es una entidad persistida: vive en Redis GEO con TTL de 30 s
+(ADR 0016) o, sin Redis, en el índice en memoria `GridLocationIndex` (ADR 0005), y se reconstruye sola con el próximo
+reporte de cada chofer.
+
+**Dueño de cada tabla** (monolito modular, ADR 0012; lo verifica `tests/architecture/modules.test.ts`):
+
+| Dueño | Tablas |
+|---|---|
+| Núcleo de viajes (M5/M6) | `users`, `drivers`, `rides`, `ride_offers`, `ride_locations`, `ride_status_history`, `fare_config`, `idempotency_keys` |
+| Módulo de cobros (M7) | `payments` |
+| Módulo de notificaciones (M8) | `receipts` |
+| Orquestador de la saga | `ride_payment_sagas` |
+| Infraestructura de mensajería | `outbox`, `processed_messages` |
+
+Ninguna tabla de un módulo tiene clave foránea hacia la de otro: se relacionan por id, a través de mensajes.
 
 ## 4. Diagrama entidad-relación
 
@@ -60,7 +78,10 @@ erDiagram
   USERS ||--o{ FARE_CONFIG : "publica (admin)"
   RIDES ||--o{ RIDE_OFFERS : "se ofrece en"
   DRIVERS ||--o{ RIDE_OFFERS : "recibe"
-  RIDES ||--o| PAYMENTS : "se cobra"
+  RIDES ||..o| PAYMENTS : "se cobra (por id, sin FK)"
+  RIDES ||..o| RIDE_PAYMENT_SAGAS : "orquesta el cobro (por id)"
+  RIDES ||..o| RECEIPTS : "comprobante (por id)"
+  RIDES ||..o{ OUTBOX : "correlation_id"
   RIDES ||--o{ RIDE_LOCATIONS : "recorrido"
   DRIVERS ||--o{ RIDE_LOCATIONS : "reporta"
   RIDES ||--o{ RIDE_STATUS_HISTORY : "registra"
@@ -94,7 +115,7 @@ erDiagram
   RIDES {
     uuid id PK
     uuid passenger_id FK
-    uuid driver_id FK "nulo en REQUESTED / NO_DRIVERS_AVAILABLE"
+    uuid driver_id FK "nulo en REQUESTED / NO_DRIVERS_AVAILABLE / CANCELLED_BY_SYSTEM"
     text status
     text vehicle_type "CAR | MOTORCYCLE"
     int estimated_fare_cents
@@ -102,6 +123,9 @@ erDiagram
     int final_distance_meters
     int fare_config_id FK
     int version
+    text payment_status "NOT_REQUIRED | AUTHORIZING | AUTHORIZED | AUTHORIZATION_FAILED | CAPTURE_PENDING | CAPTURED | CAPTURE_FAILED | VOIDED"
+    int payment_amount_cents
+    timestamptz dispatch_started_at
   }
   RIDE_OFFERS {
     uuid id PK
@@ -113,9 +137,40 @@ erDiagram
   }
   PAYMENTS {
     uuid id PK
-    uuid ride_id FK "único"
+    uuid ride_id "único, sin FK"
     int amount_cents
-    text status "CAPTURED | FAILED"
+    int authorized_amount_cents
+    text authorization_reference
+    text status "AUTHORIZING | AUTHORIZED | AUTHORIZATION_FAILED | CAPTURED | CAPTURE_FAILED | VOIDED | FAILED"
+  }
+  RIDE_PAYMENT_SAGAS {
+    uuid ride_id PK
+    text state "AUTHORIZING | AUTHORIZED | CAPTURING | COMPLETED | COMPENSATING | COMPENSATED | CAPTURE_FAILED"
+    bool ride_cancelled
+    int authorized_amount_cents
+    int final_amount_cents
+    jsonb history
+  }
+  OUTBOX {
+    uuid id PK
+    text kind "COMMAND | EVENT"
+    text type
+    jsonb payload
+    text correlation_id "el viaje"
+    uuid causation_id
+    timestamptz published_at "nulo = pendiente"
+  }
+  PROCESSED_MESSAGES {
+    text consumer PK
+    uuid message_id PK
+  }
+  RECEIPTS {
+    uuid ride_id PK
+    bigint number "único"
+    int amount_cents
+    text payment_reference
+    timestamptz issued_at
+    timestamptz notified_at
   }
   RIDE_LOCATIONS {
     bigint id PK
@@ -150,6 +205,7 @@ stateDiagram-v2
   REQUESTED --> NO_DRIVERS_AVAILABLE: SYSTEM (sin candidatos al agotarse el tiempo de búsqueda)
   REQUESTED --> CANCELLED_BY_PASSENGER: PASSENGER dueño
   REQUESTED --> CANCELLED_BY_OPERATOR: OPERATOR, con motivo
+  REQUESTED --> CANCELLED_BY_SYSTEM: SYSTEM (saga: pago no autorizado)
   ASSIGNED --> DRIVER_EN_ROUTE: DRIVER asignado
   ASSIGNED --> CANCELLED_BY_PASSENGER: PASSENGER dueño
   ASSIGNED --> CANCELLED_BY_DRIVER: DRIVER asignado
@@ -164,12 +220,14 @@ stateDiagram-v2
   CANCELLED_BY_PASSENGER --> [*]
   CANCELLED_BY_DRIVER --> [*]
   CANCELLED_BY_OPERATOR --> [*]
+  CANCELLED_BY_SYSTEM --> [*]
   NO_DRIVERS_AVAILABLE --> [*]
 ```
 
 | Desde | Hacia | Quién | Caso de uso | Efectos |
 |---|---|---|---|---|
-| — | REQUESTED | PASSENGER | `RequestRide` | Tarifa estimada recalculada en el servidor; se despacha la primera oferta. |
+| — | REQUESTED | PASSENGER | `RequestRide` | Tarifa estimada recalculada en el servidor; el cobro queda `AUTHORIZING` y se guarda `RideRequested` en el outbox. Recién con la orden `StartRideDispatch` (pago autorizado) se despacha la primera oferta. |
+| REQUESTED | CANCELLED_BY_SYSTEM | SYSTEM | `RideMessageHandlers` (comando `CancelRideForPayment`) | Compensación de la saga: el pago no se autorizó; cobro `AUTHORIZATION_FAILED`; nunca se buscó chofer. |
 | REQUESTED | ASSIGNED | DRIVER habilitado, disponible y con oferta vigente | `AcceptRide` | Chofer → `BUSY`; su oferta → `ACCEPTED`; las demás pendientes → `CANCELLED`. |
 | REQUESTED | NO_DRIVERS_AVAILABLE | SYSTEM | `DispatchOffers` | Se avisa al pasajero (`ride:updated`). |
 | REQUESTED / ASSIGNED / DRIVER_EN_ROUTE | CANCELLED_BY_PASSENGER | PASSENGER dueño | `CancelRide` | Si había chofer → `AVAILABLE`; ofertas pendientes → `CANCELLED`. |
@@ -177,7 +235,7 @@ stateDiagram-v2
 | cualquiera no terminal | CANCELLED_BY_OPERATOR | OPERATOR, motivo obligatorio | `CancelRide` | Si había chofer → `AVAILABLE`; ofertas pendientes → `CANCELLED`. |
 | ASSIGNED | DRIVER_EN_ROUTE | DRIVER asignado | `AdvanceRide` | — |
 | DRIVER_EN_ROUTE | IN_PROGRESS | DRIVER asignado | `AdvanceRide` | Desde acá cuenta la duración real. |
-| IN_PROGRESS | COMPLETED | DRIVER asignado | `AdvanceRide` | Tarifa final con la misma función y versión de tarifa; cobro simulado (`CAPTURED`/`FAILED`); chofer → `AVAILABLE`. |
+| IN_PROGRESS | COMPLETED | DRIVER asignado | `AdvanceRide` | Tarifa final con la misma función y versión de tarifa; chofer → `AVAILABLE`; cobro `CAPTURE_PENDING` y `RideCompleted` en el outbox (la saga pide la captura; `AdvanceRide` ya no llama a la pasarela). |
 
 Decisiones del grupo:
 - `CANCELLED_BY_OPERATOR` no está en la lista del enunciado (§6.2); se agrega para distinguir la cancelación del
@@ -186,7 +244,10 @@ Decisiones del grupo:
 - La cancelación del chofer es terminal (el pasajero tiene que volver a pedir); la reasignación automática no forma
   parte del alcance (es la variante H, que no es la nuestra).
 - Sin candidatos, el viaje no pasa a `NO_DRIVERS_AVAILABLE` en el acto: espera hasta `RIDE_SEARCH_TIMEOUT_SECONDS`
-  (60 s) desde que se pidió, por si aparece un chofer.
+  (60 s) desde que empezó la búsqueda (`dispatch_started_at`, o el pedido si el viaje no tiene saga), por si aparece un
+  chofer.
+- `CANCELLED_BY_SYSTEM` (migración 005) es la compensación de la saga de cobro; cualquier cancelación o
+  `NO_DRIVERS_AVAILABLE` con el pago autorizado dispara la anulación de la retención (ADR 0013).
 
 **Tarifa estimada vs. final.** Las dos usan `calculateFare` con la misma versión de `fare_config`. La estimación usa
 la distancia en línea recta (haversine) y una duración derivada de `averageSpeedKmh`. La final usa la distancia del

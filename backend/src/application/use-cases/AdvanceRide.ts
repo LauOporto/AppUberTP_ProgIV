@@ -2,11 +2,11 @@ import { UnitOfWork } from '../../domain/ports/unitOfWork.js';
 import { Clock } from '../../domain/ports/clock.js';
 import { FareConfigRepository, fareParamsOf } from '../../domain/ports/fareConfigRepository.js';
 import { RideTrackRepository } from '../../domain/ports/rideTrack.js';
-import { PaymentGateway } from '../../domain/ports/paymentGateway.js';
 import { Ride } from '../../domain/rides/ride.js';
 import { calculateFare } from '../../domain/rides/fare.js';
 import { assertTransition } from '../../domain/rides/rideStateMachine.js';
 import { DomainError } from '../../domain/errors/DomainError.js';
+import { newMessage } from '../../shared/messaging/contracts.js';
 
 export type DriverStep = 'DRIVER_EN_ROUTE' | 'IN_PROGRESS' | 'COMPLETED';
 
@@ -18,21 +18,21 @@ export type DriverStep = 'DRIVER_EN_ROUTE' | 'IN_PROGRESS' | 'COMPLETED';
  *   la distancia sale del recorrido registrado (si hay al menos dos puntos; si no, se usa la estimada) y la
  *   duración, del tiempo real entre el inicio y el fin. Esa es la explicación de la diferencia con la estimación.
  * - Si la distancia real supera el máximo permitido, se cobra el máximo: el viaje ya ocurrió y no se puede rechazar.
- * - Cobro simulado detrás del puerto PaymentGateway. Si el proveedor falla, el viaje igual finaliza y el cobro queda
- *   registrado como FAILED (un estado explícito, nunca "a medias"). La restricción UNIQUE(ride_id) de payments
- *   impide registrar dos cobros del mismo viaje.
+ * - El viaje YA NO COBRA (antes llamaba al proveedor de pagos dentro de esta transacción, con el viaje y el chofer
+ *   bloqueados mientras esperaba la red, y un defecto en el cobro podía impedir cerrar el viaje: el caso de la
+ *   pregunta 1 del parcial). Ahora guarda el evento RideCompleted en el outbox, en la misma transacción, y responde.
+ *   La saga pide el cobro al módulo de cobros; el pasajero ve "cobro pendiente" hasta que se confirma (ADR 0012-0014).
  */
 export class AdvanceRide {
   constructor(
     private readonly unitOfWork: UnitOfWork,
     private readonly clock: Clock,
     private readonly fareConfigs: FareConfigRepository,
-    private readonly track: RideTrackRepository,
-    private readonly payments: PaymentGateway
+    private readonly track: RideTrackRepository
   ) {}
 
   async execute({ rideId, driverId, to }: { rideId: string; driverId: string; to: DriverStep }): Promise<Ride> {
-    return this.unitOfWork.run(async ({ rides, drivers, payments, rideHistory }) => {
+    return this.unitOfWork.run(async ({ rides, drivers, rideHistory, outbox }) => {
       const ride = await rides.findByIdForUpdate(rideId);
       // Autorización por recurso: solo el chofer asignado. Para cualquier otro, el viaje "no existe".
       if (!ride || ride.driverId !== driverId) {
@@ -67,31 +67,26 @@ export class AdvanceRide {
       await drivers.setAvailability(driverId, 'AVAILABLE');
       await rideHistory.record({ rideId, from: ride.status, to, actorId: driverId, actorRole: 'DRIVER', at: now });
 
-      try {
-        const charge = await this.payments.charge({
+      // Con saga: el cobro queda PENDIENTE (nunca se muestra como pagado antes de que el módulo de cobros confirme).
+      if (ride.paymentStatus === 'AUTHORIZED') await rides.setPaymentStatus(rideId, 'CAPTURE_PENDING', fare.totalCents);
+      await outbox.add(
+        newMessage(
+          'RideCompleted',
+          {
+            rideId,
+            passengerId: ride.passengerId,
+            finalFareCents: fare.totalCents,
+            distanceMeters,
+            durationSeconds,
+            originAddress: ride.originAddress ?? '',
+            destinationAddress: ride.destinationAddress ?? '',
+            completedAt: now.toISOString()
+          },
           rideId,
-          passengerId: ride.passengerId,
-          amountCents: fare.totalCents,
-          idempotencyKey: `ride-${rideId}`
-        });
-        await payments.record({
-          rideId,
-          passengerId: ride.passengerId,
-          amountCents: fare.totalCents,
-          status: 'CAPTURED',
-          providerReference: charge.reference,
-          failureReason: null
-        });
-      } catch (error) {
-        await payments.record({
-          rideId,
-          passengerId: ride.passengerId,
-          amountCents: fare.totalCents,
-          status: 'FAILED',
-          providerReference: null,
-          failureReason: error instanceof Error ? error.message.slice(0, 200) : 'Error desconocido del proveedor'
-        });
-      }
+          null,
+          now
+        )
+      );
       return completed;
     });
   }

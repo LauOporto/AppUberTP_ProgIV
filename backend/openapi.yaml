@@ -106,6 +106,8 @@ tags:
   - name: Chofer
   - name: Operador
   - name: Administración
+  - name: Sistema
+    description: Panel de la demo del recuperatorio (solo ADMIN). No hace falta para operar la plataforma.
 
 paths:
   # ───────────────────────────── Operación ─────────────────────────────
@@ -656,6 +658,37 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/RideNotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/rides/{rideId}/receipt:
+    get:
+      tags: [Viajes]
+      summary: Comprobante del viaje (módulo de notificaciones)
+      description: |
+        Misma autorización por recurso que `GET /rides/{rideId}` (pasajero dueño, chofer asignado, operador y admin;
+        cualquier otro recibe 404). El comprobante lo emite el módulo de notificaciones cuando tiene el recorrido
+        (`RideCompleted`) y el cobro confirmado (`PaymentCaptured`); mientras tanto responde 404 con
+        "El comprobante todavía no se emitió (el cobro está pendiente)". Al emitirse, el pasajero recibe el evento de
+        tiempo real `receipt:issued` (ADR 0012-0014).
+      operationId: getRideReceipt
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Comprobante emitido.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: '#/components/schemas/Receipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`RIDE_NOT_FOUND` (el viaje no existe o no es tuyo) o `NOT_FOUND` (el comprobante todavía no se emitió).'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/v1/rides/{rideId}/accept:
     post:
       tags: [Viajes]
@@ -804,7 +837,8 @@ paths:
       summary: Cancelar un viaje
       description: |
         Roles: `PASSENGER` dueño, `DRIVER` asignado u `OPERATOR` (el `ADMIN` no cancela por esta ruta). El estado final
-        depende de quién cancela: `CANCELLED_BY_PASSENGER`, `CANCELLED_BY_DRIVER` o `CANCELLED_BY_OPERATOR`.
+        depende de quién cancela: `CANCELLED_BY_PASSENGER`, `CANCELLED_BY_DRIVER` o `CANCELLED_BY_OPERATOR`
+        (`CANCELLED_BY_SYSTEM` lo pone solo la saga de cobro). Si el pago estaba autorizado, la saga libera la retención.
         El **operador tiene que indicar `reason`** (400 si falta); para pasajero y chofer es opcional. Con el pasajero a
         bordo (`IN_PROGRESS`) solo el operador puede cancelar. Si había chofer, vuelve a `AVAILABLE`; las ofertas
         pendientes se cierran (`offer:closed` con `RIDE_CANCELLED`).
@@ -1135,6 +1169,160 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
         '422': { $ref: '#/components/responses/IdempotencyKeyReused' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/admin/system:
+    get:
+      tags: [Sistema]
+      summary: Estado del sistema (panel de la demo del recuperatorio)
+      description: |
+        Rol: `ADMIN`. Estado en vivo de lo que implementan los temas del recuperatorio: colas por consumidor, outbox,
+        mensajes muertos y últimas entregas (ADR 0014); Circuit Breakers, Bulkheads y fallas inyectadas (ADR 0015);
+        caché y Redis (ADR 0016); pasarela y cobros recientes; sagas recientes (ADR 0013); tablero de actividad. Si una
+        dependencia no responde, su sección trae `{ error }` en lugar de fallar todo el pedido.
+      operationId: getSystemOverview
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/admin/system/rides/{rideId}:
+    get:
+      tags: [Sistema]
+      summary: Línea de tiempo de un viaje en todos los módulos
+      description: 'Rol: `ADMIN`. Pasos de la saga, mensajes del outbox (con `causationId`), entregas por consumidor, cobro y comprobante.'
+      operationId: getSystemRideTimeline
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404':
+          description: '`RIDE_NOT_FOUND`: no hay mensajes para ese viaje.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  /api/v1/admin/system/chaos:
+    post:
+      tags: [Sistema]
+      summary: Inyectar una falla en una dependencia
+      description: 'Rol: `ADMIN`. Solo con `CHAOS_ENABLED` (por defecto, fuera de producción). La falla se aplica dentro de la llamada protegida: el timeout, el breaker y las métricas la ven como real. `delayMs: 0` y `failRate: 0` la quitan.'
+      operationId: setChaos
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target]
+              properties:
+                target: { type: string, enum: [routing, places, payments, redis, notifications] }
+                delayMs: { type: integer, minimum: 0, maximum: 20000, default: 0 }
+                failRate: { type: number, minimum: 0, maximum: 1, default: 0 }
+            example: { target: routing, delayMs: 12000, failRate: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+    delete:
+      tags: [Sistema]
+      summary: Quitar todas las fallas inyectadas
+      description: 'Rol: `ADMIN`.'
+      operationId: clearChaos
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/admin/system/resilience/protection:
+    post:
+      tags: [Sistema]
+      summary: Activar o desactivar las protecciones de resiliencia
+      description: 'Rol: `ADMIN`. `{ enabled }`. Desactivadas, las llamadas a dependencias van sin timeout, reintentos, breaker ni bulkhead: existe solo para comparar en la demo.'
+      operationId: setResilienceProtection
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnabledFlag' }
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/admin/system/resilience/reset:
+    post:
+      tags: [Sistema]
+      summary: Cerrar todos los circuitos
+      description: 'Rol: `ADMIN`.'
+      operationId: resetCircuits
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/admin/system/payments/decline:
+    post:
+      tags: [Sistema]
+      summary: Hacer que la pasarela rechace las autorizaciones
+      description: 'Rol: `ADMIN`. `{ enabled }`. Simula "tarjeta rechazada" (402) para demostrar la compensación de la saga.'
+      operationId: setPaymentDeclineMode
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnabledFlag' }
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/admin/system/dead-letters/{consumer}/{jobId}/retry:
+    post:
+      tags: [Sistema]
+      summary: Reintentar un mensaje muerto
+      description: 'Rol: `ADMIN`. Vuelve a encolar un mensaje que agotó sus reintentos.'
+      operationId: retryDeadLetter
+      parameters:
+        - { name: consumer, in: path, required: true, schema: { type: string, enum: [payments, rides, saga, receipts, activity] } }
+        - { name: jobId, in: path, required: true, schema: { type: string, pattern: '^[\w-]+$', maxLength: 200 } }
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404':
+          description: 'El mensaje no está en la cola de mensajes muertos.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  /api/v1/admin/system/sagas/{rideId}/retry-capture:
+    post:
+      tags: [Sistema]
+      summary: Reintentar un cobro en CAPTURE_FAILED
+      description: 'Rol: `ADMIN` (soporte). Vuelve a pedir la captura con la MISMA clave de idempotencia: nunca cobra dos veces.'
+      operationId: retrySagaCapture
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '409':
+          description: '`INVALID_RIDE_TRANSITION`: el cobro de ese viaje no está pendiente de reintento.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
 
 components:
   securitySchemes:
@@ -1196,6 +1384,16 @@ components:
       schema: { type: integer }
 
   responses:
+    SystemOk:
+      description: Estado actual (estructura libre, ver docs/api.md).
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, data]
+            properties:
+              success: { type: boolean, enum: [true] }
+              data: { type: object, additionalProperties: true }
     BadRequest:
       description: |
         Entrada inválida. `VALIDATION_ERROR` (con `invalidParams`: campo no declarado, tipo, rango o formato),
@@ -1356,10 +1554,40 @@ components:
         - CANCELLED_BY_PASSENGER
         - CANCELLED_BY_DRIVER
         - CANCELLED_BY_OPERATOR
+        - CANCELLED_BY_SYSTEM
         - NO_DRIVERS_AVAILABLE
     UserRole:
       type: string
       enum: [PASSENGER, DRIVER, OPERATOR, ADMIN]
+    RidePaymentStatus:
+      type: string
+      description: |
+        Estado del cobro según la saga (ADR 0013). `AUTHORIZING`: se retiene el estimado y todavía no se busca chofer.
+        `AUTHORIZED`: retenido. `AUTHORIZATION_FAILED`: rechazado o pasarela caída (el viaje queda `CANCELLED_BY_SYSTEM`).
+        `CAPTURE_PENDING`: el viaje terminó y se está cobrando. `CAPTURED`: cobrado. `CAPTURE_FAILED`: en revisión, nunca
+        "pagado". `VOIDED`: retención liberada.
+      enum: [AUTHORIZING, AUTHORIZED, AUTHORIZATION_FAILED, CAPTURE_PENDING, CAPTURED, CAPTURE_FAILED, VOIDED]
+    Receipt:
+      type: object
+      required: [rideId, number, passengerId, amountCents, paymentReference, issuedAt]
+      properties:
+        rideId: { type: string, format: uuid }
+        number: { type: integer, description: Número correlativo del comprobante }
+        passengerId: { type: string, format: uuid }
+        originAddress: { type: string, nullable: true }
+        destinationAddress: { type: string, nullable: true }
+        distanceMeters: { type: integer, nullable: true }
+        durationSeconds: { type: integer, nullable: true }
+        amountCents: { type: integer, nullable: true, description: Importe COBRADO (puede diferir del estimado) }
+        paymentReference: { type: string, nullable: true }
+        issuedAt: { type: string, format: date-time, nullable: true }
+        notifiedAt: { type: string, format: date-time, nullable: true }
+    EnabledFlag:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
     DriverApprovalStatus:
       type: string
       enum: [PENDING, APPROVED, SUSPENDED]
@@ -1545,10 +1773,11 @@ components:
         payment:
           type: object
           nullable: true
+          description: 'null en viajes anteriores a la saga de cobro. Cambia DESPUÉS de la respuesta (mensajes asíncronos): llega por `ride:updated`.'
           required: [status, amountCents]
           properties:
-            status: { type: string, enum: [CAPTURED, FAILED] }
-            amountCents: { type: integer }
+            status: { $ref: '#/components/schemas/RidePaymentStatus' }
+            amountCents: { type: integer, nullable: true, description: 'Retenido (AUTHORIZED) o cobrado (CAPTURED).' }
         cancellationReason: { type: string, nullable: true }
         requestedAt: { type: string, format: date-time }
         assignedAt: { type: string, format: date-time, nullable: true }

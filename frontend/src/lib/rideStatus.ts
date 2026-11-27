@@ -9,6 +9,7 @@ export const STATUS_LABELS: Record<RideStatus, string> = {
   CANCELLED_BY_PASSENGER: 'Cancelado por el pasajero',
   CANCELLED_BY_DRIVER: 'Cancelado por el chofer',
   CANCELLED_BY_OPERATOR: 'Cancelado por soporte',
+  CANCELLED_BY_SYSTEM: 'Cancelado: pago no autorizado',
   NO_DRIVERS_AVAILABLE: 'Sin choferes disponibles'
 };
 

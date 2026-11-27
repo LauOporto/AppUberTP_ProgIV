@@ -10,6 +10,7 @@ const STYLES: Record<RideStatus, string> = {
   CANCELLED_BY_PASSENGER: 'bg-rose-100 text-rose-800 border-rose-300',
   CANCELLED_BY_DRIVER: 'bg-rose-100 text-rose-800 border-rose-300',
   CANCELLED_BY_OPERATOR: 'bg-rose-100 text-rose-800 border-rose-300',
+  CANCELLED_BY_SYSTEM: 'bg-rose-100 text-rose-800 border-rose-300',
   NO_DRIVERS_AVAILABLE: 'bg-slate-200 text-slate-700 border-slate-300'
 };
 

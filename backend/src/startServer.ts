@@ -32,6 +32,10 @@ export async function startServer(requestListener: RequestListener = app): Promi
   // Vence ofertas aunque ningún cliente esté conectado (§6.5).
   container.offerSweeper.start();
 
+  // Mensajería (ADR 0014): consumidores de las colas + relé del outbox. Lo que quedó en el outbox de una corrida
+  // anterior (el proceso se cayó, Redis no estaba) se publica ahora.
+  await container.startMessaging({ relay: true });
+
   // Borra las claves de idempotencia vencidas (24 h). No es necesario para que la idempotencia funcione (una clave
   // vencida se puede volver a tomar igual): solo evita que la tabla crezca sin límite.
   const purgeIdempotencyKeys = setInterval(() => {
@@ -52,6 +56,9 @@ export async function startServer(requestListener: RequestListener = app): Promi
       // El barredor primero: termina su ciclo en curso antes de que se cierre la base que usa.
       { name: 'barredor de ofertas', close: () => container.offerSweeper.stop() },
       { name: 'limpieza de claves de idempotencia', close: async () => clearInterval(purgeIdempotencyKeys) },
+      // Antes que la base: el relé termina su lote y los consumidores su mensaje en curso (lo no confirmado vuelve a la cola).
+      { name: 'mensajería (relé del outbox y colas)', close: () => container.stopMessaging() },
+      { name: 'Redis', close: async () => void (await container.redis?.quit().catch(() => container.redis?.disconnect())) },
       { name: 'pool de PostgreSQL', close: () => container.pool.end() },
       { name: 'monitor del event loop', close: () => runtimeMetrics.stop() },
       // Último: así también se exportan las trazas de lo que pasó durante el apagado. No-op si están deshabilitadas.
@@ -74,6 +81,10 @@ export async function startServer(requestListener: RequestListener = app): Promi
   logger.info(`Vivo: /health · Listo: /ready · Métricas: /metrics`, 'Bootstrap');
   logger.info(
     `Ofertas: vencen a los ${config.dispatch.offerTimeoutMs / 1000} s, ${config.dispatch.offersPerWave} por tanda · índice de ubicaciones: ${config.location.mode}`,
+    'Bootstrap'
+  );
+  logger.info(
+    `Redis: ${config.redis.url ? 'sí (caché, posiciones con TTL y colas BullMQ)' : 'no (todo en memoria)'} · pagos: ${container.paymentProvider.name} · inyección de fallas: ${config.chaos.enabled ? 'habilitada' : 'deshabilitada'}`,
     'Bootstrap'
   );
 
