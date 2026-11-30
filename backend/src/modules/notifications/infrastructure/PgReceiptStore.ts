@@ -1,18 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
-
-export interface Receipt {
-  rideId: string;
-  number: number;
-  passengerId: string;
-  originAddress: string | null;
-  destinationAddress: string | null;
-  distanceMeters: number | null;
-  durationSeconds: number | null;
-  amountCents: number | null;
-  paymentReference: string | null;
-  issuedAt: string | null;
-  notifiedAt: string | null;
-}
+import { Receipt, ReceiptStore } from '../application/ports.js';
 
 interface ReceiptRow {
   ride_id: string;
@@ -43,15 +30,15 @@ const toReceipt = (row: ReceiptRow): Receipt => ({
 });
 
 /** Única clase que toca la tabla `receipts` (módulo de notificaciones). */
-export class PgReceiptStore {
+export class PgReceiptStore implements ReceiptStore {
   constructor(private readonly pool: Pool) {}
 
   /** Guarda lo que trae RideCompleted. Si el cobro llegó antes, ya existe la fila: se completa. */
   async mergeTrip(
-    client: PoolClient,
+    client: PoolClient | null,
     trip: { rideId: string; passengerId: string; originAddress: string; destinationAddress: string; distanceMeters: number; durationSeconds: number; amountCents: number }
   ): Promise<Receipt> {
-    const { rows } = await client.query<ReceiptRow>(
+    const { rows } = await (client ?? this.pool).query<ReceiptRow>(
       `INSERT INTO receipts (ride_id, passenger_id, origin_address, destination_address, distance_meters, duration_seconds, amount_cents)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (ride_id) DO UPDATE SET
@@ -65,8 +52,8 @@ export class PgReceiptStore {
   }
 
   /** Guarda lo que trae PaymentCaptured (el importe cobrado manda sobre el de la tarifa). */
-  async mergePayment(client: PoolClient, payment: { rideId: string; passengerId: string; amountCents: number; reference: string }): Promise<Receipt> {
-    const { rows } = await client.query<ReceiptRow>(
+  async mergePayment(client: PoolClient | null, payment: { rideId: string; passengerId: string; amountCents: number; reference: string }): Promise<Receipt> {
+    const { rows } = await (client ?? this.pool).query<ReceiptRow>(
       `INSERT INTO receipts (ride_id, passenger_id, amount_cents, payment_reference)
        VALUES ($1, $2, $3, $4)
        ON CONFLICT (ride_id) DO UPDATE SET amount_cents = EXCLUDED.amount_cents, payment_reference = EXCLUDED.payment_reference
@@ -76,8 +63,8 @@ export class PgReceiptStore {
     return toReceipt(rows[0]);
   }
 
-  async markIssued(client: PoolClient, rideId: string): Promise<void> {
-    await client.query('UPDATE receipts SET issued_at = COALESCE(issued_at, now()) WHERE ride_id = $1', [rideId]);
+  async markIssued(client: PoolClient | null, rideId: string): Promise<void> {
+    await (client ?? this.pool).query('UPDATE receipts SET issued_at = COALESCE(issued_at, now()) WHERE ride_id = $1', [rideId]);
   }
 
   async markNotified(rideId: string): Promise<void> {

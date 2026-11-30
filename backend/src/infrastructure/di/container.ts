@@ -30,7 +30,8 @@ import { InMemoryCache, RedisCache } from '../cache/caches.js';
 import { CacheMetrics, CachedFareConfigRepository } from '../cache/CachedFareConfigRepository.js';
 import { InMemoryMessageBus, MessagingSettings } from '../messaging/InMemoryMessageBus.js';
 import { BullMqMessageBus } from '../messaging/BullMqMessageBus.js';
-import { OutboxRelay } from '../messaging/PgOutbox.js';
+import { OutboxRelay, PgOutboxWriter } from '../messaging/PgOutbox.js';
+import { PgInbox } from '../messaging/PgInbox.js';
 import { DriverLocationIndex } from '../../domain/ports/driverLocationIndex.js';
 import { IdempotencyStore } from '../../domain/ports/idempotencyStore.js';
 import { RideEventPublisher } from '../../domain/ports/rideEvents.js';
@@ -56,8 +57,8 @@ import { DispatchOffers } from '../../application/use-cases/DispatchOffers.js';
 import { SetDriverAvailability } from '../../application/use-cases/SetDriverAvailability.js';
 import { RideMessageHandlers } from '../../application/messaging/RideMessageHandlers.js';
 import { RidePaymentSaga } from '../sagas/RidePaymentSaga.js';
-import { createPaymentsModule, HttpPaymentProvider, PaymentProvider, SimulatedPaymentProvider } from '../../modules/payments/index.js';
-import { createNotificationsModule } from '../../modules/notifications/index.js';
+import { createPaymentsModule, HttpPaymentProvider, PaymentProvider, PgPaymentStore, SimulatedPaymentProvider } from '../../modules/payments/index.js';
+import { createNotificationsModule, PgReceiptStore } from '../../modules/notifications/index.js';
 
 /**
  * COMPOSICIÓN (Bloque 2): el único archivo que conoce los adaptadores concretos y los inyecta en la aplicación.
@@ -211,9 +212,21 @@ class Container {
         guard: { policy: this.paymentsPolicy, chaos: this.chaos }
       })
     : new SimulatedPaymentProvider({ policy: this.paymentsPolicy, chaos: this.chaos });
-  readonly payments = createPaymentsModule({ pool: this.pool, provider: this.paymentProvider, logger });
+  /** Inbox de los consumidores de los módulos: cada uno registra los mensajes que ya procesó (ADR 0014). */
+  readonly inbox = new PgInbox(this.pool);
+  readonly payments = createPaymentsModule({
+    store: new PgPaymentStore(this.pool),
+    messaging: {
+      processOnce: (messageId, work) => this.inbox.processOnce('payments', messageId, work),
+      wasProcessed: messageId => this.inbox.wasProcessed('payments', messageId),
+      outbox: client => new PgOutboxWriter(client)
+    },
+    provider: this.paymentProvider,
+    logger
+  });
   readonly notifications = createNotificationsModule({
-    pool: this.pool,
+    receipts: new PgReceiptStore(this.pool),
+    inbox: this.inbox,
     notifier: this.events,
     chaos: this.chaos,
     logger,

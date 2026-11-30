@@ -1,13 +1,14 @@
-import type { Pool, PoolClient } from 'pg';
+import type { PoolClient } from 'pg';
 import { Counter, type Registry } from 'prom-client';
 import { AppLogger } from '../../domain/ports/logger.js';
 import { MessageBus } from '../../shared/messaging/bus.js';
 import { EVENT_TYPES, EventType, MessageEnvelope } from '../../shared/messaging/contracts.js';
-import { PgInbox } from '../../infrastructure/messaging/PgInbox.js';
 import { ChaosMonkey } from '../../infrastructure/resilience/chaos.js';
-import { PgReceiptStore, Receipt } from './infrastructure/PgReceiptStore.js';
+import { Receipt, ReceiptsInbox, ReceiptStore } from './application/ports.js';
 
-export type { Receipt } from './infrastructure/PgReceiptStore.js';
+export type { Receipt, ReceiptStore, ReceiptsInbox } from './application/ports.js';
+export { PgReceiptStore } from './infrastructure/PgReceiptStore.js';
+export { InMemoryReceiptStore } from './infrastructure/InMemoryReceiptStore.js';
 
 export interface UserNotifier {
   notifyUser(userId: string, event: string, payload: unknown): void;
@@ -22,6 +23,9 @@ export interface UserNotifier {
  * - Comprobante: necesita RideCompleted (recorrido) y PaymentCaptured (cobro). Pueden llegar en cualquier orden
  *   (son colas distintas): cada uno guarda su parte, y el que completa el par lo emite y avisa al pasajero.
  * - Tablero de actividad: cuenta los eventos de negocio (otro suscriptor más de los mismos eventos).
+ *
+ * El módulo NO crea sus adaptadores (comprobantes, inbox, notificador): los recibe de la composición
+ * (infrastructure/di/container.ts), el único lugar que elige entre PostgreSQL y memoria (§4.2).
  */
 export interface NotificationsModule {
   registerHandlers(bus: MessageBus): void;
@@ -30,14 +34,14 @@ export interface NotificationsModule {
 }
 
 export function createNotificationsModule(deps: {
-  pool: Pool;
+  receipts: ReceiptStore;
+  inbox: ReceiptsInbox;
   notifier: UserNotifier;
   chaos: ChaosMonkey;
   logger: AppLogger;
   registry: Registry;
 }): NotificationsModule {
-  const receipts = new PgReceiptStore(deps.pool);
-  const inbox = new PgInbox(deps.pool);
+  const { receipts, inbox } = deps;
   const counts = new Map<EventType, number>(EVENT_TYPES.map(type => [type, 0]));
   const activityCounter = new Counter({
     name: 'utndrive_activity_events_total',
