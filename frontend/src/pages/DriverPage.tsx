@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Map as MapIcon, Navigation, Power, Inbox, X, Radio, ShieldAlert } from 'lucide-react';
+import { Power, ShieldAlert, X, MapPin, Send } from 'lucide-react';
 import type { Coordinates, DriverSummary, Offer, Ride } from '../types';
 import { PLACES, formatCoords, jitter } from '../lib/places';
 import { SERVICE_AREA, advanceAlong } from '../lib/geo';
 import { routeService } from '../services/routeService';
 import { useRoute } from '../hooks/useRoute';
 import { RideMap, type MapMarker, type MapRoute } from '../components/map/RideMap';
-import { formatCents, formatMeters, formatSeconds, formatTime } from '../lib/format';
+import { formatCents, formatTime } from '../lib/format';
 import { isActive, rideService } from '../services/rideService';
 import { driverService } from '../services/driverService';
 import { parseApiError, type ApiErrorInfo } from '../services/api';
@@ -14,7 +14,11 @@ import { usePolling } from '../hooks/usePolling';
 import { useRideChannel, useSocketEvent } from '../hooks/useRealtime';
 import { RideDetails } from '../components/ride/RideDetails';
 import { VEHICLES } from '../lib/vehicles';
-import { Button, Card, Empty, ErrorAlert, inputClass } from '../components/common/ui';
+import { playOfferAlert } from '../lib/alert';
+import { Button, Empty, ErrorAlert, LiveDot, inputClass } from '../components/common/ui';
+import { MapStage, SheetDivider } from '../components/common/MapStage';
+import { SwipeButton } from '../components/common/SwipeButton';
+import { OfferRequest } from '../components/driver/OfferRequest';
 
 /** Cada cuánto se reporta la ubicación en modo automático (§6.4 sugiere 2 a 5 s). */
 const LOCATION_EVERY_MS = 3000;
@@ -31,15 +35,12 @@ const NEXT_STEP: Partial<Record<Ride['status'], Step>> = {
   IN_PROGRESS: { action: 'complete', label: 'Finalizar viaje' }
 };
 
-function Countdown({ until }: { until: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, []);
-  const left = Math.max(0, Math.ceil((new Date(until).getTime() - now) / 1000));
-  return <span className={`font-mono font-semibold ${left <= 5 ? 'text-rose-600' : 'text-slate-700'}`}>{left}s</span>;
-}
+/** Qué tiene que hacer el chofer ahora, en una frase (encabezado del panel). */
+const TRIP_HEADLINE: Partial<Record<Ride['status'], string>> = {
+  ASSIGNED: 'Andá a buscar al pasajero',
+  DRIVER_EN_ROUTE: 'Estás yendo al punto de retiro',
+  IN_PROGRESS: 'Llevando al pasajero a destino'
+};
 
 export function DriverPage() {
   const [me, setMe] = useState<DriverSummary | null>(null);
@@ -52,6 +53,7 @@ export function DriverPage() {
   const [error, setError] = useState<ApiErrorInfo | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelOpen, setCancelOpen] = useState(false);
   // Lo que le falta recorrer al auto simulado (hasta el pasajero o hasta el destino), para dibujarlo en el mapa.
   const [legPath, setLegPath] = useState<Coordinates[] | null>(null);
   // Cambia para volver a encuadrar el mapa en el auto (al elegir un lugar de la lista).
@@ -98,6 +100,22 @@ export function DriverPage() {
     const reasons: Record<string, string> = { EXPIRED: 'venció', TAKEN: 'la tomó otro chofer', RIDE_CANCELLED: 'el pasajero canceló' };
     setNotice(`Una oferta se cerró: ${reasons[event.reason] ?? event.reason}.`);
   });
+
+  // El aviso se va solo a los 6 s.
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  // Sonido y vibración cuando aparece una oferta que el chofer todavía no vio.
+  const seenOffers = useRef(new Set<string>());
+  const currentOffer = active ? undefined : offers[0];
+  useEffect(() => {
+    if (!currentOffer || seenOffers.current.has(currentOffer.id)) return;
+    seenOffers.current.add(currentOffer.id);
+    playOfferAlert();
+  }, [currentOffer]);
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
@@ -199,11 +217,13 @@ export function DriverPage() {
       if (!ride) return;
       setInitialRide(await rideService.cancel(ride.id, cancelReason));
       setCancelReason('');
+      setCancelOpen(false);
       setMe(await driverService.me());
     });
 
   const next = active && ride ? NEXT_STEP[ride.status] : undefined;
   const availabilityLabel = { OFFLINE: 'fuera de línea', AVAILABLE: 'disponible', BUSY: 'en un viaje' } as const;
+  const vehicle = VEHICLES[me?.vehicleType ?? 'CAR'];
 
   /** Tocar el mapa sin viaje en curso: el auto se "teletransporta" ahí (y lo reporta si está conectado). */
   const moveTo = (c: Coordinates) => {
@@ -247,184 +267,265 @@ export function DriverPage() {
     fitKey = `offers:${offers.map(o => o.id).join(',')}`;
   }
 
+  const headline = active && ride ? (TRIP_HEADLINE[ride.status] ?? 'Viaje en curso') : me?.availability === 'AVAILABLE' ? 'Buscando viajes' : 'Estás fuera de línea';
+
+  const map = (
+    <RideMap
+      markers={markers}
+      routes={routes}
+      onPick={active ? undefined : moveTo}
+      onOutside={() => setMapNotice(`Fuera de la zona de servicio (${SERVICE_AREA.name}).`)}
+      fitPoints={fitPoints}
+      fitKey={fitKey}
+      className="h-full"
+      sheetSide
+    />
+  );
+
   return (
-    <div className="space-y-4">
-      <Card title={<><MapIcon className="w-4 h-4" /> Mapa · {SERVICE_AREA.name}</>}>
-        <RideMap
-          markers={markers}
-          routes={routes}
-          onPick={active ? undefined : moveTo}
-          onOutside={() => setMapNotice(`Fuera de la zona de servicio (${SERVICE_AREA.name}).`)}
-          fitPoints={fitPoints}
-          fitKey={fitKey}
-          className="h-[380px]"
-        />
-        <p className="mt-2 text-xs text-slate-500">
-          {active
-            ? 'Con el reporte automático activado, el auto sigue las calles hasta el pasajero y después hasta el destino.'
-            : 'Tocá el mapa para ubicar tu auto. Los puntos naranjas son retiros de ofertas: solo te llegan las de pasajeros cercanos.'}
-        </p>
-        {mapNotice && <p className="mt-1 text-xs text-rose-700">{mapNotice}</p>}
-      </Card>
-
-      <div className="grid lg:grid-cols-2 gap-4 items-start">
-        <div className="space-y-4">
-          <Card
-            title={<><Power className="w-4 h-4" /> Mi estado</>}
-            actions={
-              <span className={`text-xs flex items-center gap-1 ${connected ? 'text-emerald-600' : 'text-rose-600'}`}>
-                <Radio className="w-3 h-3" /> {connected ? 'en vivo' : 'sin conexión en vivo'}
-              </span>
-            }
-          >
-            {me && me.approvalStatus !== 'APPROVED' && (
-              <div className="mb-3 rounded-lg bg-amber-50 border border-amber-200 p-2 text-sm text-amber-800 flex gap-2">
-                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  Tu cuenta está <strong>{me.approvalStatus === 'PENDING' ? 'pendiente de habilitación' : 'suspendida'}</strong>. Un
-                  administrador tiene que habilitarla (pantalla "Admin").
-                </span>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="success" onClick={() => toggleOnline(true)} loading={busy === 'online'} disabled={me?.availability !== 'OFFLINE'}>
-                Conectarme
-              </Button>
-              <Button variant="secondary" onClick={() => toggleOnline(false)} disabled={me?.availability !== 'AVAILABLE'}>
-                Desconectarme
-              </Button>
-              <span className="text-sm text-slate-600">
+    <>
+      <MapStage map={map}>
+        {/* ── Estado del chofer ── */}
+        <section className="space-y-3" aria-labelledby="driver-status">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 id="driver-status" className="text-xs font-semibold text-monte-600">
+                Mi estado
+              </h2>
+              <p className="font-display text-[28px] leading-tight font-extrabold">{headline}</p>
+              <p className="text-sm text-monte-700 mt-0.5">
                 Estado: <strong>{me ? availabilityLabel[me.availability] : '…'}</strong>
-              </span>
-            </div>
-            {me && (
-              <p className="text-xs text-slate-500 mt-2">
-                {VEHICLES[me.vehicleType ?? 'CAR'].emoji} {VEHICLES[me.vehicleType ?? 'CAR'].label}: {me.vehicleModel} {me.vehicleColor} ·{' '}
-                <code>{me.vehiclePlate}</code> · solo te llegan viajes en {VEHICLES[me.vehicleType ?? 'CAR'].label.toLowerCase()}
               </p>
-            )}
-          </Card>
+            </div>
+            <LiveDot connected={connected}>{connected ? 'en vivo' : 'sin conexión en vivo'}</LiveDot>
+          </div>
 
-          <Card title={<><Navigation className="w-4 h-4" /> Ubicación</>}>
-            <div className="space-y-3 text-sm">
-              <p>
-                Posición actual: <code>{formatCoords(position)}</code>
-              </p>
-              <div className="flex gap-2">
-                <select
-                  className={inputClass}
-                  defaultValue=""
-                  onChange={e => {
-                    const p = PLACES.find(pl => pl.name === e.target.value);
-                    if (p) {
-                      setPosition(p.location);
-                      setRecenter(n => n + 1);
-                    }
-                  }}
-                >
-                  <option value="" disabled>
-                    Moverme a…
-                  </option>
-                  {PLACES.map(p => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <Button variant="secondary" onClick={() => run('loc', () => sendLocation(position))} loading={busy === 'loc'}>
-                  Enviar
-                </Button>
-              </div>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={autoReport} onChange={e => setAutoReport(e.target.checked)} />
-                Reportar cada {LOCATION_EVERY_MS / 1000} s (simula movimiento)
-              </label>
-              <p className="text-xs text-slate-500">
-                Para recibir ofertas: estar disponible y haber reportado ubicación hace poco, cerca del origen del viaje. Si
-                no respondés (o cerrás la pestaña), la oferta igual vence y pasa al siguiente chofer.
-              </p>
-              {lastReport && (
-                <p className={`text-xs ${lastReport.ok ? 'text-emerald-700' : 'text-rose-700'}`}>
-                  Último reporte {formatTime(lastReport.at)} {lastReport.ok ? '✓' : '✗'} · {lastReport.count} enviados
+          {me && (
+            <div className="flex items-center gap-3 rounded-2xl bg-monte-50 px-3.5 py-2.5 text-sm">
+              <span className="text-2xl" aria-hidden>
+                {vehicle.emoji}
+              </span>
+              <div className="min-w-0 leading-snug">
+                <p className="font-semibold">
+                  {me.vehicleModel} {me.vehicleColor}{' '}
+                  <span className="ml-1 rounded-md bg-white px-1.5 py-0.5 font-mono text-xs ring-1 ring-monte-100">{me.vehiclePlate}</span>
                 </p>
-              )}
-            </div>
-          </Card>
-          {notice && (
-            <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700 flex justify-between">
-              {notice}
-              <button onClick={() => setNotice(null)} className="text-slate-400" aria-label="Cerrar">
-                ×
-              </button>
+                <p className="text-xs text-monte-600">
+                  {vehicle.label} · solo te llegan viajes en {vehicle.label.toLowerCase()}
+                </p>
+              </div>
             </div>
           )}
-          <ErrorAlert error={error} onClose={() => setError(null)} />
-        </div>
 
-        <div className="space-y-4">
-          <Card title={<><Inbox className="w-4 h-4" /> Ofertas ({offers.length})</>}>
-            {offers.length === 0 ? (
-              <Empty>No tenés ofertas pendientes.</Empty>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {offers.map(o => (
-                  <li key={o.id} className="py-2 space-y-2">
-                    <div className="flex items-start justify-between gap-2 text-sm">
-                      <div>
-                        <p className="font-medium">
-                          {o.ride.origin.address} → {o.ride.destination.address}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {formatCents(o.ride.estimatedFareCents)} · {formatMeters(o.ride.estimatedDistanceMeters)} ·{' '}
-                          {formatSeconds(o.ride.estimatedDurationSeconds)} · estás a {formatMeters(o.distanceMeters)} · tanda {o.wave}
-                        </p>
-                      </div>
-                      <span className="text-xs text-slate-500 whitespace-nowrap">
-                        vence en <Countdown until={o.expiresAt} />
-                      </span>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button variant="success" onClick={() => accept(o.rideId)} loading={busy === `accept:${o.rideId}`}>
-                        Aceptar
-                      </Button>
-                      <Button variant="secondary" onClick={() => reject(o.rideId)} loading={busy === `reject:${o.rideId}`}>
-                        Rechazar
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+          {me && me.approvalStatus !== 'APPROVED' && (
+            <div className="rounded-2xl bg-sol-50 ring-1 ring-inset ring-sol-100 p-3 text-sm text-sol-600 flex gap-2">
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Tu cuenta está <strong>{me.approvalStatus === 'PENDING' ? 'pendiente de habilitación' : 'suspendida'}</strong>. Un
+                administrador tiene que habilitarla (pantalla "Admin").
+              </span>
+            </div>
+          )}
 
-          <Card title={active ? 'Mi viaje actual' : 'Último viaje'}>
-            {ride ? (
-              <div className="space-y-4">
-                <RideDetails ride={ride} />
-                {active && (
-                  <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
-                    {next && (
-                      <Button variant="success" onClick={() => advance(next.action)} loading={busy === 'advance'}>
-                        {next.label}
-                      </Button>
-                    )}
-                    {ride.status !== 'IN_PROGRESS' && (
-                      <div className="flex gap-2 flex-1 min-w-60">
-                        <input className={inputClass} placeholder="Motivo (opcional)" value={cancelReason} onChange={e => setCancelReason(e.target.value)} />
-                        <Button variant="danger" onClick={cancel} loading={busy === 'cancel'}>
-                          <X className="w-4 h-4" /> Cancelar
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )}
+          {/* Fuera de línea: el botón grande y redondo para conectarse. */}
+          {me?.availability === 'OFFLINE' && !active && (
+            <div className="flex flex-col items-center py-3">
+              <button
+                type="button"
+                onClick={() => toggleOnline(true)}
+                disabled={busy === 'online'}
+                className="press group relative grid place-items-center w-36 h-36 rounded-full bg-lapacho-600 text-white shadow-[0_18px_40px_-14px_rgb(209_47_104/0.75)] hover:bg-lapacho-700 disabled:opacity-70"
+              >
+                <span className="absolute inset-[-10px] rounded-full ring-2 ring-lapacho-200 group-hover:ring-lapacho-500 transition" aria-hidden />
+                <span className="flex flex-col items-center gap-1">
+                  {busy === 'online' ? (
+                    <span className="w-8 h-8 border-[3px] border-current border-t-transparent rounded-full animate-spin" aria-hidden />
+                  ) : (
+                    <Power className="w-8 h-8" />
+                  )}
+                  <span className="font-display text-lg font-extrabold">Conectarme</span>
+                </span>
+              </button>
+              <p className="mt-4 text-xs text-monte-600 text-center max-w-64">
+                Al conectarte empezás a reportar tu ubicación y te llegan viajes de pasajeros cercanos.
+              </p>
+            </div>
+          )}
+
+          {/* Conectado y sin viaje: barra que "barre" mientras espera ofertas. */}
+          {me?.availability === 'AVAILABLE' && !active && (
+            <div className="space-y-3">
+              <div className="h-1.5 rounded-full bg-monte-50 overflow-hidden" aria-hidden>
+                <div className="h-full w-2/5 rounded-full bg-lapacho-500 animate-scan" />
               </div>
-            ) : (
-              <Empty>No tenés un viaje asignado.</Empty>
-            )}
-          </Card>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-monte-700">Te avisamos con un sonido cuando llegue un viaje.</p>
+                <Button variant="secondary" onClick={() => toggleOnline(false)} loading={busy === 'online'} className="shrink-0">
+                  Desconectarme
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* ── Viaje en curso ── */}
+        {active && ride && (
+          <>
+            <SheetDivider />
+            <section className="space-y-4 animate-sheet-in" key={ride.status}>
+              <h2 className="text-lg font-bold">Mi viaje actual</h2>
+              <RideDetails ride={ride} />
+              {/* La acción del momento queda fija al pie del panel: no hace falta bajar para encontrarla. */}
+              {next && (
+                <div className="sticky bottom-0 z-10 -mx-5 px-5 pt-6 pb-1 bg-gradient-to-t from-white from-60% to-white/0">
+                  <SwipeButton onConfirm={() => advance(next.action)} loading={busy === 'advance'} tone={next.action === 'complete' ? 'lapacho' : 'monte'}>
+                    {next.label}
+                  </SwipeButton>
+                </div>
+              )}
+              {ride.status !== 'IN_PROGRESS' &&
+                (cancelOpen ? (
+                  <div className="flex gap-2 animate-fade-in">
+                    <input
+                      className={inputClass}
+                      placeholder="Motivo (opcional)"
+                      value={cancelReason}
+                      onChange={e => setCancelReason(e.target.value)}
+                      autoFocus
+                    />
+                    <Button variant="danger" onClick={cancel} loading={busy === 'cancel'} className="shrink-0">
+                      <X className="w-4 h-4" /> Cancelar
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setCancelOpen(true)}
+                    className="press w-full text-center text-sm font-semibold text-lapacho-700 py-2 rounded-2xl hover:bg-lapacho-50"
+                  >
+                    Cancelar el viaje…
+                  </button>
+                ))}
+            </section>
+          </>
+        )}
+
+        {/* ── Ofertas ── */}
+        <SheetDivider />
+        <section className="space-y-2">
+          <h2 className="text-lg font-bold">Ofertas ({offers.length})</h2>
+          {offers.length === 0 ? (
+            <Empty>No tenés ofertas pendientes.</Empty>
+          ) : (
+            <ul className="space-y-2">
+              {offers.map((o, i) => (
+                <li key={o.id} className={`rounded-2xl px-3.5 py-2.5 text-sm ${i === 0 ? 'bg-lapacho-50 ring-1 ring-inset ring-lapacho-100' : 'bg-monte-50'}`}>
+                  <p className="font-semibold">
+                    {o.ride.origin.address} → {o.ride.destination.address}
+                  </p>
+                  <p className="text-xs text-monte-600 nums">
+                    {formatCents(o.ride.estimatedFareCents)}
+                    {i === 0 ? ' · en pantalla' : ' · en espera'}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* ── Último viaje (sin viaje activo) ── */}
+        {!active && ride && (
+          <>
+            <SheetDivider />
+            <section className="space-y-3">
+              <h2 className="text-lg font-bold">Último viaje</h2>
+              <RideDetails ride={ride} />
+            </section>
+          </>
+        )}
+
+        {/* ── Simulación de ubicación (herramienta de la demo) ── */}
+        <SheetDivider />
+        <section className="space-y-3 text-sm">
+          <div>
+            <h2 className="text-lg font-bold flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-monte-600" /> Ubicación
+            </h2>
+            <p className="text-xs text-monte-600">
+              Tocá el mapa para ubicar tu {vehicle.label.toLowerCase()}. Posición actual: <code className="nums">{formatCoords(position)}</code>
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <select
+              className={inputClass}
+              defaultValue=""
+              onChange={e => {
+                const p = PLACES.find(pl => pl.name === e.target.value);
+                if (p) {
+                  setPosition(p.location);
+                  setRecenter(n => n + 1);
+                }
+              }}
+            >
+              <option value="" disabled>
+                Moverme a…
+              </option>
+              {PLACES.map(p => (
+                <option key={p.name} value={p.name}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <Button variant="secondary" onClick={() => run('loc', () => sendLocation(position))} loading={busy === 'loc'} className="shrink-0">
+              <Send className="w-4 h-4" /> Enviar
+            </Button>
+          </div>
+          <label className="flex items-center gap-2 text-monte-800">
+            <input type="checkbox" className="accent-lapacho-600 w-4 h-4" checked={autoReport} onChange={e => setAutoReport(e.target.checked)} />
+            Reportar cada {LOCATION_EVERY_MS / 1000} s (simula movimiento)
+          </label>
+          {lastReport && (
+            <p className={`text-xs ${lastReport.ok ? 'text-[#187752]' : 'text-lapacho-700'}`}>
+              Último reporte {formatTime(lastReport.at)} {lastReport.ok ? '✓' : '✗'} · {lastReport.count} enviados
+            </p>
+          )}
+          {mapNotice && <p className="text-xs text-lapacho-700">{mapNotice}</p>}
+          <p className="text-xs text-monte-600">
+            Para recibir ofertas: estar disponible y haber reportado ubicación hace poco, cerca del origen del viaje. Si no
+            respondés (o cerrás la pestaña), la oferta vence y pasa al siguiente chofer.
+          </p>
+        </section>
+
+        <ErrorAlert error={error} onClose={() => setError(null)} />
+      </MapStage>
+
+      {/* Aviso flotante (oferta cerrada): baja desde arriba y se va solo. */}
+      {notice && (
+        <div className="fixed top-[72px] inset-x-0 z-[1250] flex justify-center px-4 pointer-events-none">
+          <div
+            role="status"
+            className="pointer-events-auto animate-toast-in flex items-center gap-3 rounded-2xl bg-monte-900 text-white pl-4 pr-2 py-2.5 text-sm shadow-xl"
+          >
+            {notice}
+            <button onClick={() => setNotice(null)} className="press rounded-full p-1 text-monte-100 hover:bg-white/10" aria-label="Cerrar">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+
+      {/* Viaje nuevo: popup encima de todo. */}
+      {currentOffer && (
+        <OfferRequest
+          key={currentOffer.id}
+          offer={currentOffer}
+          queued={offers.length - 1}
+          accepting={busy === `accept:${currentOffer.rideId}`}
+          rejecting={busy === `reject:${currentOffer.rideId}`}
+          onAccept={() => accept(currentOffer.rideId)}
+          onReject={() => reject(currentOffer.rideId)}
+        />
+      )}
+    </>
   );
 }
