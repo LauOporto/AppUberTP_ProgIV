@@ -20,7 +20,7 @@ Backend de una plataforma de viajes tipo Uber (Comisión de la plataforma de via
 | Base de datos | PostgreSQL 16 con `pg` y SQL escrito a mano, migraciones SQL propias ([ADR 0002](docs/adr/0002-usamos-postgresql-con-sql-directo-y-migraciones-propias.md)) |
 | Autenticación | JWT de acceso + refresh, contraseñas con bcrypt costo 12 ([ADR 0003](docs/adr/0003-autenticamos-con-jwt-de-acceso-corto-y-refresh-y-verificamos-el-acceso-por-recurso-en-el-servicio.md)) |
 | Tiempo real | Socket.IO, solo servidor → cliente ([ADR 0006](docs/adr/0006-usamos-socketio-solo-servidor-a-cliente-con-estado-completo-al-resuscribirse.md)) |
-| Arquitectura | Hexagonal: `domain/` sin dependencias de infraestructura, puertos con adaptador real y en memoria, composición única en `backend/src/infrastructure/di/container.ts` |
+| Arquitectura | Hexagonal: `domain/` sin dependencias de infraestructura, puertos con adaptador real y en memoria, composición única en `backend/src/infrastructure/di/container.ts` (también para los módulos de cobros y notificaciones, que reciben sus adaptadores ya armados). `tests/domain/rideFlowInMemory.test.ts` recorre el ciclo completo de un viaje solo con los adaptadores en memoria |
 | Tests | Vitest + supertest (dominio, integración contra PostgreSQL real, seguridad y concurrencia) |
 | Contenedores | Docker Compose (`docker-compose.yml`) |
 | Frontend (opcional) | React + Vite, solo para probar a mano |
@@ -58,8 +58,9 @@ npm run build && npm start   # solo el backend, compilado, en :3000
 Notas:
 - **Si ya hay un PostgreSQL local en el puerto 5432**, poner `DB_PORT=5433` en `.env` y cambiar el puerto de `DATABASE_URL`
   a `5433` antes del paso 2.
-- `docker compose up -d` levanta **solo PostgreSQL**. El backend y el frontend en contenedores están en el perfil `app`
-  (ver "Stack completo en Docker"), así no chocan con `npm run dev` en los puertos 3000 y 5173.
+- `docker compose up -d` levanta los servicios auxiliares: **PostgreSQL, Redis y la pasarela de pagos de prueba**. El
+  backend y el frontend en contenedores están en el perfil `app` (ver "Stack completo en Docker"), así no chocan con
+  `npm run dev` en los puertos 3000 y 5173.
 - `npm test` usa una base aparte, `<nombre de la base>_test` (por defecto `uber_db_test`), que crea y migra sola. Nunca toca
   la base de desarrollo. Necesita PostgreSQL levantado (paso 2).
 - Si falta una variable de entorno o tiene un valor inválido, el backend no arranca y dice cuál es.
@@ -93,6 +94,7 @@ docker compose --profile app up -d --build
 | `npm run load:smoke`, `load:test`, `load:stress`, `load:spike` | Pruebas de carga con k6 (ver `load/README.md`) |
 | `npm run simulate -- --drivers 500 --interval 2000` | Simulador propio de choferes reportando ubicación (§6.6) |
 | `npm run bench -- --label "..." --runs 3 --duration 30` | Medición de latencia, lag del event loop y memoria (docs/mediciones.md) |
+| `npm run bench:assignment -- --database-url <url de una base *_test> --mode locked\|naive\|unprotected` | Medición de la carrera principal: 50 aceptaciones simultáneas por ronda, con y sin bloqueos (docs/mediciones.md §2) |
 | `npm run demo:shutdown` | Demostración del apagado ordenado ante SIGTERM con un pedido en curso |
 
 ## Roles y permisos
@@ -148,7 +150,8 @@ velocidad promedio 30 km/h (todo en centavos en la base).
 | Cancelación simultánea a la aceptación | `npm test -- tests/concurrency/cancelVsAccept.postgres.test.ts` (40 carreras, siempre uno de los dos estados documentados en el ADR 0004) |
 | Oferta que vence y pasa al siguiente chofer, con la aplicación del chofer cerrada | **En vivo:** bloque 11 de `docs/demo.http` (el chofer 1 no hace nada; a los ~20 s la oferta aparece en el chofer 2). **Automatizado:** `npm test -- tests/integration/offerExpiry.test.ts` (reloj controlado: vence, pasa al siguiente y, sin candidatos, `NO_DRIVERS_AVAILABLE`) |
 | Intento de ver la ubicación de un viaje ajeno, rechazado | Bloque 7 de `docs/demo.http` (otro pasajero → 404). **Automatizado:** `npm test -- tests/integration/rideFlow.test.ts` ("autorización por recurso") |
-| Carga de quinientos choferes, con latencia y lag antes y después de la solución | Comandos exactos y resultados en [`docs/mediciones.md`](docs/mediciones.md) §1.8.4: servidor con `LOCATION_MODE=naive` (versión ingenua) o `optimized` (grilla), `npm run simulate -- --drivers 500 --interval 2000 ...` en una terminal y `npm run bench -- ...` en otra |
+| Carga de quinientos choferes, con latencia y lag antes y después de la solución | Comandos exactos y resultados en [`docs/mediciones.md`](docs/mediciones.md): §1.8 (cotización y `/health`, con `npm run bench`) y §3 (`POST /rides` y tiempo hasta la asignación sobre PostgreSQL, con k6: `npm run load:assignment`). Servidor con `LOCATION_MODE=naive` (versión ingenua) o `optimized` (grilla) y `npm run simulate -- --drivers 500 --interval 2000 ...` en otra terminal |
+| Carrera principal medida con y sin bloqueos | `npm run bench:assignment -- --mode locked\|naive\|unprotected ...` ([`docs/mediciones.md`](docs/mediciones.md) §2) |
 | Variante obligatoria del grupo con su condición de carrera | Pendiente: la variante todavía no fue asignada por la cátedra (ver abajo) |
 
 Más demostraciones de los requisitos comunes: `npm run demo:shutdown` (apagado ordenado, §4.3); borrar `JWT_SECRET` del
@@ -243,11 +246,12 @@ Pendiente de asignación por la cátedra. Se implementa, con su condición de ca
 `npm audit` se verifica en CI. El enunciado exige que no haya vulnerabilidades altas ni críticas, o que estén
 justificadas acá (§4.5).
 
-Resultado al 26/11/2026: **1 alta, justificada**.
+Resultado al 29/11/2026 (`npm audit`, dependencias de producción y de desarrollo): **0 vulnerabilidades**. No queda
+nada que justificar.
 
-| Paquete | Aviso | Por qué no nos afecta | Plan |
-|---|---|---|---|
-| `zod` 3.25 (backend) | [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5): puede agotar la memoria al validar colecciones muy grandes con restricciones | Ningún esquema que valida pedidos de clientes tiene colecciones (`z.array`, `z.record`, `z.set`, `z.map`): el único `z.array` valida `CORS_ORIGIN`, que viene del entorno del propio servidor. Además, Express corta con 413 todo cuerpo JSON de más de 10 KB (`JSON_BODY_LIMIT`) antes de que llegue a zod. | El arreglo es zod 4, que cambia la API de mensajes de error usada en los DTOs (`required_error`, `invalid_type_error`, `errorMap`). Se migra después de la muestra, con los tests de validación como red. |
+La única alta que hubo, [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) en `zod` 3.25 (podía
+agotar la memoria al validar colecciones muy grandes), se cerró migrando a zod 4 (commit `1054364`). Los tests de
+validación de entrada sirvieron de red para el cambio de API de los mensajes de error.
 
 ## Mapa y rutas (Gran Resistencia)
 
