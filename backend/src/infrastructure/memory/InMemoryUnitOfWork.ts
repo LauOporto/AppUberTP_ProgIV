@@ -1,9 +1,11 @@
 import { randomUUID } from 'crypto';
 import { RideStatusChange, TransactionalRepositories, UnitOfWork } from '../../domain/ports/unitOfWork.js';
 import { MessageEnvelope } from '../../shared/messaging/contracts.js';
-import { Ride } from '../../domain/rides/ride.js';
+import { Place, Ride } from '../../domain/rides/ride.js';
 import { RideOffer } from '../../domain/rides/offer.js';
 import { Driver } from '../../domain/drivers/driver.js';
+import { RideStatus } from '../../domain/rides/rideStateMachine.js';
+import { Coordinates } from '../../domain/rides/fare.js';
 
 /**
  * Adaptador EN MEMORIA del puerto UnitOfWork. SOLO para tests de dominio/aplicación (sin base ni HTTP).
@@ -14,16 +16,54 @@ import { Driver } from '../../domain/drivers/driver.js';
  */
 export interface InMemoryStore {
   rides: Map<string, Ride>;
+  /**
+   * Lo que la tabla `rides` guarda además de lo que usan los casos de uso para decidir: direcciones con coordenadas,
+   * tarifa final, marcas de tiempo y motivo de cancelación. Lo lee InMemoryRideQueries para armar la vista.
+   * Viajes cargados a mano en un test (solo en `rides`) no lo tienen.
+   */
+  rideDetails: Map<string, InMemoryRideDetails>;
   drivers: Map<string, Driver>;
   offers: Map<string, RideOffer>;
   rideHistory: RideStatusChange[];
+  /** Recorrido de cada viaje (equivale a la tabla `ride_locations`). Solo se agrega. */
+  track: Array<{ rideId: string; driverId: string; location: Coordinates; at: Date }>;
   /** Mensajes guardados en el "outbox" (se confirman con la unidad de trabajo, igual que en Postgres). */
   outbox: MessageEnvelope[];
   processed: Set<string>;
 }
 
+export interface InMemoryRideDetails {
+  origin: Place;
+  destination: Place;
+  finalFareCents: number | null;
+  finalDistanceMeters: number | null;
+  finalDurationSeconds: number | null;
+  paymentAmountCents: number | null;
+  cancellationReason: string | null;
+  enRouteAt: Date | null;
+  completedAt: Date | null;
+  cancelledAt: Date | null;
+}
+
 export function createInMemoryStore(): InMemoryStore {
-  return { rides: new Map(), drivers: new Map(), offers: new Map(), rideHistory: [], outbox: [], processed: new Set() };
+  return {
+    rides: new Map(),
+    rideDetails: new Map(),
+    drivers: new Map(),
+    offers: new Map(),
+    rideHistory: [],
+    track: [],
+    outbox: [],
+    processed: new Set()
+  };
+}
+
+/** Las mismas columnas de marca de tiempo que PgUnitOfWork (STATUS_TIMESTAMP_COLUMN). */
+function stampFor(status: RideStatus): 'enRouteAt' | 'completedAt' | 'cancelledAt' | null {
+  if (status === 'DRIVER_EN_ROUTE') return 'enRouteAt';
+  if (status === 'COMPLETED') return 'completedAt';
+  if (status.startsWith('CANCELLED_')) return 'cancelledAt';
+  return null;
 }
 
 /** Atajo para los tests: deja una oferta pendiente de `rideId` para `driverId`. */
@@ -60,12 +100,30 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       const offer = draft.offers.get(offerId);
       if (offer) draft.offers.set(offerId, { ...offer, status });
     };
+    /** Actualiza los datos de la vista, si el viaje los tiene (los cargados a mano en un test no). */
+    const patchDetails = (id: string, patch: Partial<InMemoryRideDetails>) => {
+      const details = draft.rideDetails.get(id);
+      if (details) draft.rideDetails.set(id, { ...details, ...patch });
+    };
 
     const result = await work({
       rides: {
-        insert: async ride =>
-          saveRide({
-            id: randomUUID(),
+        insert: async ride => {
+          const id = randomUUID();
+          draft.rideDetails.set(id, {
+            origin: { address: ride.originAddress, ...ride.origin },
+            destination: { address: ride.destinationAddress, ...ride.destination },
+            finalFareCents: null,
+            finalDistanceMeters: null,
+            finalDurationSeconds: null,
+            paymentAmountCents: null,
+            cancellationReason: null,
+            enRouteAt: null,
+            completedAt: null,
+            cancelledAt: null
+          });
+          return saveRide({
+            id,
             passengerId: ride.passengerId,
             driverId: null,
             status: 'REQUESTED',
@@ -82,7 +140,8 @@ export class InMemoryUnitOfWork implements UnitOfWork {
             dispatchStartedAt: null,
             originAddress: ride.originAddress,
             destinationAddress: ride.destinationAddress
-          }),
+          });
+        },
         findByIdForUpdate: async id => structuredClone(draft.rides.get(id) ?? null),
         assignDriver: async (id, driverId, at) => {
           const ride = mustRide(id);
@@ -90,6 +149,12 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         },
         updateStatus: async (id, update) => {
           const ride = mustRide(id);
+          const stamp = stampFor(update.status);
+          const current = draft.rideDetails.get(id);
+          patchDetails(id, {
+            ...(stamp ? { [stamp]: update.at } : {}),
+            cancellationReason: update.cancellationReason ?? current?.cancellationReason ?? null
+          });
           return saveRide({
             ...ride,
             status: update.status,
@@ -97,11 +162,18 @@ export class InMemoryUnitOfWork implements UnitOfWork {
             version: ride.version + 1
           });
         },
-        complete: async id => {
+        complete: async (id, fare) => {
           const ride = mustRide(id);
+          patchDetails(id, {
+            completedAt: fare.at,
+            finalFareCents: fare.finalFareCents,
+            finalDistanceMeters: fare.finalDistanceMeters,
+            finalDurationSeconds: fare.finalDurationSeconds
+          });
           return saveRide({ ...ride, status: 'COMPLETED', version: ride.version + 1 });
         },
-        setPaymentStatus: async (id, status) => {
+        setPaymentStatus: async (id, status, amountCents) => {
+          if (amountCents !== undefined && amountCents !== null) patchDetails(id, { paymentAmountCents: amountCents });
           saveRide({ ...mustRide(id), paymentStatus: status });
         },
         markDispatchStarted: async (id, at) => {
