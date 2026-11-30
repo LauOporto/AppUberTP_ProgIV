@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Crosshair, LocateFixed, Map as MapIcon, MapPin, Flag, Radio, RefreshCw, Wrench, X } from 'lucide-react';
+import { Crosshair, LocateFixed, Map as MapIcon, MapPin, Flag, RefreshCw, Wrench, X } from 'lucide-react';
 import type { Coordinates, Ride, VehicleType } from '../types';
 import type { Place } from '../lib/places';
 import { MAP_CENTER, SERVICE_AREA, isInServiceArea } from '../lib/geo';
@@ -18,7 +18,9 @@ import { isActive, rideService, type Quote } from '../services/rideService';
 import { parseApiError, type ApiErrorInfo } from '../services/api';
 import { useRideChannel } from '../hooks/useRealtime';
 import { RideDetails } from '../components/ride/RideDetails';
-import { Button, Card, ErrorAlert, inputClass } from '../components/common/ui';
+import { Button, Card, ErrorAlert, LiveDot, inputClass } from '../components/common/ui';
+import { MapStage, SheetDivider } from '../components/common/MapStage';
+import { STATUS_LABELS } from '../lib/rideStatus';
 
 const CANCELLABLE: Ride['status'][] = ['REQUESTED', 'ASSIGNED', 'DRIVER_EN_ROUTE'];
 const APPROACHING: Ride['status'][] = ['ASSIGNED', 'DRIVER_EN_ROUTE'];
@@ -65,6 +67,7 @@ export function PassengerPage() {
   const [busy, setBusy] = useState<'request' | 'cancel' | null>(null);
   const [error, setError] = useState<ApiErrorInfo | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [mapNotice, setMapNotice] = useState<string | null>(null);
   const [recents, setRecents] = useState<Place[]>([]);
   const [destinationHint, setDestinationHint] = useState(false);
@@ -243,6 +246,7 @@ export function PassengerPage() {
       if (!ride) return;
       setInitialRide(await rideService.cancel(ride.id, cancelReason));
       setCancelReason('');
+      setCancelOpen(false);
     });
 
   // ───────── Mapa ─────────
@@ -251,7 +255,11 @@ export function PassengerPage() {
   const routes: MapRoute[] = [];
   let fitPoints: Coordinates[] = [];
   let fitKey = '';
+  const authorizing = ride?.status === 'REQUESTED' && ride.payment?.status === 'AUTHORIZING';
+  const searching = ride?.status === 'REQUESTED' && !authorizing;
   if (active && ride) {
+    // Mientras se busca chofer, un radar late en el punto de partida.
+    if (searching) markers.push({ id: 'searching', kind: 'searching', position: ride.origin });
     markers.push({ id: 'origin', kind: 'origin', position: ride.origin, label: `Origen: ${ride.origin.address}` });
     markers.push({ id: 'destination', kind: 'destination', position: ride.destination, label: `Destino: ${ride.destination.address}` });
     routes.push({ id: 'trip', kind: 'trip', geometry: tripRoute?.geometry ?? [ride.origin, ride.destination], provisional: !tripRoute });
@@ -262,9 +270,9 @@ export function PassengerPage() {
         position: driverLocation,
         label: ride.driver ? `${ride.driver.name} · ${ride.driver.vehiclePlate}` : 'Chofer'
       });
-      // El chofer yendo a buscar al pasajero: línea recta punteada (se actualiza con cada posición, sin pedir rutas).
+      // El chofer yendo a buscar al pasajero: línea punteada (se actualiza con cada posición, sin pedir rutas).
       if (APPROACHING.includes(ride.status)) {
-        routes.push({ id: 'approach', kind: 'approach', geometry: [driverLocation, ride.origin], provisional: true });
+        routes.push({ id: 'approach', kind: 'approach', geometry: [driverLocation, ride.origin] });
       }
     }
     fitPoints = [ride.origin, ride.destination];
@@ -305,18 +313,8 @@ export function PassengerPage() {
       ? 'Tocá el mapa: punto de partida'
       : 'Tocá el mapa: destino';
 
-  const mapCard = (
-    <Card
-      title={<><MapIcon className="w-4 h-4" /> Mapa · {SERVICE_AREA.name}</>}
-      actions={
-        !active &&
-        vehicle && (
-          <span className={`text-xs px-2 py-1 rounded-md ${dev.pickingOnMap ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700'}`}>
-            {pickingHint}
-          </span>
-        )
-      }
-    >
+  const map = (
+    <div className="relative h-full">
       <RideMap
         markers={markers}
         routes={routes}
@@ -324,286 +322,329 @@ export function PassengerPage() {
         onOutside={() => setMapNotice(`Solo hay servicio dentro de ${SERVICE_AREA.name}.`)}
         fitPoints={fitPoints}
         fitKey={fitKey}
-        className="h-[460px] lg:h-[560px]"
+        className="h-full"
+        sheetSide
       />
-      <p className="mt-2 text-xs text-slate-500">
-        {active
-          ? `Tu viaje: el ${ride?.vehicleType === 'MOTORCYCLE' ? 'moto' : 'auto'} se mueve en vivo con cada posición que reporta el chofer.`
-          : 'Podés arrastrar los marcadores para ajustar los puntos. La ruta y el precio se calculan en el servidor.'}
-        {quote && !active && (quote.route.source === 'osrm' ? ' Ruta por calles (OpenStreetMap).' : ' Ruta en línea recta (sin servidor de rutas).')}
-      </p>
-      {mapNotice && <p className="mt-1 text-xs text-rose-700">{mapNotice}</p>}
-    </Card>
+      {!active && vehicle && (
+        <span
+          className={`absolute top-3 right-3 z-[400] rounded-full px-3 py-1.5 text-xs font-semibold shadow-md ${
+            dev.pickingOnMap ? 'bg-sol-500 text-monte-950' : 'bg-white text-monte-900'
+          }`}
+        >
+          {pickingHint}
+        </span>
+      )}
+      {mapNotice && (
+        <span className="absolute top-12 right-3 z-[400] animate-toast-in rounded-full bg-lapacho-600 text-white px-3 py-1.5 text-xs font-semibold shadow-md">
+          {mapNotice}
+        </span>
+      )}
+    </div>
   );
 
-  const rideCard = (
-    <Card
-      title={active ? 'Mi viaje actual' : 'Último viaje'}
-      actions={
-        <span className={`text-xs flex items-center gap-1 ${connected ? 'text-emerald-600' : 'text-rose-600'}`}>
-          <Radio className="w-3 h-3" /> {connected ? `en vivo${lastSync ? ` · ${formatTime(lastSync)}` : ''}` : 'sin conexión en vivo'}
-        </span>
-      }
-    >
+  const vehicleWord = ride?.vehicleType === 'MOTORCYCLE' ? 'moto' : 'auto';
+  const headline = !ride
+    ? ''
+    : authorizing
+      ? 'Autorizando el pago'
+      : ride.status === 'REQUESTED'
+        ? `Buscando tu ${vehicleWord}`
+        : ride.status === 'ASSIGNED'
+          ? 'Tu chofer aceptó el viaje'
+          : ride.status === 'DRIVER_EN_ROUTE'
+            ? 'Tu chofer está en camino'
+            : ride.status === 'IN_PROGRESS'
+              ? `Rumbo a ${ride.destination.address}`
+              : ride.status === 'COMPLETED'
+                ? 'Llegaste'
+                : STATUS_LABELS[ride.status];
+
+  const rideSection = (
+    <section className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-lg font-bold">{active ? 'Mi viaje actual' : 'Último viaje'}</h2>
+        <LiveDot connected={connected}>{connected ? `en vivo${lastSync ? ` · ${formatTime(lastSync)}` : ''}` : 'sin conexión en vivo'}</LiveDot>
+      </div>
       {loading ? (
-        <p className="text-sm text-slate-500">Cargando…</p>
+        <p className="text-sm text-monte-600">Cargando…</p>
       ) : ride ? (
         <div className="space-y-4">
-          <p className="text-sm text-slate-600">
+          {active && <p className="font-display text-[28px] leading-tight font-extrabold -mt-2">{headline}</p>}
+          <p className="text-sm text-monte-700">
             {VEHICLES[ride.vehicleType ?? 'CAR'].emoji} Viaje en {VEHICLES[ride.vehicleType ?? 'CAR'].label.toLowerCase()}
           </p>
           <RideDetails ride={ride} driverLocation={active ? driverLocation : null} />
-          {ride.status === 'REQUESTED' && ride.payment?.status === 'AUTHORIZING' && (
-            <p className="text-sm text-amber-700">
+          {authorizing && (
+            <p className="text-sm text-sol-600">
               Todavía no buscamos chofer: primero se autoriza el pago. Si la pasarela tarda, reintentamos solos; si la
               rechaza, el viaje se cancela sin cobrarte nada.
             </p>
           )}
-          {ride.status === 'REQUESTED' && ride.payment?.status !== 'AUTHORIZING' && (
-            <p className="text-sm text-amber-700">
-              Buscando {ride.vehicleType === 'MOTORCYCLE' ? 'una moto' : 'un auto'}: se le ofrece al chofer más cercano y,
-              si no responde a tiempo, pasa al siguiente. Abrí otra ventana con un chofer conectado para aceptarlo.
+          {searching && (
+            <p className="text-sm text-monte-700">
+              Se le ofrece al chofer más cercano y, si no responde a tiempo, pasa al siguiente. Abrí otra ventana con un
+              chofer conectado para aceptarlo.
             </p>
           )}
-          {CANCELLABLE.includes(ride.status) && (
-            <div className="flex gap-2 pt-2 border-t border-slate-100">
-              <input className={inputClass} placeholder="Motivo de cancelación (opcional)" value={cancelReason} onChange={e => setCancelReason(e.target.value)} />
-              <Button variant="danger" onClick={onCancel} loading={busy === 'cancel'}>
-                <X className="w-4 h-4" /> Cancelar
-              </Button>
-            </div>
-          )}
+          {CANCELLABLE.includes(ride.status) &&
+            (cancelOpen ? (
+              <div className="flex gap-2 animate-fade-in">
+                <input
+                  className={inputClass}
+                  placeholder="Motivo de cancelación (opcional)"
+                  value={cancelReason}
+                  onChange={e => setCancelReason(e.target.value)}
+                  autoFocus
+                />
+                <Button variant="danger" onClick={onCancel} loading={busy === 'cancel'} className="shrink-0">
+                  <X className="w-4 h-4" /> Cancelar
+                </Button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCancelOpen(true)}
+                className="press w-full text-center text-sm font-semibold text-lapacho-700 py-2 rounded-2xl hover:bg-lapacho-50"
+              >
+                Cancelar el viaje…
+              </button>
+            ))}
         </div>
       ) : (
-        <p className="text-sm text-slate-500">No tenés un viaje activo.</p>
+        <p className="text-sm text-monte-600">No tenés un viaje activo.</p>
       )}
-    </Card>
+    </section>
   );
 
-  let main: ReactNode;
+  let sheet: ReactNode;
   if (loading) {
-    main = (
-      <Card>
-        <p className="text-sm text-slate-500">Cargando…</p>
-      </Card>
-    );
+    sheet = <p className="text-sm text-monte-600">Cargando…</p>;
   } else if (active) {
-    main = (
-      <div className="grid lg:grid-cols-5 gap-4 items-start">
-        <div className="lg:col-span-2 space-y-4">
-          {rideCard}
-          <ErrorAlert error={error} onClose={() => setError(null)} />
-        </div>
-        <div className="lg:col-span-3">{mapCard}</div>
-      </div>
+    sheet = (
+      <>
+        {rideSection}
+        <ErrorAlert error={error} onClose={() => setError(null)} />
+      </>
     );
   } else if (!vehicle) {
-    main = (
-      <div className="space-y-4">
-        <Card title="¿Cómo querés viajar?">
-          <p className="text-sm text-slate-600 mb-4">Elegí el tipo de vehículo. Después lo podés cambiar.</p>
-          <div className="grid sm:grid-cols-2 gap-3">
+    sheet = (
+      <>
+        <Card flat title="¿Cómo querés viajar?">
+          <p className="text-sm text-monte-700 mb-4">Elegí el tipo de vehículo. Después lo podés cambiar.</p>
+          <div className="grid grid-cols-2 gap-3">
             {VEHICLE_TYPES.map(type => (
               <button
                 key={type}
                 type="button"
                 onClick={() => chooseVehicle(type)}
                 aria-label={`Viajar en ${VEHICLES[type].label.toLowerCase()}`}
-                className="rounded-xl border-2 border-slate-200 p-5 text-left transition hover:border-slate-900 hover:bg-slate-50 focus:outline-none focus-visible:border-slate-900"
+                className="press group rounded-3xl bg-monte-50 p-4 text-left ring-2 ring-transparent hover:ring-monte-900 hover:bg-white focus:outline-none focus-visible:ring-lapacho-500"
               >
-                <span className="text-4xl" aria-hidden>
+                <span className="block text-5xl transition-transform duration-300 group-hover:-translate-y-1 group-hover:scale-105" aria-hidden>
                   {VEHICLES[type].emoji}
                 </span>
-                <span className="block mt-2 text-lg font-semibold">{VEHICLES[type].label}</span>
-                <span className="block text-sm text-slate-500">{VEHICLES[type].description}</span>
+                <span className="block mt-3 font-display text-xl font-extrabold">{VEHICLES[type].label}</span>
+                <span className="block text-xs text-monte-600 leading-snug mt-0.5">{VEHICLES[type].description}</span>
               </button>
             ))}
           </div>
         </Card>
         <ErrorAlert error={error} onClose={() => setError(null)} />
-        {rideCard}
-      </div>
+        <SheetDivider />
+        {rideSection}
+      </>
     );
   } else {
-    main = (
-      <div className="space-y-4">
-        <div className="grid lg:grid-cols-5 gap-4 items-start">
-          <div className="lg:col-span-2 space-y-4">
-            <Card title="Nuevo viaje">
-              <div className="space-y-5">
-                <VehicleToggle value={vehicle} onChange={chooseVehicle} />
+    sheet = (
+      <>
+        <Card flat title="Nuevo viaje">
+          <div className="space-y-5">
+            <VehicleToggle value={vehicle} onChange={chooseVehicle} />
 
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-semibold text-slate-800">Origen</legend>
-                  <PlaceSearch
-                    label="Origen"
-                    placeholder="¿Dónde te buscamos?"
-                    value={
-                      originMode === 'current'
-                        ? (gpsOrigin?.name ?? (current.status === 'locating' ? 'Buscando tu ubicación…' : ''))
-                        : (mapOrigin?.name ?? '')
-                    }
-                    onSelect={place => selectPlace('origin', place)}
-                    actions={[
-                      {
-                        id: 'current',
-                        label: 'Mi ubicación actual',
-                        hint: current.status === 'ok' && gpsInside ? (gpsOrigin?.name ?? undefined) : 'Usa el GPS del dispositivo',
-                        icon: <LocateFixed className="w-4 h-4 text-emerald-600" />,
-                        onSelect: () => {
-                          setOriginMode('current');
-                          if (current.status !== 'ok') refresh();
-                        }
+            <div className="relative space-y-4">
+              {/* Línea que une el origen con el destino, como en el mapa. */}
+              <span className="absolute left-[5px] top-8 bottom-8 w-0.5 bg-monte-100" aria-hidden />
+              <fieldset className="relative space-y-2 pl-6">
+                <legend className="text-xs font-semibold text-monte-600">Origen</legend>
+                <span className="absolute left-0 top-1 w-3 h-3 rounded-full ring-[3px] ring-monte-900 bg-white" aria-hidden />
+                <PlaceSearch
+                  label="Origen"
+                  placeholder="¿Dónde te buscamos?"
+                  value={
+                    originMode === 'current'
+                      ? (gpsOrigin?.name ?? (current.status === 'locating' ? 'Buscando tu ubicación…' : ''))
+                      : (mapOrigin?.name ?? '')
+                  }
+                  onSelect={place => selectPlace('origin', place)}
+                  actions={[
+                    {
+                      id: 'current',
+                      label: 'Mi ubicación actual',
+                      hint: current.status === 'ok' && gpsInside ? (gpsOrigin?.name ?? undefined) : 'Usa el GPS del dispositivo',
+                      icon: <LocateFixed className="w-4 h-4 text-rio-600" />,
+                      onSelect: () => {
+                        setOriginMode('current');
+                        if (current.status !== 'ok') refresh();
                       }
-                    ]}
-                    footerActions={[
-                      { id: 'map', label: 'Elegir en el mapa', icon: <MapIcon className="w-4 h-4 text-slate-500" />, onSelect: chooseOriginOnMap }
-                    ]}
-                    near={gpsLocation}
-                  />
-                  {originMode === 'current' ? (
-                    <CurrentLocationStatus current={current} inside={gpsInside} onRefresh={refresh} onUseMap={chooseOriginOnMap} />
-                  ) : (
-                    picking === 'origin' && (
-                      <p className="text-xs text-slate-600">
-                        <MapPin className="w-3.5 h-3.5 inline text-emerald-600" /> Tocá el mapa (o arrastrá el punto verde) para marcar dónde te buscamos.
-                      </p>
-                    )
-                  )}
-                </fieldset>
-
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-semibold text-slate-800">Destino</legend>
-                  <PlaceSearch
-                    label="Destino"
-                    placeholder="¿A dónde vas?"
-                    value={destination?.name ?? ''}
-                    onSelect={place => selectPlace('destination', place)}
-                    recents={recents}
-                    near={origin?.location ?? gpsLocation}
-                    footerActions={[
-                      {
-                        id: 'map',
-                        label: 'Elegir en el mapa',
-                        icon: <MapIcon className="w-4 h-4 text-slate-500" />,
-                        onSelect: () => {
-                          setPicking('destination');
-                          setMapNotice(null);
-                          setDestinationHint(true);
-                        }
-                      },
-                      ...(DEV_TOOLS_ENABLED
-                        ? [
-                            {
-                              id: 'coords',
-                              label: 'Coordenadas a mano…',
-                              hint: 'Herramienta de desarrollo (probar la validación del backend)',
-                              icon: <Wrench className="w-4 h-4 text-amber-600" />,
-                              onSelect: () => {
-                                setDestinationCustom(true);
-                                setDestination(prev => ({ name: 'Dirección personalizada', location: prev?.location ?? MAP_CENTER }));
-                              }
-                            }
-                          ]
-                        : [])
-                    ]}
-                  />
-                  {destinationHint && !destination && (
-                    <p className="text-xs text-slate-600">
-                      <Flag className="w-3.5 h-3.5 inline text-rose-600" /> Tocá el mapa para marcar el destino.
+                    }
+                  ]}
+                  footerActions={[
+                    { id: 'map', label: 'Elegir en el mapa', icon: <MapIcon className="w-4 h-4 text-monte-600" />, onSelect: chooseOriginOnMap }
+                  ]}
+                  near={gpsLocation}
+                />
+                {originMode === 'current' ? (
+                  <CurrentLocationStatus current={current} inside={gpsInside} onRefresh={refresh} onUseMap={chooseOriginOnMap} />
+                ) : (
+                  picking === 'origin' && (
+                    <p className="text-xs text-monte-700">
+                      <MapPin className="w-3.5 h-3.5 inline text-monte-900" /> Tocá el mapa (o arrastrá el punto) para marcar dónde te buscamos.
                     </p>
-                  )}
-                  {destinationCustom && destination && (
-                    <div className="grid grid-cols-3 gap-2">
-                      <input
-                        className={inputClass}
-                        placeholder="Dirección"
-                        value={destination.name}
-                        onChange={e => setDestination({ ...destination, name: e.target.value })}
-                      />
-                      <input
-                        className={inputClass}
-                        type="number"
-                        step="any"
-                        placeholder="Latitud"
-                        value={destination.location.latitude}
-                        onChange={e => setDestination({ ...destination, location: { ...destination.location, latitude: Number(e.target.value) } })}
-                      />
-                      <input
-                        className={inputClass}
-                        type="number"
-                        step="any"
-                        placeholder="Longitud"
-                        value={destination.location.longitude}
-                        onChange={e => setDestination({ ...destination, location: { ...destination.location, longitude: Number(e.target.value) } })}
-                      />
-                    </div>
-                  )}
-                </fieldset>
-
-                {origin && destination && (
-                  <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm space-y-1" aria-live="polite">
-                    {quote ? (
-                      <>
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-2xl font-bold">
-                            {VEHICLES[quote.vehicleType].emoji} {formatCents(quote.fare.totalCents)}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => setQuoteNonce(n => n + 1)}
-                            className="text-slate-500 hover:text-slate-800"
-                            aria-label="Actualizar precio"
-                            title="Actualizar precio"
-                          >
-                            <RefreshCw className="w-4 h-4" />
-                          </button>
-                        </div>
-                        <p>
-                          {formatMeters(quote.distanceMeters)} · ~{formatSeconds(quote.durationSeconds)} · tarifa {VEHICLES[quote.vehicleType].label.toLowerCase()} v
-                          {quote.fareConfigId}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Base {formatCents(quote.fare.baseCents)} + distancia {formatCents(quote.fare.distanceCents)} + tiempo{' '}
-                          {formatCents(quote.fare.timeCents)}
-                          {quote.fare.minimumApplied && ' (se aplicó la tarifa mínima)'}
-                        </p>
-                        <p className="text-slate-600">
-                          {quote.pickup.nearbyDrivers > 0
-                            ? `${quote.pickup.nearbyDrivers} chofer(es) cerca · el más cercano a ${formatMeters(quote.pickup.nearestDriverMeters)}`
-                            : `No hay ${quote.vehicleType === 'MOTORCYCLE' ? 'motos' : 'autos'} cerca que hayan reportado ubicación recientemente.`}
-                        </p>
-                      </>
-                    ) : (
-                      <p className="text-slate-600">Calculando recorrido y precio…</p>
-                    )}
-                  </div>
+                  )
                 )}
+              </fieldset>
 
-                <Button onClick={onRequest} loading={busy === 'request'} disabled={!origin || !destination} className="w-full py-3 text-base">
-                  {VEHICLES[vehicle].emoji} Pedir {VEHICLES[vehicle].label.toLowerCase()}
-                </Button>
-                {(!origin || !destination) && (
-                  <p className="text-xs text-slate-500 -mt-3">
-                    {!origin ? 'Falta el punto de partida.' : 'Falta el destino.'}
+              <fieldset className="relative space-y-2 pl-6">
+                <legend className="text-xs font-semibold text-monte-600">Destino</legend>
+                <span className="absolute left-0 top-1 w-3 h-3 rounded-[3px] bg-lapacho-600" aria-hidden />
+                <PlaceSearch
+                  label="Destino"
+                  placeholder="¿A dónde vas?"
+                  value={destination?.name ?? ''}
+                  onSelect={place => selectPlace('destination', place)}
+                  recents={recents}
+                  near={origin?.location ?? gpsLocation}
+                  footerActions={[
+                    {
+                      id: 'map',
+                      label: 'Elegir en el mapa',
+                      icon: <MapIcon className="w-4 h-4 text-monte-600" />,
+                      onSelect: () => {
+                        setPicking('destination');
+                        setMapNotice(null);
+                        setDestinationHint(true);
+                      }
+                    },
+                    ...(DEV_TOOLS_ENABLED
+                      ? [
+                          {
+                            id: 'coords',
+                            label: 'Coordenadas a mano…',
+                            hint: 'Herramienta de desarrollo (probar la validación del backend)',
+                            icon: <Wrench className="w-4 h-4 text-sol-600" />,
+                            onSelect: () => {
+                              setDestinationCustom(true);
+                              setDestination(prev => ({ name: 'Dirección personalizada', location: prev?.location ?? MAP_CENTER }));
+                            }
+                          }
+                        ]
+                      : [])
+                  ]}
+                />
+                {destinationHint && !destination && (
+                  <p className="text-xs text-monte-700">
+                    <Flag className="w-3.5 h-3.5 inline text-lapacho-600" /> Tocá el mapa para marcar el destino.
                   </p>
                 )}
+                {destinationCustom && destination && (
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      className={inputClass}
+                      placeholder="Dirección"
+                      value={destination.name}
+                      onChange={e => setDestination({ ...destination, name: e.target.value })}
+                    />
+                    <input
+                      className={inputClass}
+                      type="number"
+                      step="any"
+                      placeholder="Latitud"
+                      value={destination.location.latitude}
+                      onChange={e => setDestination({ ...destination, location: { ...destination.location, latitude: Number(e.target.value) } })}
+                    />
+                    <input
+                      className={inputClass}
+                      type="number"
+                      step="any"
+                      placeholder="Longitud"
+                      value={destination.location.longitude}
+                      onChange={e => setDestination({ ...destination, location: { ...destination.location, longitude: Number(e.target.value) } })}
+                    />
+                  </div>
+                )}
+              </fieldset>
+            </div>
+
+            {origin && destination && (
+              <div className="rounded-3xl ring-2 ring-monte-900 p-4 text-sm space-y-2 animate-fade-in" aria-live="polite">
+                {quote ? (
+                  <>
+                    <div className="flex items-center gap-3">
+                      <span className="text-4xl" aria-hidden>
+                        {VEHICLES[quote.vehicleType].emoji}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-display text-lg font-extrabold leading-tight">{VEHICLES[quote.vehicleType].label}</p>
+                        <p className="text-monte-700 nums whitespace-nowrap">
+                          {formatMeters(quote.distanceMeters)} · ~{formatSeconds(quote.durationSeconds)}
+                        </p>
+                      </div>
+                      <p className="font-display text-[32px] leading-none font-extrabold nums">{formatCents(quote.fare.totalCents)}</p>
+                      <button
+                        type="button"
+                        onClick={() => setQuoteNonce(n => n + 1)}
+                        className="press rounded-full p-1.5 text-monte-600 hover:bg-monte-50 hover:text-monte-900"
+                        aria-label="Actualizar precio"
+                        title="Actualizar precio"
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className={quote.pickup.nearbyDrivers > 0 ? 'text-[#187752] font-medium' : 'text-sol-600 font-medium'}>
+                      {quote.pickup.nearbyDrivers > 0
+                        ? `${quote.pickup.nearbyDrivers} chofer(es) cerca · el más cercano a ${formatMeters(quote.pickup.nearestDriverMeters)}`
+                        : `No hay ${quote.vehicleType === 'MOTORCYCLE' ? 'motos' : 'autos'} cerca que hayan reportado ubicación recientemente.`}
+                    </p>
+                    <p className="text-xs text-monte-600 nums">
+                      Base {formatCents(quote.fare.baseCents)} + distancia {formatCents(quote.fare.distanceCents)} + tiempo{' '}
+                      {formatCents(quote.fare.timeCents)}
+                      {quote.fare.minimumApplied && ' (se aplicó la tarifa mínima)'} · tarifa {VEHICLES[quote.vehicleType].label.toLowerCase()} v
+                      {quote.fareConfigId}
+                      {quote.route.source === 'osrm' ? ' · ruta por calles' : ' · ruta en línea recta'}
+                    </p>
+                  </>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-monte-700">Calculando recorrido y precio…</p>
+                    <div className="h-1.5 rounded-full bg-monte-50 overflow-hidden" aria-hidden>
+                      <div className="h-full w-2/5 rounded-full bg-monte-900 animate-scan" />
+                    </div>
+                  </div>
+                )}
               </div>
-            </Card>
-            <ErrorAlert error={error} onClose={() => setError(null)} />
+            )}
+
+            <div className="space-y-1.5">
+              <Button onClick={onRequest} loading={busy === 'request'} disabled={!origin || !destination} className="w-full h-14 text-lg rounded-2xl">
+                {VEHICLES[vehicle].emoji} Pedir {VEHICLES[vehicle].label.toLowerCase()}
+              </Button>
+              {(!origin || !destination) && (
+                <p className="text-xs text-monte-600 text-center">{!origin ? 'Falta el punto de partida.' : 'Falta el destino.'}</p>
+              )}
+            </div>
           </div>
-          <div className="lg:col-span-3">{mapCard}</div>
-        </div>
-        {rideCard}
-      </div>
+        </Card>
+        <ErrorAlert error={error} onClose={() => setError(null)} />
+        <SheetDivider />
+        {rideSection}
+      </>
     );
   }
 
   return (
-    <div className="space-y-4">
-      {main}
-      {!active && <DevLocationPanel />}
-    </div>
+    <MapStage map={map} footer={!active && <DevLocationPanel />}>
+      {sheet}
+    </MapStage>
   );
 }
 
@@ -618,16 +659,23 @@ function Segmented<T extends string>({
   onChange: (value: T) => void;
   options: { value: T; label: ReactNode }[];
 }) {
+  const index = Math.max(0, options.findIndex(o => o.value === value));
   return (
-    <div className="grid grid-flow-col auto-cols-fr gap-1 rounded-lg bg-slate-100 p-1 text-sm" role="group" aria-label={label}>
+    <div className="relative grid grid-flow-col auto-cols-fr rounded-2xl bg-monte-50 p-1 text-sm" role="group" aria-label={label}>
+      {/* Pastilla blanca que se desliza hasta la opción elegida. */}
+      <span
+        aria-hidden
+        className="absolute top-1 bottom-1 left-1 rounded-xl bg-white shadow-sm transition-transform duration-300 ease-[var(--ease-spring)]"
+        style={{ width: `calc((100% - 0.5rem) / ${options.length})`, transform: `translateX(${index * 100}%)` }}
+      />
       {options.map(option => (
         <button
           key={option.value}
           type="button"
           onClick={() => onChange(option.value)}
           aria-pressed={value === option.value}
-          className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 transition ${
-            value === option.value ? 'bg-white shadow-sm font-medium text-slate-900' : 'text-slate-600 hover:text-slate-900'
+          className={`relative flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 font-semibold transition-colors ${
+            value === option.value ? 'text-monte-900' : 'text-monte-600 hover:text-monte-900'
           }`}
         >
           {option.label}
@@ -668,22 +716,22 @@ function CurrentLocationStatus({
 }) {
   if (current.status === 'locating') {
     return (
-      <p className="text-sm text-slate-600 flex items-center gap-2">
-        <span className="w-3.5 h-3.5 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" /> Buscando tu ubicación…
+      <p className="text-sm text-monte-700 flex items-center gap-2">
+        <span className="w-3.5 h-3.5 border-2 border-monte-600 border-t-transparent rounded-full animate-spin" /> Buscando tu ubicación…
       </p>
     );
   }
   if (current.status === 'error') {
     return (
-      <div className="rounded-lg bg-rose-50 border border-rose-200 p-2 text-sm text-rose-800 space-y-2">
+      <div className="rounded-2xl bg-lapacho-50 ring-1 ring-inset ring-lapacho-100 p-3 text-sm text-lapacho-700 space-y-2">
         <p>
           {current.message} Elegí el punto de partida en el mapa{current.reason === 'denied' ? ' o habilitá la ubicación en el navegador' : ''}.
         </p>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={onUseMap} className="py-1">
+          <Button variant="secondary" onClick={onUseMap} className="py-1.5">
             <MapIcon className="w-3.5 h-3.5" /> Elegir en el mapa
           </Button>
-          <Button variant="secondary" onClick={onRefresh} className="py-1">
+          <Button variant="secondary" onClick={onRefresh} className="py-1.5">
             <RefreshCw className="w-3.5 h-3.5" /> Reintentar
           </Button>
         </div>
@@ -692,20 +740,20 @@ function CurrentLocationStatus({
   }
   if (!inside) {
     return (
-      <div className="rounded-lg bg-amber-50 border border-amber-200 p-2 text-sm text-amber-900 space-y-2">
+      <div className="rounded-2xl bg-sol-50 ring-1 ring-inset ring-sol-100 p-3 text-sm text-sol-600 space-y-2">
         <p>Tu ubicación está fuera de {SERVICE_AREA.name}, donde funciona el servicio. Elegí el punto de partida en el mapa.</p>
-        <Button variant="secondary" onClick={onUseMap} className="py-1">
+        <Button variant="secondary" onClick={onUseMap} className="py-1.5">
           <MapIcon className="w-3.5 h-3.5" /> Elegir en el mapa
         </Button>
       </div>
     );
   }
   return (
-    <p className="flex items-center gap-1.5 text-xs text-slate-500">
-      <Crosshair className="w-3.5 h-3.5 text-emerald-600" />
+    <p className="flex items-center gap-1.5 text-xs text-monte-600">
+      <Crosshair className="w-3.5 h-3.5 text-rio-600" />
       Tu ubicación actual ·{' '}
       {current.source === 'simulated' ? 'simulada' : current.accuracyMeters ? `GPS ±${current.accuracyMeters} m` : 'GPS'}
-      <button type="button" onClick={onRefresh} className="ml-1 text-slate-500 hover:text-slate-800" aria-label="Actualizar ubicación" title="Actualizar ubicación">
+      <button type="button" onClick={onRefresh} className="press ml-1 rounded-full p-0.5 text-monte-600 hover:text-monte-900" aria-label="Actualizar ubicación" title="Actualizar ubicación">
         <RefreshCw className="w-3.5 h-3.5" />
       </button>
     </p>
