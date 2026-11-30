@@ -82,13 +82,13 @@ export function RegisterPage() {
           )
         }
       >
-        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg mb-4">
+        <div className="grid grid-cols-2 gap-1 p-1 bg-monte-50 rounded-lg mb-4">
           {(['PASSENGER', 'DRIVER'] as Kind[]).map(k => (
             <button
               key={k}
               type="button"
               onClick={() => setKind(k)}
-              className={`py-1.5 rounded-md text-sm font-medium ${kind === k ? 'bg-white shadow-sm' : 'text-slate-500'}`}
+              className={`py-1.5 rounded-md text-sm font-medium ${kind === k ? 'bg-white shadow-sm' : 'text-monte-600'}`}
             >
               {k === 'PASSENGER' ? 'Pasajero' : 'Chofer'}
             </button>
@@ -136,7 +136,7 @@ export function RegisterPage() {
           )}
 
           {kind === 'DRIVER' && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-monte-600">
               La cuenta de chofer queda pendiente hasta que un administrador la habilita (pantalla "Admin").
             </p>
           )}
@@ -146,8 +146,8 @@ export function RegisterPage() {
             Registrarme como {kind === 'PASSENGER' ? 'pasajero' : 'chofer'}
           </Button>
         </form>
-        <p className="text-sm text-slate-600 mt-3 text-center">
-          ¿Ya tenés cuenta? <Link to="/login" className="text-amber-700 font-medium hover:underline">Ingresá</Link>
+        <p className="text-sm text-monte-700 mt-3 text-center">
+          ¿Ya tenés cuenta? <Link to="/login" className="text-sol-600 font-medium hover:underline">Ingresá</Link>
         </p>
       </Card>
     </div>

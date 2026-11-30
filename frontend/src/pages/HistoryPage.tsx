@@ -30,14 +30,14 @@ export function HistoryPage() {
     <div className="grid lg:grid-cols-[3fr_2fr] gap-4 items-start">
       <Card title={`Historial de viajes${result ? ` (${result.total})` : ''}`}>
         <ErrorAlert error={error} onClose={() => setError(null)} />
-        {!result && !error && <p className="text-sm text-slate-500">Cargando…</p>}
+        {!result && !error && <p className="text-sm text-monte-600">Cargando…</p>}
         {result && result.data.length === 0 && <Empty>Todavía no hay viajes.</Empty>}
         {result && result.data.length > 0 && (
           <>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-xs text-slate-500 border-b">
+                  <tr className="text-left text-xs text-monte-600 border-b">
                     <th className="py-2 pr-2">Fecha</th>
                     <th className="py-2 pr-2">Recorrido</th>
                     <th className="py-2 pr-2">Tarifa</th>
@@ -49,7 +49,7 @@ export function HistoryPage() {
                     <tr
                       key={r.id}
                       onClick={() => setSelected(r)}
-                      className={`border-b border-slate-100 cursor-pointer hover:bg-amber-50 ${selected?.id === r.id ? 'bg-amber-50' : ''}`}
+                      className={`border-b border-monte-50 cursor-pointer hover:bg-sol-50 ${selected?.id === r.id ? 'bg-sol-50' : ''}`}
                     >
                       <td className="py-2 pr-2 whitespace-nowrap">{formatDateTime(r.requestedAt)}</td>
                       <td className="py-2 pr-2">
@@ -68,7 +68,7 @@ export function HistoryPage() {
               <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
                 Anterior
               </Button>
-              <span className="text-slate-500">
+              <span className="text-monte-600">
                 Página {result.page} de {Math.max(1, result.totalPages)}
               </span>
               <Button variant="secondary" disabled={page >= result.totalPages} onClick={() => setPage(p => p + 1)}>

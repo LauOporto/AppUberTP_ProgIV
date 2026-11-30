@@ -61,7 +61,7 @@ export function OperatorPage() {
       <Card
         title={`Viajes en curso (${rides.length})`}
         actions={
-          <span className={`text-xs flex items-center gap-1 ${connected ? 'text-emerald-600' : 'text-rose-600'}`}>
+          <span className={`text-xs flex items-center gap-1 ${connected ? 'text-emerald-600' : 'text-lapacho-600'}`}>
             <Radio className="w-3 h-3" /> {connected ? 'en vivo' : 'sin conexión en vivo'}
           </span>
         }
@@ -72,7 +72,7 @@ export function OperatorPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs text-slate-500 border-b">
+                <tr className="text-left text-xs text-monte-600 border-b">
                   <th className="py-2 pr-2">Pedido</th>
                   <th className="py-2 pr-2">Pasajero</th>
                   <th className="py-2 pr-2">Chofer</th>
@@ -85,7 +85,7 @@ export function OperatorPage() {
                   <tr
                     key={r.id}
                     onClick={() => setSelected(r)}
-                    className={`border-b border-slate-100 cursor-pointer hover:bg-amber-50 ${selected?.id === r.id ? 'bg-amber-50' : ''}`}
+                    className={`border-b border-monte-50 cursor-pointer hover:bg-sol-50 ${selected?.id === r.id ? 'bg-sol-50' : ''}`}
                   >
                     <td className="py-2 pr-2 whitespace-nowrap">{formatTime(r.requestedAt)}</td>
                     <td className="py-2 pr-2">{r.passenger.name}</td>
@@ -108,7 +108,7 @@ export function OperatorPage() {
             <div className="space-y-4">
               <RideDetails ride={selected} />
               {isActive(selected.status) && (
-                <div className="flex gap-2 pt-2 border-t border-slate-100">
+                <div className="flex gap-2 pt-2 border-t border-monte-50">
                   <input className={inputClass} placeholder="Motivo (obligatorio para soporte)" value={reason} onChange={e => setReason(e.target.value)} />
                   <Button variant="danger" onClick={cancel} loading={busy}>
                     <X className="w-4 h-4" /> Cancelar

@@ -118,7 +118,7 @@ export function PlaceSearch({
     recents
       .filter(p => words.length === 0 || matches(p, words))
       .forEach(p =>
-        list.push({ key: `r:${p.name}`, section: 'Recientes', label: p.name, icon: <Clock className="w-4 h-4 text-slate-400" />, run: () => choose(p) })
+        list.push({ key: `r:${p.name}`, section: 'Recientes', label: p.name, icon: <Clock className="w-4 h-4 text-monte-600" />, run: () => choose(p) })
       );
     if (words.length > 0) {
       const recentNames = new Set(recents.map(p => normalize(p.name)));
@@ -130,7 +130,7 @@ export function PlaceSearch({
             section: 'Lugares conocidos',
             label: p.name,
             detail: p.category,
-            icon: <MapPin className="w-4 h-4 text-slate-400" />,
+            icon: <MapPin className="w-4 h-4 text-monte-600" />,
             run: () => choose(p)
           })
         );
@@ -143,7 +143,7 @@ export function PlaceSearch({
             section: 'Direcciones',
             label: r.name,
             detail: r.detail,
-            icon: <Search className="w-4 h-4 text-slate-400" />,
+            icon: <Search className="w-4 h-4 text-monte-600" />,
             run: () => choose({ name: [r.name, r.detail].filter(Boolean).join(', ').slice(0, 200), location: r.location })
           })
         );
@@ -180,7 +180,7 @@ export function PlaceSearch({
   return (
     <div className="relative">
       <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search className="w-4 h-4 text-monte-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           ref={inputRef}
           role="combobox"
@@ -190,7 +190,7 @@ export function PlaceSearch({
           aria-autocomplete="list"
           aria-activedescendant={open && options[activeIndex] ? `${listId}-${activeIndex}` : undefined}
           autoComplete="off"
-          className="w-full rounded-lg border border-slate-300 pl-9 pr-9 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400 bg-white"
+          className="w-full rounded-2xl bg-monte-50 pl-9 pr-9 py-3 text-sm font-medium text-monte-900 placeholder:text-monte-600/80 placeholder:font-normal transition focus:outline-none focus:bg-white focus:ring-2 focus:ring-lapacho-500"
           placeholder={placeholder}
           value={open ? query : value}
           onFocus={() => {
@@ -209,7 +209,7 @@ export function PlaceSearch({
           <button
             type="button"
             aria-label="Borrar búsqueda"
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-monte-600 hover:text-monte-800 p-1"
             onMouseDown={e => {
               e.preventDefault();
               setQuery('');
@@ -225,14 +225,14 @@ export function PlaceSearch({
           id={listId}
           role="listbox"
           aria-label={`Sugerencias de ${label.toLowerCase()}`}
-          className="absolute z-[1100] mt-1 w-full max-h-80 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg py-1 text-sm"
+          className="absolute z-[1100] mt-2 w-full max-h-80 overflow-auto rounded-2xl bg-white shadow-[0_16px_40px_-12px_rgb(14_39_35/0.35)] ring-1 ring-monte-100 py-1.5 text-sm animate-fade-in"
         >
           {options.map((option, index) => {
             const header = option.section && option.section !== lastSection ? option.section : null;
             lastSection = option.section;
             return (
               <li key={option.key} role="presentation">
-                {header && <p className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{header}</p>}
+                {header && <p className="px-3.5 pt-2.5 pb-1 text-xs font-semibold text-monte-600">{header}</p>}
                 <div
                   id={`${listId}-${index}`}
                   role="option"
@@ -243,29 +243,29 @@ export function PlaceSearch({
                     option.run();
                   }}
                   onMouseEnter={() => setActive(index)}
-                  className={`flex items-start gap-2 px-3 py-2 cursor-pointer ${index === activeIndex ? 'bg-amber-50' : ''}`}
+                  className={`flex items-start gap-2.5 px-3.5 py-2.5 cursor-pointer transition-colors ${index === activeIndex ? 'bg-monte-50' : ''}`}
                 >
                   <span className="mt-0.5 shrink-0">{option.icon}</span>
                   <span className="min-w-0">
-                    <span className="block font-medium text-slate-800 break-words">{option.label}</span>
-                    {option.detail && <span className="block text-xs text-slate-500 break-words">{option.detail}</span>}
+                    <span className="block font-medium text-monte-900 break-words">{option.label}</span>
+                    {option.detail && <span className="block text-xs text-monte-600 break-words">{option.detail}</span>}
                   </span>
                 </div>
               </li>
             );
           })}
           {searching && (
-            <li role="presentation" className="flex items-center gap-2 px-3 py-2 text-xs text-slate-500">
+            <li role="presentation" className="flex items-center gap-2 px-3 py-2 text-xs text-monte-600">
               <Loader2 className="w-3.5 h-3.5 animate-spin" /> Buscando direcciones…
             </li>
           )}
           {trimmed.length > 0 && trimmed.length < MIN_REMOTE_CHARS && (
-            <li role="presentation" className="px-3 py-2 text-xs text-slate-500">
+            <li role="presentation" className="px-3 py-2 text-xs text-monte-600">
               Escribí al menos {MIN_REMOTE_CHARS} letras para buscar direcciones.
             </li>
           )}
           {wantsRemote && !searching && options.every(o => o.section !== 'Direcciones' && o.section !== 'Lugares conocidos' && o.section !== 'Recientes') && (
-            <li role="presentation" className="px-3 py-2 text-xs text-slate-500">
+            <li role="presentation" className="px-3 py-2 text-xs text-monte-600">
               Sin resultados en {`"${trimmed}"`}. Probá con otra dirección o elegí el punto en el mapa.
             </li>
           )}

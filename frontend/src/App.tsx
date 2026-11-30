@@ -21,7 +21,7 @@ import type { UserRole } from './types';
  */
 function RequireRole({ roles, children }: { roles?: UserRole[]; children: ReactNode }) {
   const { user, isLoading } = useAuth();
-  if (isLoading) return <p className="text-sm text-slate-500">Verificando sesión…</p>;
+  if (isLoading) return <p className="text-sm text-monte-600">Verificando sesión…</p>;
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to={homeFor(user.role)} replace />;
   return <>{children}</>;
@@ -38,9 +38,9 @@ export default function App() {
     <AuthProvider>
       <SocketProvider>
       <BrowserRouter>
-        <div className="min-h-screen bg-slate-100 text-slate-900">
+        <div className="min-h-screen bg-niebla text-monte-900">
           <Navbar />
-          <main className="max-w-6xl mx-auto px-4 py-6">
+          <main className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/login" element={<LoginPage />} />

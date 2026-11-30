@@ -98,14 +98,14 @@ export function AdminPage() {
         {drivers.length === 0 ? (
           <Empty>No hay choferes en esta lista.</Empty>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-monte-50">
             {drivers.map(d => (
               <li key={d.userId} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <div>
                   <p className="font-medium">
-                    {d.name} <span className="text-xs text-slate-500">{d.email}</span>
+                    {d.name} <span className="text-xs text-monte-600">{d.email}</span>
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-monte-600">
                     {VEHICLES[d.vehicleType ?? 'CAR'].emoji} {d.vehicleModel} {d.vehicleColor} · <code>{d.vehiclePlate}</code> · licencia {d.licenseNumber} ·{' '}
                     {APPROVAL_LABEL[d.approvalStatus]} · {d.availability}
                   </p>
@@ -150,7 +150,7 @@ export function AdminPage() {
           }
         >
           {fare && (
-            <p className="text-xs text-slate-500 mb-3">
+            <p className="text-xs text-monte-600 mb-3">
               Desde {formatDateTime(fare.createdAt)}. Las tarifas no se editan: guardar crea una versión nueva.
             </p>
           )}

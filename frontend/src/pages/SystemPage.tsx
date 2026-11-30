@@ -15,8 +15,8 @@ import { formatCents, formatTime, shortId } from '../lib/format';
  */
 const CIRCUIT_STYLE: Record<CircuitState, string> = {
   CLOSED: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-  HALF_OPEN: 'bg-amber-100 text-amber-800 border-amber-300',
-  OPEN: 'bg-rose-100 text-rose-800 border-rose-300'
+  HALF_OPEN: 'bg-sol-100 text-sol-600 border-sol-500',
+  OPEN: 'bg-lapacho-100 text-lapacho-700 border-lapacho-200'
 };
 const CIRCUIT_LABEL: Record<CircuitState, string> = { CLOSED: 'cerrado', HALF_OPEN: 'semiabierto', OPEN: 'ABIERTO' };
 const DEPENDENCY_LABEL: Record<string, string> = {
@@ -26,8 +26,8 @@ const DEPENDENCY_LABEL: Record<string, string> = {
   redis: 'Redis',
   notifications: 'Notificaciones'
 };
-const OUTCOME_STYLE = { OK: 'text-emerald-700', RETRY: 'text-amber-700', DEAD: 'text-rose-700 font-semibold' };
-const STEP_STYLE = { EVENT: 'bg-sky-50 border-sky-200 text-sky-900', COMMAND: 'bg-violet-50 border-violet-200 text-violet-900', COMPENSATION: 'bg-rose-50 border-rose-200 text-rose-900' };
+const OUTCOME_STYLE = { OK: 'text-emerald-700', RETRY: 'text-sol-600', DEAD: 'text-lapacho-700 font-semibold' };
+const STEP_STYLE = { EVENT: 'bg-sky-50 border-sky-200 text-sky-900', COMMAND: 'bg-violet-50 border-violet-200 text-violet-900', COMPENSATION: 'bg-lapacho-50 border-lapacho-200 text-lapacho-700' };
 
 function Pill({ children, className }: { children: ReactNode; className: string }) {
   return <span className={`inline-block px-2 py-0.5 rounded-full border text-xs ${className}`}>{children}</span>;
@@ -35,8 +35,8 @@ function Pill({ children, className }: { children: ReactNode; className: string 
 
 function Stat({ label, value, tone = '' }: { label: string; value: ReactNode; tone?: string }) {
   return (
-    <div className="bg-slate-50 rounded-lg p-2">
-      <div className="text-[11px] text-slate-500">{label}</div>
+    <div className="bg-monte-50 rounded-lg p-2">
+      <div className="text-[11px] text-monte-600">{label}</div>
       <div className={`font-semibold ${tone}`}>{value}</div>
     </div>
   );
@@ -81,7 +81,7 @@ export function SystemPage() {
     }
   };
 
-  if (!overview) return <Card><p className="text-sm text-slate-500">Cargando el estado del sistema…</p></Card>;
+  if (!overview) return <Card><p className="text-sm text-monte-600">Cargando el estado del sistema…</p></Card>;
 
   const { messaging, resilience, cache, redis, payments, sagas, activity } = overview;
   const chaosOn = (target: ChaosTarget) => resilience.chaos[target].delayMs > 0 || resilience.chaos[target].failRate > 0;
@@ -95,9 +95,9 @@ export function SystemPage() {
 
       <Card
         title={<span className="flex items-center gap-2"><Zap className="w-4 h-4" /> Controles de la demo (inyección de fallas)</span>}
-        actions={<span className="text-xs text-slate-500">se actualiza cada 1,5 s</span>}
+        actions={<span className="text-xs text-monte-600">se actualiza cada 1,5 s</span>}
       >
-        {!resilience.chaosEnabled && <p className="text-sm text-rose-700 mb-2">La inyección de fallas está deshabilitada (CHAOS_ENABLED=false).</p>}
+        {!resilience.chaosEnabled && <p className="text-sm text-lapacho-700 mb-2">La inyección de fallas está deshabilitada (CHAOS_ENABLED=false).</p>}
         <div className="flex flex-wrap gap-2">
           <Button variant={declining ? 'danger' : 'secondary'} loading={busy === 'decline'} onClick={() => act('decline', () => adminSystemService.setDecline(!declining))}>
             {declining ? '✓ ' : ''}Pasarela: rechazar tarjetas
@@ -136,18 +136,18 @@ export function SystemPage() {
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <Card title={<span className="flex items-center gap-2"><ShieldAlert className="w-4 h-4" /> Resiliencia: Circuit Breaker y Bulkhead</span>}>
           <table className="w-full text-sm">
-            <thead className="text-xs text-slate-500 text-left">
+            <thead className="text-xs text-monte-600 text-left">
               <tr><th className="py-1">Dependencia</th><th>Circuito</th><th>Fallas</th><th>En curso</th><th>Rechazadas</th><th>Timeout</th></tr>
             </thead>
             <tbody>
               {resilience.policies.map(policy => (
-                <tr key={policy.name} className="border-t border-slate-100" data-testid={`circuit-${policy.name}`} data-state={policy.circuit.state}>
+                <tr key={policy.name} className="border-t border-monte-50" data-testid={`circuit-${policy.name}`} data-state={policy.circuit.state}>
                   <td className="py-1.5">{DEPENDENCY_LABEL[policy.name] ?? policy.name}</td>
                   <td>
                     <Pill className={CIRCUIT_STYLE[policy.circuit.state]}>{CIRCUIT_LABEL[policy.circuit.state]}</Pill>
-                    {policy.circuit.state === 'OPEN' && <span className="text-[11px] text-slate-500 ml-1">{Math.ceil(policy.circuit.retryInMs / 1000)} s</span>}
+                    {policy.circuit.state === 'OPEN' && <span className="text-[11px] text-monte-600 ml-1">{Math.ceil(policy.circuit.retryInMs / 1000)} s</span>}
                   </td>
-                  <td>{Math.round(policy.circuit.failureRate * 100)} % <span className="text-[11px] text-slate-400">de {policy.circuit.callsInWindow}</span></td>
+                  <td>{Math.round(policy.circuit.failureRate * 100)} % <span className="text-[11px] text-monte-600">de {policy.circuit.callsInWindow}</span></td>
                   <td>{policy.bulkhead.active}/{policy.bulkhead.maxConcurrent}</td>
                   <td>{policy.bulkhead.rejected}</td>
                   <td>{policy.timeoutMs / 1000} s × {policy.attempts}</td>
@@ -156,7 +156,7 @@ export function SystemPage() {
             </tbody>
           </table>
           {Object.entries(resilience.chaos).some(([, c]) => c.delayMs > 0 || c.failRate > 0) && (
-            <p className="text-xs text-rose-700 mt-2">
+            <p className="text-xs text-lapacho-700 mt-2">
               Fallas activas:{' '}
               {Object.entries(resilience.chaos)
                 .filter(([, c]) => c.delayMs > 0 || c.failRate > 0)
@@ -168,7 +168,7 @@ export function SystemPage() {
 
         <Card title={<span className="flex items-center gap-2"><Database className="w-4 h-4" /> Redis y caché</span>}>
           <div className="grid grid-cols-3 gap-2 text-sm">
-            <Stat label="Redis" value={redis.configured ? redis.status : 'no configurado'} tone={redis.status === 'ready' ? 'text-emerald-700' : 'text-amber-700'} />
+            <Stat label="Redis" value={redis.configured ? redis.status : 'no configurado'} tone={redis.status === 'ready' ? 'text-emerald-700' : 'text-sol-600'} />
             <Stat label="Choferes cercanos desde" value={redis.locationIndex} />
             <Stat label="Caché de tarifa" value={`${cache.backend} · TTL ${cache.ttlSeconds} s`} />
             {Object.entries(cache.stats).map(([name, stats]) => (
@@ -187,31 +187,31 @@ export function SystemPage() {
       <Card title={<span className="flex items-center gap-2"><Boxes className="w-4 h-4" /> Mensajería: outbox y colas por consumidor</span>}>
         <div className="grid sm:grid-cols-4 gap-2 text-sm mb-3">
           {isError(messaging.outbox) ? (
-            <Stat label="Outbox" value={messaging.outbox.error} tone="text-rose-700" />
+            <Stat label="Outbox" value={messaging.outbox.error} tone="text-lapacho-700" />
           ) : (
             <>
-              <Stat label="Outbox: sin publicar" value={messaging.outbox.pending} tone={messaging.outbox.pending > 0 ? 'text-amber-700' : ''} />
+              <Stat label="Outbox: sin publicar" value={messaging.outbox.pending} tone={messaging.outbox.pending > 0 ? 'text-sol-600' : ''} />
               <Stat label="El más viejo espera" value={messaging.outbox.oldestPendingAgeMs === null ? '—' : `${Math.round(messaging.outbox.oldestPendingAgeMs / 1000)} s`} />
               <Stat label="Publicados (última hora)" value={messaging.outbox.publishedLastHour} />
-              <Stat label="Último error de la cola" value={messaging.outbox.lastError ?? '—'} tone={messaging.outbox.lastError ? 'text-rose-700 text-xs' : ''} />
+              <Stat label="Último error de la cola" value={messaging.outbox.lastError ?? '—'} tone={messaging.outbox.lastError ? 'text-lapacho-700 text-xs' : ''} />
             </>
           )}
         </div>
         {isError(messaging.queues) ? (
-          <p className="text-sm text-rose-700">Colas no disponibles: {messaging.queues.error}</p>
+          <p className="text-sm text-lapacho-700">Colas no disponibles: {messaging.queues.error}</p>
         ) : (
           <table className="w-full text-sm">
-            <thead className="text-xs text-slate-500 text-left">
+            <thead className="text-xs text-monte-600 text-left">
               <tr><th>Consumidor (módulo)</th><th>Esperando</th><th>Procesando</th><th>Reintento programado</th><th>Muertos</th><th>Completados</th></tr>
             </thead>
             <tbody>
               {messaging.queues.map(queue => (
-                <tr key={queue.consumer} className="border-t border-slate-100">
+                <tr key={queue.consumer} className="border-t border-monte-50">
                   <td className="py-1 font-mono">{queue.consumer}</td>
                   <td>{queue.waiting}</td>
                   <td>{queue.active}</td>
-                  <td className={queue.delayed > 0 ? 'text-amber-700 font-semibold' : ''}>{queue.delayed}</td>
-                  <td className={queue.failed > 0 ? 'text-rose-700 font-semibold' : ''}>{queue.failed}</td>
+                  <td className={queue.delayed > 0 ? 'text-sol-600 font-semibold' : ''}>{queue.delayed}</td>
+                  <td className={queue.failed > 0 ? 'text-lapacho-700 font-semibold' : ''}>{queue.failed}</td>
                   <td>{queue.completed}</td>
                 </tr>
               ))}
@@ -221,13 +221,13 @@ export function SystemPage() {
 
         {!isError(messaging.deadLetters) && messaging.deadLetters.length > 0 && (
           <div className="mt-3">
-            <h4 className="text-sm font-semibold text-rose-800 mb-1">Mensajes muertos (agotaron los reintentos)</h4>
+            <h4 className="text-sm font-semibold text-lapacho-700 mb-1">Mensajes muertos (agotaron los reintentos)</h4>
             <ul className="space-y-1 text-xs">
               {messaging.deadLetters.map(letter => (
-                <li key={`${letter.consumer}-${letter.jobId}`} className="flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 rounded p-1.5">
+                <li key={`${letter.consumer}-${letter.jobId}`} className="flex items-center justify-between gap-2 bg-lapacho-50 border border-lapacho-200 rounded p-1.5">
                   <span>
                     <span className="font-mono">{letter.consumer}</span> · {letter.type} · viaje {shortId(letter.correlationId)} · {letter.attempts} intentos ·{' '}
-                    <span className="text-rose-700">{letter.error}</span>
+                    <span className="text-lapacho-700">{letter.error}</span>
                   </span>
                   <Button variant="secondary" loading={busy === letter.jobId} onClick={() => act(letter.jobId, () => adminSystemService.retryDeadLetter(letter.consumer, letter.jobId))}>
                     Reintentar
@@ -239,14 +239,14 @@ export function SystemPage() {
         )}
 
         <h4 className="text-sm font-semibold mt-4 mb-1">Últimas entregas</h4>
-        <div className="max-h-64 overflow-auto border border-slate-100 rounded">
+        <div className="max-h-64 overflow-auto border border-monte-50 rounded">
           <table className="w-full text-xs">
-            <thead className="text-slate-500 text-left sticky top-0 bg-white">
+            <thead className="text-monte-600 text-left sticky top-0 bg-white">
               <tr><th className="p-1">Hora</th><th>Tipo</th><th>Mensaje</th><th>Consumidor</th><th>Viaje</th><th>Intento</th><th>Resultado</th></tr>
             </thead>
             <tbody>
               {messaging.log.map(entry => (
-                <tr key={`${entry.messageId}-${entry.consumer}-${entry.attempt}`} className="border-t border-slate-50">
+                <tr key={`${entry.messageId}-${entry.consumer}-${entry.attempt}`} className="border-t border-monte-50">
                   <td className="p-1">{formatTime(entry.at)}</td>
                   <td><Pill className={entry.kind === 'COMMAND' ? STEP_STYLE.COMMAND : STEP_STYLE.EVENT}>{entry.kind === 'COMMAND' ? 'comando' : 'evento'}</Pill></td>
                   <td className="font-mono">{entry.type}</td>
@@ -266,9 +266,9 @@ export function SystemPage() {
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <Card title={<span className="flex items-center gap-2"><GitBranch className="w-4 h-4" /> Sagas de cobro</span>}>
           {isError(sagas) ? (
-            <p className="text-sm text-rose-700">{sagas.error}</p>
+            <p className="text-sm text-lapacho-700">{sagas.error}</p>
           ) : sagas.length === 0 ? (
-            <p className="text-sm text-slate-500">Todavía no hay viajes con saga. Pedí uno desde la pantalla de pasajero.</p>
+            <p className="text-sm text-monte-600">Todavía no hay viajes con saga. Pedí uno desde la pantalla de pasajero.</p>
           ) : (
             <ul className="space-y-1 text-sm">
               {sagas.map(saga => (
@@ -276,7 +276,7 @@ export function SystemPage() {
                   <button
                     type="button"
                     onClick={() => setSelectedRide(saga.rideId)}
-                    className={`w-full flex items-center justify-between gap-2 rounded border p-1.5 text-left hover:bg-slate-50 ${selectedRide === saga.rideId ? 'border-slate-900' : 'border-slate-200'}`}
+                    className={`w-full flex items-center justify-between gap-2 rounded border p-1.5 text-left hover:bg-monte-50 ${selectedRide === saga.rideId ? 'border-monte-900' : 'border-monte-100'}`}
                   >
                     <span className="font-mono text-xs">viaje {shortId(saga.rideId)}</span>
                     <span className="text-xs">{formatCents(saga.authorizedAmountCents)}{saga.finalAmountCents !== null ? ` → ${formatCents(saga.finalAmountCents)}` : ''}</span>
@@ -292,7 +292,7 @@ export function SystemPage() {
 
         <Card title={selectedRide ? `Línea de tiempo del viaje ${shortId(selectedRide)}` : 'Línea de tiempo de un viaje'}>
           {!timeline ? (
-            <p className="text-sm text-slate-500">Elegí una saga o un viaje del registro de entregas.</p>
+            <p className="text-sm text-monte-600">Elegí una saga o un viaje del registro de entregas.</p>
           ) : (
             <div className="space-y-3 text-sm">
               {timeline.saga && (
@@ -312,13 +312,13 @@ export function SystemPage() {
                 <Stat label="Cobro (módulo de cobros)" value={timeline.payment ? `${timeline.payment.status} · ${formatCents(timeline.payment.amountCents)}` : '—'} />
                 <Stat label="Comprobante" value={timeline.receipt ? `N.º ${timeline.receipt.number}${timeline.receipt.notifiedAt ? ' · notificado' : timeline.receipt.issuedAt ? ' · sin notificar' : ' · incompleto'}` : '—'} />
               </div>
-              {timeline.payment?.failureReason && <p className="text-xs text-rose-700">{timeline.payment.failureReason}</p>}
+              {timeline.payment?.failureReason && <p className="text-xs text-lapacho-700">{timeline.payment.failureReason}</p>}
               {timeline.saga?.state === 'CAPTURE_FAILED' && (
                 <Button loading={busy === 'retry-capture'} onClick={() => act('retry-capture', () => adminSystemService.retryCapture(timeline.rideId))}>
                   Reintentar el cobro (misma clave de idempotencia)
                 </Button>
               )}
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-monte-600">
                 {timeline.messages.length} mensajes en el outbox para este viaje ({timeline.messages.filter(m => !m.publishedAt).length} sin publicar).
               </p>
             </div>
@@ -336,11 +336,11 @@ export function SystemPage() {
         </Card>
         <Card title="Últimos cobros (módulo de cobros)">
           {isError(payments.recent) ? (
-            <p className="text-sm text-rose-700">{payments.recent.error}</p>
+            <p className="text-sm text-lapacho-700">{payments.recent.error}</p>
           ) : (
             <ul className="text-xs space-y-1">
               {payments.recent.map(payment => (
-                <li key={payment.rideId} className="flex justify-between gap-2 border-b border-slate-50 pb-1">
+                <li key={payment.rideId} className="flex justify-between gap-2 border-b border-monte-50 pb-1">
                   <span className="font-mono">{shortId(payment.rideId)}</span>
                   <span>{payment.status}</span>
                   <span>
@@ -349,7 +349,7 @@ export function SystemPage() {
                       : ''}
                     {formatCents(payment.amountCents)}
                   </span>
-                  <span className="text-slate-400">{formatTime(payment.updatedAt)}</span>
+                  <span className="text-monte-600">{formatTime(payment.updatedAt)}</span>
                 </li>
               ))}
             </ul>

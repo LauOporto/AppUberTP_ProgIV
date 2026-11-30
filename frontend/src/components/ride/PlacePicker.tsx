@@ -13,7 +13,7 @@ export function PlacePicker({ label, value, onChange }: { label: string; value: 
 
   return (
     <fieldset className="space-y-2">
-      <legend className="text-sm font-medium text-slate-700">{label}</legend>
+      <legend className="text-sm font-medium text-monte-800">{label}</legend>
       <select
         className={inputClass}
         value={selected}
