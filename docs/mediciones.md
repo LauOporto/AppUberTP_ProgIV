@@ -1,4 +1,4 @@
-42,8 |43,6 |68,6 |# Informe de mediciones
+# Informe de mediciones
 
 > Enunciado §4.7, §6.6 y §7.2. Cada sección tiene la hipótesis **escrita antes de medir** (con fecha y hora),
 > el entorno, los comandos exactos, los resultados y la conclusión. Una hipótesis refutada se deja como está.
@@ -153,9 +153,10 @@ Limitaciones de esta medición:
 ### 1.7 Pendiente para la versión final
 
 - ~~Versión optimizada (E2, HT-03)~~ → §1.8.
-- Tiempo hasta la asignación (§6.6): todavía no hay asignación automática por ofertas (TAR-03).
-- Medir `POST /rides` además de la cotización cuando la API corra sobre PostgreSQL.
-- Repetir en Linux/Docker y con Node 22 (la máquina de desarrollo tiene Node 26 y Windows).
+- ~~Tiempo hasta la asignación (§6.6)~~ → §3 (con la asignación automática por ofertas, sobre PostgreSQL).
+- ~~Medir `POST /rides` además de la cotización cuando la API corra sobre PostgreSQL~~ → §3.
+- Repetir en Linux/Docker y con Node 22 (la máquina de desarrollo tiene Node 26 y Windows). **Sigue pendiente**: todas
+  las mediciones de este informe son con Node 26 en Windows (los tests sí se verificaron con Node 22, ver el README).
 
 ### 1.8 Versión optimizada (E2, HT-03)
 
@@ -334,8 +335,170 @@ Observaciones sin explicar todavía:
 
 ## 2. Carrera principal: asignación concurrente de viajes
 
-_Pendiente: hipótesis, comparación con y sin `SELECT … FOR UPDATE` (experimento preliminar del 11/11:
-sin el bloqueo, 12 de 50 choferes "ganaron" el mismo viaje), latencia de `accept` con contención._
+### 2.1 Qué se mide
+
+El problema central (§6.3): **50 choferes aceptan el mismo viaje en el mismo instante**. Se compara:
+
+- **Versión final (`locked`):** el código de producción. `AcceptRide` bloquea con `SELECT … FOR UPDATE` en orden
+  viaje → chofer → oferta (ADR 0004).
+- **Versión ingenua (`naive`):** el **mismo** código, pero el cliente de PostgreSQL le quita el `FOR UPDATE` a cada
+  consulta antes de enviarla. Lee sin bloquear y decide con un dato que otra transacción puede estar cambiando.
+  Existe **solo** en el script de medición (`backend/scripts/bench-assignment.ts`): ninguna variable de entorno le
+  saca los bloqueos al servidor.
+
+Cada corrida repite **rondas** durante 30 s. En cada ronda se prepara un viaje `REQUESTED` con 50 choferes, cada uno
+con una oferta vigente (fuera de la medición), se disparan las 50 aceptaciones a la vez con el caso de uso real contra
+PostgreSQL y se verifica **el dato en la base**: cuántos "ganaron", cuántos choferes quedaron `BUSY` y quién quedó en el
+viaje. Se miden la latencia de cada aceptación (p50/p95/p99), las aceptaciones por segundo, el lag del event loop
+(`monitorEventLoopDelay`, p99 y máximo) y la memoria del proceso (RSS y heap máximos).
+
+Se mide el caso de uso y no el endpoint HTTP porque la versión ingenua no puede existir en el servidor. La capa HTTP
+agrega un costo fijo por pedido, igual en las dos versiones, que no cambia la comparación.
+
+### 2.2 Hipótesis (escrita el 29/11/2026 a las 20:50, antes de medir)
+
+El único antecedente es el experimento preliminar del 11/11 (una sola ronda, sin bloqueo: 12 de 50 choferes
+"ganaron" el mismo viaje). Esperamos que:
+
+1. **Versión final:** el **100 %** de las rondas termina con **exactamente 1 ganador**, 49 rechazos
+   `RIDE_NOT_AVAILABLE` y **0** choferes `BUSY` sin el viaje.
+2. **Versión ingenua:** **más de la mitad** de las rondas tiene **más de un ganador**, con un promedio de **5 o más
+   ganadores** por ronda, y quedan choferes `BUSY` sin viaje (más de 0 en cada corrida).
+3. **Latencia:** en las dos versiones las 50 aceptaciones terminan haciendo fila sobre la fila del viaje (en la
+   ingenua, el `UPDATE rides` también la bloquea), pero en la final los perdedores terminan apenas leen
+   `ASSIGNED`, sin escribir nada. Por eso esperamos que el **p95 de la final sea menor o igual** que el de la
+   ingenua, y el **p99 de las dos menor a 500 ms** con un pool de 20 conexiones.
+4. **Rendimiento:** la final procesa **al menos el 90 %** de las aceptaciones por segundo de la ingenua.
+5. **Proceso:** la tarea es de entrada y salida, no de CPU: **lag p99 < 30 ms** en las dos (el piso del temporizador
+   de Windows es ~16 ms) y **RSS máximo < 200 MB**, sin crecer más de 20 MB entre corridas.
+
+#### 2.2.1 Hipótesis complementaria (escrita el 29/11/2026 a las 20:53, después de medir `naive` y `locked`, antes de medir `unprotected`)
+
+La versión ingenua dio **1 ganador en todas las rondas** (hipótesis 2 refutada, ver §2.5): sin `FOR UPDATE`, el
+segundo "ganador" choca con el índice único parcial `ride_offers_one_accepted_per_ride` (una sola oferta
+`ACCEPTED` por viaje), su transacción se deshace y se traduce a `RIDE_NOT_AVAILABLE`. Para ver qué protege cada capa
+se suma un tercer escenario, **`unprotected`**: sin `FOR UPDATE` **y** sin ese índice (el script lo borra de la base
+de medición al empezar y lo vuelve a crear al terminar).
+
+Esperamos que en `unprotected` **más de la mitad** de las rondas tenga **más de un ganador**, con un promedio de
+**5 o más ganadores** por ronda y choferes `BUSY` sin viaje en cada corrida (lo que la hipótesis 2 esperaba de la
+ingenua). Para latencia, rendimiento y proceso no se agrega una predicción nueva: es un escenario para ver la
+consistencia.
+
+### 2.3 Entorno
+
+| Ítem | Valor |
+|---|---|
+| Máquina | Intel Core i3-12100 (4 núcleos / 8 hilos), 15,8 GB RAM |
+| Sistema operativo | Windows 11 Pro 10.0.26300, x64 |
+| Node.js | v26.12.1 (⚠️ el enunciado pide Node 22; la máquina de desarrollo tiene 26) |
+| Base de datos | PostgreSQL 18.6 (servicio nativo de Windows, sin Docker), base propia `uber_db_carga_test` |
+| Proceso medido | `npm run bench:assignment` (Node + `pg`, pool de 20 conexiones como el servidor) |
+| Otros procesos | La app de desarrollo (`npm run dev`, puertos 3000 y 5173) abierta y ociosa; Docker Desktop con Redis y la pasarela de pagos |
+| Piso del lag | ~16 ms por la granularidad del temporizador de Windows |
+
+### 2.4 Comandos exactos
+
+Desde la raíz del repositorio (sintaxis bash, Git Bash en Windows). `<password>` es la de `uber_user` del `.env`.
+La base tiene que terminar en `_test`: el script la vacía al empezar cada corrida.
+
+```bash
+# Una vez: base propia para medir (si no existe), con el esquema
+psql -U uber_user -h localhost -d postgres -c "CREATE DATABASE uber_db_carga_test"
+DATABASE_URL=postgresql://uber_user:<password>@localhost:5432/uber_db_carga_test npm run migrate
+
+# Versión ingenua y versión final: 3 corridas de 30 s cada una
+npm run bench:assignment -- --database-url postgresql://uber_user:<password>@localhost:5432/uber_db_carga_test \
+  --mode naive --runs 3 --duration 30 --output ../docs/mediciones/carrera-naive.json
+npm run bench:assignment -- --database-url postgresql://uber_user:<password>@localhost:5432/uber_db_carga_test \
+  --mode locked --runs 3 --duration 30 --output ../docs/mediciones/carrera-locked.json
+```
+
+Tercer escenario (hipótesis complementaria de §2.2.1):
+
+```bash
+npm run bench:assignment -- --database-url postgresql://uber_user:<password>@localhost:5432/uber_db_carga_test \
+  --mode unprotected --runs 3 --duration 30 --output ../docs/mediciones/carrera-unprotected.json
+```
+
+Los JSON crudos de cada corrida están en `docs/mediciones/carrera-{naive,locked,unprotected}.json`.
+
+### 2.5 Resultados (29/11/2026)
+
+**Consistencia** (50 choferes por ronda; 3 corridas de 30 s por escenario):
+
+| Escenario | Corrida | Rondas | Rondas con exactamente 1 ganador | Ganadores por ronda (promedio / máx.) | Choferes `BUSY` sin el viaje | Rechazos con motivo equivocado (`OFFER_EXPIRED`) |
+|---|---|---|---|---|---|---|
+| `locked` (final) | 1 / 2 / 3 | 933 / 947 / 941 | **933 / 947 / 941 (100 %)** | 1,00 / 1 | **0 / 0 / 0** | 0 / 0 / 0 |
+| `naive` (sin `FOR UPDATE`) | 1 / 2 / 3 | 1 189 / 1 231 / 1 242 | **1 189 / 1 231 / 1 242 (100 %)** | 1,00 / 1 | **0 / 0 / 0** | 15 / 15 / 12 |
+| `unprotected` (sin `FOR UPDATE` ni índice) | 1 / 2 / 3 | 886 / 954 / 945 | **1 / 0 / 0 (0,04 %)** | 19,95 / 20 | **16 765 / 18 122 / 17 893** | 36 / 4 / 45 |
+
+**Latencia de cada aceptación y rendimiento** (ms; aceptaciones por segundo contadas solo durante las ráfagas):
+
+| Escenario | Corrida | p50 (ms) | p95 (ms) | p99 (ms) | Máx. (ms) | Aceptaciones/s |
+|---|---|---|---|---|---|---|
+| `locked` | 1 / 2 / 3 | 15,66 / 15,45 / 15,63 | 26,49 / 26,07 / 26,44 | 31,56 / 31,31 / 31,46 | 224 / 114 / 111 | 1 830 / 1 858 / 1 838 |
+| **`locked` promedio** | | **15,58** | **26,33** | **31,44** | | **1 842** |
+| `naive` | 1 / 2 / 3 | 11,77 / 11,62 / 11,60 | 18,79 / 18,38 / 18,37 | 23,00 / 20,84 / 21,54 | 217 / 56 / 70 | 2 484 / 2 556 / 2 563 |
+| **`naive` promedio** | | **11,66** | **18,51** | **21,79** | | **2 534** |
+| `unprotected` | 1 / 2 / 3 | 12,62 / 11,95 / 11,99 | 26,49 / 24,74 / 25,13 | 34,47 / 29,49 / 30,64 | 259 / 90 / 70 | 1 711 / 1 857 / 1 827 |
+| **`unprotected` promedio** | | **12,19** | **25,45** | **31,53** | | **1 798** |
+
+**Proceso** (lag del event loop con `monitorEventLoopDelay`, resolución 10 ms; memoria máxima muestreada cada 250 ms):
+
+| Escenario | Corrida | Lag p99 (ms) | Lag máx. (ms) | RSS máx. (MB) | Heap usado máx. (MB) |
+|---|---|---|---|---|---|
+| `locked` | 1 / 2 / 3 | 11,59 / 11,47 / 11,52 | 25,30 / 24,54 / 24,43 | 144,4 / 153,9 / 159,0 | 49,7 / 64,7 / 69,1 |
+| `naive` | 1 / 2 / 3 | 12,17 / 11,75 / 11,53 | 25,41 / 23,22 / 25,00 | 162,7 / 172,6 / 173,5 | 61,9 / 72,9 / 40,3 |
+| `unprotected` | 1 / 2 / 3 | 11,79 / 11,76 / 11,47 | 24,23 / 23,07 / 24,69 | 171,1 / 170,8 / 155,0 | 72,2 / 68,1 / 40,8 |
+
+Las tres corridas de cada escenario dan casi lo mismo (p95 dentro de ±1 ms, rendimiento dentro de ±5 %). El máximo
+de latencia de la primera corrida de cada escenario (≈ 220 ms) es el arranque: conexiones nuevas al pool y código sin
+optimizar por el JIT.
+
+### 2.6 Conclusión
+
+| # | Hipótesis | Resultado |
+|---|---|---|
+| 1 | Final: 100 % de rondas con 1 ganador, 0 `BUSY` sin viaje | ✅ **Se cumplió**: 2 821 de 2 821 rondas, todos los rechazos `RIDE_NOT_AVAILABLE` |
+| 2 | Ingenua: más de la mitad de las rondas con más de un ganador | ❌ **Refutada**: 1 ganador en el 100 % de las rondas |
+| 3 | p95 de la final ≤ p95 de la ingenua; p99 < 500 ms | ❌ **Refutada la primera parte** (26,3 ms contra 18,5 ms); ✅ p99 < 500 ms en las dos (31 y 22 ms) |
+| 4 | La final hace ≥ 90 % de las aceptaciones/s de la ingenua | ❌ **Refutada**: 73 % (1 842 contra 2 534) |
+| 5 | Lag p99 < 30 ms y RSS < 200 MB sin crecer más de 20 MB | ✅ **Se cumplió**: lag p99 ≈ 11,5 ms, RSS ≤ 174 MB; el RSS crece ~15 MB entre la 1.ª y la 3.ª corrida y se estabiliza |
+| 2.2.1 | Sin bloqueos ni índice: más de la mitad de las rondas con más de un ganador, ≥ 5 en promedio | ✅ **Se cumplió**: 2 784 de 2 785 rondas, ~20 ganadores por ronda |
+
+**Por qué falló la hipótesis 2.** La hipótesis venía del experimento del 11/11, que se hizo **antes** de que existiera
+el índice único parcial `ride_offers_one_accepted_per_ride` (migración 002). Sin `FOR UPDATE`, varias transacciones
+leen el viaje en `REQUESTED` y siguen, pero al marcar su oferta como `ACCEPTED` la segunda choca con el índice: la base
+rechaza la escritura, la transacción entera se deshace (también su `UPDATE rides` y el chofer `BUSY`) y el error se
+traduce a `RIDE_NOT_AVAILABLE`. La consistencia la sostuvo **la segunda línea de defensa**. El escenario `unprotected`
+lo confirma: al sacar también el índice aparece exactamente el desastre que describe §6.3 (unos 20 choferes "ganan" el
+mismo viaje en cada ronda, tantos como conexiones tiene el pool, y miles quedan ocupados sin viaje).
+
+**Por qué la final es más lenta (hipótesis 3 y 4).** Con `FOR UPDATE`, **cada** transacción, también la de cada
+perdedor, toma el bloqueo de la fila del viaje y hace fila: las 50 aceptaciones de una ronda se ejecutan de a una.
+En la ingenua los perdedores leen sin bloquear, en paralelo, y la fila se forma recién en el `UPDATE`. Supusimos que
+"los perdedores terminan enseguida" compensaría eso, y no alcanzó. El costo del bloqueo pesimista bajo contención
+máxima es de unos 8 ms de p95 y un 27 % menos de aceptaciones por segundo. En una carrera real compiten unos pocos
+choferes por viaje, no 50, así que el costo en uso normal es bastante menor.
+
+**Qué compra ese costo.** Las dos capas protegen cosas distintas:
+
+- **El índice** impide el estado imposible (dos ofertas aceptadas para un viaje), aunque el código tenga un error. Pero
+  actúa al **final**, cuando la transacción ya hizo todo su trabajo: el perdedor se entera por una violación de
+  restricción, no por una regla de negocio. Además, decide con datos que pueden estar viejos: en la versión ingenua
+  hubo entre 12 y 15 rechazos por corrida con el **motivo equivocado** (`OFFER_EXPIRED`: el chofer leyó su oferta ya
+  cancelada por el ganador y le dijimos "venció" cuando en realidad "otro tomó el viaje").
+- **El bloqueo** hace que cada decisión se tome sobre el estado **real y confirmado** (ADR 0004). El índice solo cubre la
+  regla "una oferta aceptada por viaje". El bloqueo cubre todas las verificaciones del caso de uso: estado del viaje,
+  disponibilidad del chofer, vigencia de la oferta. Una regla nueva que dependa del estado leído queda protegida sin
+  tener que inventar otro índice.
+
+Se mantiene la decisión del ADR 0004 (bloqueo pesimista **y** índices únicos como red de seguridad). Lo que cambia es
+el argumento: no es que sin bloqueo "se asigne dos veces" (el índice lo evita), sino que el bloqueo da decisiones
+correctas, con el motivo correcto, para todas las reglas y no solo para la que tiene índice. Si el rendimiento bajo
+contención llegara a ser un problema real, la alternativa medida sería sacar el bloqueo y depender del índice,
+aceptando los rechazos con motivo equivocado.
 
 ---
 
@@ -430,8 +593,11 @@ Desde `backend/` (sintaxis bash, Git Bash en Windows). `<password>` es la de `ub
 psql -U uber_user -h localhost -d postgres -c "CREATE DATABASE uber_db_carga_test"
 DATABASE_URL=postgresql://uber_user:<password>@localhost:5432/uber_db_carga_test npm run setup
 
-# Terminal 1 — servidor de medición, UNA INSTANCIA NUEVA POR ESCENARIO (MODE=optimized para E0 y E2, naive para E1)
+# Terminal 1 — servidor de medición, UNA INSTANCIA NUEVA POR ESCENARIO (MODE=optimized para E0 y E2, naive para E1).
+# Sin dependencias externas: sin Redis (la grilla en memoria del ADR 0005, que es lo que compara la hipótesis),
+# pasarela de pagos simulada dentro del proceso, rutas en línea recta y sin inyección de fallas.
 DATABASE_URL=postgresql://uber_user:<password>@localhost:5432/uber_db_carga_test PORT=3301 LOCATION_MODE=$MODE \
+REDIS_URL= PAYMENT_PROVIDER_URL= ROUTING_PROVIDER=straight-line PLACES_SEARCH_PROVIDER=none CHAOS_ENABLED=false \
 RATE_LIMIT_MAX=100000000 AUTH_RATE_LIMIT_MAX=1000000 LOCATION_RATE_LIMIT_PER_MINUTE=1000000 \
 RIDE_RATE_LIMIT_PER_MINUTE=1000000 JWT_ACCESS_EXPIRES_IN=2h node --import tsx src/server.ts > server.log 2>&1
 
@@ -448,9 +614,98 @@ Antes de levantar cada instancia: comprobar que no quede ningún simulador ni se
 (`netstat -ano | findstr :3301`; ver el incidente de §1.8.5) y que `GET /metrics` muestre
 `locationReportsReceived: 0`.
 
-### 3.6 Resultados
+### 3.6 Resultados (29/11/2026, de 20:57 a 21:20)
 
-_Pendiente: se completa con las corridas._
+Las corridas se hicieron con los comandos de §3.5, en secuencia y sin tocar la máquina. El entorno es el de §3.4 con
+dos diferencias que hay que tener en cuenta:
+
+- **La saga de cobro (ADR 0013) se agregó el 27/11, después de escribir la hipótesis.** Desde entonces, pedir un viaje
+  primero autoriza el pago y recién después busca chofer, y ese camino pasa por el outbox (ADR 0014). Es parte del
+  "tiempo hasta la asignación" medido.
+- Docker Desktop estaba abierto (Redis y la pasarela de la app de desarrollo, que el servidor de medición **no**
+  usa). La app de desarrollo estaba abierta y ociosa.
+
+Los JSON de k6 quedan en `load/results/ride-assignment-{e0-base,naive,optimized}-2026-11-*.json` (la carpeta está en
+`.gitignore`; los números de abajo salen de ahí).
+
+**`POST /api/v1/rides` y tiempo hasta la asignación** (5 viajes/s a ritmo constante, 60 s por corrida, unos 300 viajes
+por corrida):
+
+| Escenario | Corrida | Reportes recibidos (inicio → fin) | `POST /rides` p50 / p95 / p99 (ms) | Tiempo hasta la asignación p50 / p95 / p99 (ms) | Asignados | Errores |
+|---|---|---|---|---|---|---|
+| E0 base | 1 | 26 → 301 | 5,13 / 17,69 / 28,37 | 1 024 / 1 139 / 1 151 | 100 % | 0 % |
+| E0 base | 2 | 327 → 602 | 5,24 / 9,57 / 19,70 | 1 024 / 1 134 / 1 146 | 100 % | 0 % |
+| E0 base | 3 | 628 → 903 | 5,05 / 9,06 / 13,64 | 937 / 1 131 / 1 135 | 100 % | 0 % |
+| **E0 promedio** | | | **5,14 / 12,11 / 20,57** | **995 / 1 135 / 1 144** | | |
+| E1 ingenua | 1 | 52 938 → 67 177 | 15,51 / 36,07 / 53,06 | 963 / 1 161 / 1 176 | 100 % | 0 % |
+| E1 ingenua | 2 | 72 445 → 86 652 | 17,92 / 35,28 / 54,34 | 970 / 1 156 / 1 183 | 100 % | 0 % |
+| E1 ingenua | 3 | 91 867 → 106 108 | 20,58 / 41,06 / 64,90 | 979 / 1 163 / 1 186 | 100 % | 0 % |
+| **E1 promedio** | | | **18,00 / 37,47 / 57,43** | **971 / 1 160 / 1 182** | | |
+| E2 optimizada | 1 | 53 188 → 67 331 | 5,21 / 13,61 / 22,76 | 965 / 1 138 / 1 150 | 100 % | 0 % |
+| E2 optimizada | 2 | 72 714 → 86 937 | 5,40 / 14,33 / 21,82 | 1 011 / 1 141 / 1 151 | 100 % | 0 % |
+| E2 optimizada | 3 | 92 153 → 106 389 | 5,29 / 14,08 / 20,03 | 990 / 1 140 / 1 154 | 100 % | 0 % |
+| **E2 promedio** | | | **5,30 / 14,01 / 21,54** | **989 / 1 140 / 1 152** | | |
+
+En las 9 corridas: 0 respuestas 5xx, 0 iteraciones descartadas por k6 (`dropped_iterations`) y todos los umbrales de
+`ride-assignment.js` cumplidos.
+
+**Servidor** (`GET /metrics`, ventana de cada corrida):
+
+| Escenario | Corrida | Pedidos/s | Lag p99 (ms) | Lag máx. (ms) | RSS máx. (MB) | Heap usado máx. (MB) | Entradas en el índice |
+|---|---|---|---|---|---|---|---|
+| E0 | 1 / 2 / 3 | 82 / 82 / 82 | 24,35 / 24,00 / 24,66 | 26,23 / 25,80 / 25,82 | 169,4 / 161,3 / 161,8 | 61,4 / 60,3 / 65,8 | 10 / 20 / 30 |
+| E1 | 1 / 2 / 3 | 331 / 332 / 331 | 25,07 / 25,30 / 25,89 | 53,41 / 57,11 / 38,50 | 316,6 / 353,3 / 361,1 | 203,1 / 202,3 / 244,5 | 67 177 / 86 652 / 106 095 |
+| E2 | 1 / 2 / 3 | 332 / 331 / 331 | 24,23 / 24,99 / 24,97 | 26,39 / 54,26 / 49,28 | 262,9 / 284,6 / 305,5 | 139,7 / 159,2 / 175,2 | 510 / 520 / 530 |
+
+**Control (después de las 9 corridas, para explicar el piso de ~1 s del tiempo hasta la asignación):** la misma línea
+de base E0, una corrida, con el relé del outbox sondeando cada 20 ms en lugar de 250 ms
+(`OUTBOX_POLL_INTERVAL_MS=20` en el comando del servidor de §3.5, `LABEL=e0-poll20`): tiempo hasta la asignación
+p50 / p95 / p99 = **215 / 219 / 230 ms** (contra 995 / 1 135 / 1 144 ms), 100 % asignados.
+
+### 3.7 Conclusión
+
+| # | Hipótesis (§3.3) | Resultado |
+|---|---|---|
+| 1 | E0: `POST /rides` p95 < 30 ms; asignación p95 < 60 ms; lag p99 < 30 ms | ✅ `POST /rides` 12 ms · ❌ asignación 1 135 ms (por la saga, ver abajo) · ✅ lag 24 ms |
+| 2 | E1: `POST /rides` p95 > 100 ms y empeora de corrida en corrida (×1,2) | ❌ **Refutada**: p95 de 36 a 41 ms (×1,14). Sí empeora (p50 de 15,5 a 20,6 ms, +33 %; p99 de 53 a 65 ms, +22 %), pero mucho menos de lo esperado |
+| 2 | E1: asignación p95 > 150 ms pero < 3 s | ✅ (1 160 ms), aunque por la saga y no por la búsqueda |
+| 2 | E1: lag máx. > 100 ms; RSS crece más de 10 MB | ❌ lag máx. de 38 a 57 ms · ✅ RSS de 317 a 361 MB (+44 MB) |
+| 3 | E2: `POST /rides` p95 < 50 ms sin empeorar (×1,2) | ✅ 14 ms, sin empeorar (×1,03) |
+| 3 | E2: asignación p95 < 100 ms | ❌ 1 140 ms (por la saga) |
+| 3 | E2: lag máx. < 60 ms; RSS estable (≤ 10 MB) | ✅ lag máx. ≤ 54 ms · ❌ el RSS también crece (263 → 306 MB) |
+| 4 | Las tres cumplen el objetivo de §3.2, sin 5xx ni iteraciones descartadas | ✅ **100 % asignados con p95 ≈ 1,1–1,2 s < 3 s**, 0 errores, 0 descartadas |
+| 5 | ≥ 270 pedidos/s en E1 y E2 | ✅ ~331 pedidos/s |
+
+**El objetivo declarado de §6.6 se cumple en las tres versiones**: bajo la carga de 500 choferes reportando cada
+2 s, el 100 % de los viajes se asignó y el p95 del tiempo hasta la asignación fue de 1,16 s (ingenua) y 1,14 s
+(optimizada), con 3 s como límite.
+
+**La solución elegida sí mejora el endpoint de pedido.** Con más de 50 000 reportes, la versión optimizada atiende
+`POST /rides` con un p95 de **14 ms contra 37 ms** de la ingenua (−63 %) y un p99 de **22 ms contra 57 ms**, casi igual
+que sin carga (E0: 12 ms). Lo más importante es la tendencia: en la ingenua el índice crece con cada reporte (67 000 →
+106 000 entradas) y la latencia sube de corrida en corrida (p50 +33 %); en la optimizada el índice queda en ~500
+entradas (una por chofer) y la latencia no se mueve. La ingenua no falla a los 5 minutos: falla más adelante, porque su
+costo no tiene techo.
+
+**Por qué la ingenua degradó menos de lo previsto.** Esperábamos un p95 > 100 ms por recorrer 50 000–100 000 entradas
+en cada búsqueda. Recorrer un arreglo de 100 000 posiciones en memoria lleva pocos milisegundos en esta máquina, y a
+5 pedidos/s eso no alcanza para trabar el event loop: el lag máximo nunca pasó de 57 ms. El costo fuerte de la ingenua
+es la **memoria** (heap máx. 245 MB contra 175 MB; RSS máx. 361 MB contra 306 MB) y la pendiente, no el valor de hoy.
+
+**Por qué el tiempo hasta la asignación no cumplió las hipótesis 1 y 3 (≈ 1 s en todas las versiones).** No depende de
+la búsqueda: es el mismo con y sin simulador. Desde el 27/11, pedir un viaje recorre la saga de cobro antes de buscar
+chofer: `RideRequested` → `AuthorizePayment` → `PaymentAuthorized` → `StartRideDispatch`. Son 4 mensajes y cada uno pasa
+por el relé del outbox, que sondea cada 250 ms, así que 4 × 250 ms ≈ 1 s. El control lo confirma: con el relé a 20 ms el
+tiempo baja a ~215 ms (el resto es el intervalo con que el chofer de prueba consulta sus ofertas). Es un costo
+**elegido** (ADR 0013: nunca se asigna un chofer a un viaje con un pago imposible) y **ajustable** con
+`OUTBOX_POLL_INTERVAL_MS`, a cambio de más consultas a la base por segundo. Con 250 ms queda muy por debajo del
+objetivo de 3 s, así que no lo cambiamos.
+
+**RSS creciente también en la optimizada.** Crece unos 20 MB por corrida en las dos versiones. Como en la optimizada el
+índice no crece, la causa no es el índice. Lo más probable son los usuarios y viajes nuevos de cada corrida de k6 y el
+heap que el recolector todavía no devolvió, pero con 3 corridas de 60 s no alcanza para distinguir una pérdida de
+memoria de un heap que todavía se está acomodando. Queda como pendiente: una corrida larga (30 min o más) de la
+versión optimizada para ver si el RSS se estabiliza.
 
 ---
 
