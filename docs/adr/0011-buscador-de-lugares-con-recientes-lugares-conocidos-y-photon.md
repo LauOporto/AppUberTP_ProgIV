@@ -1,8 +1,8 @@
 # ADR-0011: Buscador de lugares: recientes, lugares conocidos y direcciones de Photon
 
-- **Estado:** propuesto
+- **Estado:** aceptado
 - **Fecha:** 26/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 
 ## Contexto
 
@@ -41,3 +41,9 @@ desplazada unos 2 km).
   funcionando sin internet (lugares conocidos y recientes).
 - Negativas: otro servicio público de terceros (Photon) sin garantías, mitigado como OSRM (timeout, caché, plan B).
 - Los viajes viejos guardados con las coordenadas anteriores siguen apareciendo así en los recientes.
+
+## Qué nos haría cambiar de decisión
+
+Que Photon deje de estar disponible o limite el uso: pasaríamos a un Photon o Nominatim propio, o a un proveedor pago,
+detrás del mismo puerto `PlaceSearch`. Si la lista de lugares conocidos creciera o hubiera que actualizarla seguido,
+la moveríamos a la base, administrable desde el panel del administrador.

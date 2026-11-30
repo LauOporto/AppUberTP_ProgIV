@@ -1,8 +1,8 @@
 # ADR-0013: Saga orquestada para el cobro: autorizar, capturar o anular
 
-- **Estado:** propuesto
+- **Estado:** aceptado
 - **Fecha:** 27/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 - **Tema del recuperatorio:** 6 (pregunta 6 del parcial: Saga y reproducción controlada de fallos)
 
 ## Contexto
@@ -98,6 +98,12 @@ varias réplicas detrás de un balanceador con readiness checks, en un orquestad
   de cada saga se puede consultar y auditar.
 - Perdemos: el despacho del chofer empieza unos cientos de milisegundos más tarde (lo que tarda la autorización);
   más estados que explicar.
+
+## Qué nos haría cambiar de decisión
+
+Que se sumen más pasos al cobro (billetera, cupones, facturación) y el orquestador concentre demasiada lógica: ahí
+evaluaríamos una coreografía por eventos o un motor de sagas. Y si el negocio aceptara cobrar solo al final, sin
+retener el estimado, la saga se reduciría a un único comando de cobro.
 
 ## Evidencia verificable
 

@@ -1,8 +1,8 @@
 # ADR-0014: Outbox transaccional y colas BullMQ: comando vs. evento
 
-- **Estado:** propuesto
+- **Estado:** aceptado
 - **Fecha:** 27/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 - **Tema del recuperatorio:** 3 (pregunta 3 del parcial: sincronismo, colas y publicación de eventos)
 
 ## Contexto
@@ -11,6 +11,29 @@ Al separar cobros y notificaciones (ADR 0012), terminar un viaje dispara trabajo
 el comprobante y avisar (M8), actualizar el tablero de actividad. La pasarela puede tardar segundos o no responder.
 El chofer necesita que "Finalizar" responda al instante, pero no se puede perder un cobro ni mostrar como confirmado algo
 que está pendiente.
+
+## Opciones consideradas
+
+### A. Llamar a la pasarela de forma síncrona dentro de "Finalizar" (como estaba)
+
+- A favor: lo más simple; el viaje y su cobro quedan consistentes en el mismo pedido; no agrega piezas.
+- En contra: el chofer espera a la pasarela; si la pasarela no responde, o no se puede cerrar el viaje o el cobro se
+  pierde; una falla a mitad de camino deja un estado ambiguo ("¿se cobró o no?").
+
+### B. Publicar en la cola directamente desde el caso de uso, sin outbox
+
+- A favor: menos tablas y menos demora (no hay relé que sondee).
+- En contra: es una **escritura doble** sin atomicidad. Publicar antes del commit avisa algo que se puede deshacer;
+  publicar después pierde el mensaje si el proceso se cae entre el commit y la publicación.
+
+### C. Outbox transaccional + relé + una cola por consumidor + inbox (la elegida)
+
+- A favor: el cambio y su mensaje se confirman o se deshacen juntos; cada consumidor reintenta lo suyo sin afectar
+  a los demás; la cola puede estar caída sin perder nada.
+- En contra: consistencia eventual entre módulos; más piezas (tabla, relé, inbox); todos los consumidores tienen que
+  ser idempotentes; el relé agrega hasta ~250 ms de demora.
+
+El transporte (BullMQ o RabbitMQ) se discute más abajo, en "BullMQ sobre Redis, y no RabbitMQ".
 
 ## Decisión
 
@@ -90,6 +113,13 @@ antes que `RideCompleted`).
 - Ganamos: finalizar responde en ~10 ms aunque la pasarela tarde; ningún cobro se pierde aunque se caigan Redis o el
   proceso; cada módulo reintenta solo lo suyo.
 - Perdemos: consistencia inmediata entre el viaje y su cobro; hay que diseñar todos los consumidores idempotentes.
+
+## Qué nos haría cambiar de decisión
+
+Que el sondeo del relé cada 250 ms empiece a pesar en la base por el volumen de mensajes (pasaríamos a leer el log de
+replicación de PostgreSQL en lugar de sondear), o que necesitemos ruteo y garantías de entrega que BullMQ no da (otros
+lenguajes, varios equipos consumiendo los mismos eventos): ahí pasaríamos a RabbitMQ. Si la pasarela garantizara
+respuestas de pocos milisegundos, la autorización podría volver a ser síncrona.
 
 ## Evidencia verificable
 

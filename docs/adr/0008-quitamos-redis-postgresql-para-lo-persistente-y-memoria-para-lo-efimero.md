@@ -2,7 +2,7 @@
 
 - **Estado:** reemplazado parcialmente por el [ADR 0016](0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) (vuelve Redis para caché, posiciones con TTL y colas)
 - **Fecha:** 26/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 
 ## Contexto
 

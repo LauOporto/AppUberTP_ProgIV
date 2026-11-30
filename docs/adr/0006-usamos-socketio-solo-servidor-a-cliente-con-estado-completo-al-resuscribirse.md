@@ -1,8 +1,8 @@
 # ADR-0006: Usamos Socket.IO, solo servidor → cliente, con estado completo al resuscribirse
 
-- **Estado:** propuesto (pasa a aceptado cuando lo revisen los dos integrantes)
+- **Estado:** aceptado
 - **Fecha:** 26/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 
 ## Contexto
 

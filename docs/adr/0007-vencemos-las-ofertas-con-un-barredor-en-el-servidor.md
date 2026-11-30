@@ -1,8 +1,8 @@
 # ADR-0007: Vencemos las ofertas con un barredor en el servidor
 
-- **Estado:** propuesto (pasa a aceptado cuando lo revisen los dos integrantes)
+- **Estado:** aceptado
 - **Fecha:** 26/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 
 ## Contexto
 

@@ -1,8 +1,8 @@
 # ADR-0012: Monolito modular: extraemos cobros y notificaciones como módulos, sin pasar a microservicios
 
-- **Estado:** propuesto
+- **Estado:** aceptado
 - **Fecha:** 27/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 - **Tema del recuperatorio:** 1 (pregunta 1 del parcial: arquitectura evolutiva y propiedad de datos)
 
 ## Contexto
@@ -83,6 +83,13 @@ Reglas de frontera:
   cobro "pendiente"), que se muestra explícitamente al usuario.
 - Queda más difícil: consultas que crucen datos de dos módulos; hay que hacerlas por la API del módulo o con copias
   locales alimentadas por eventos.
+
+## Qué nos haría cambiar de decisión
+
+Que un módulo necesite escalar o desplegarse con un ritmo distinto del núcleo (por ejemplo, ráfagas de
+notificaciones) o que lo mantenga otro equipo: recién ahí lo extraeríamos a un servicio aparte. En sentido contrario,
+si la consistencia eventual entre el viaje y su cobro generara errores que la integridad referencial habría evitado,
+volveríamos a juntar cobros con el núcleo de viajes.
 
 ## Evidencia verificable
 

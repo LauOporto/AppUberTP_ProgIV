@@ -1,8 +1,8 @@
 # ADR-0001: Usamos ESM como sistema de módulos, con TypeScript en modo NodeNext
 
-- **Estado:** propuesto (pasa a aceptado cuando lo revisen los dos integrantes)
+- **Estado:** aceptado
 - **Fecha:** 11/11/2026
-- **Participantes:** _completar_
+- **Participantes:** Lautaro Oporto
 
 ## Contexto
 

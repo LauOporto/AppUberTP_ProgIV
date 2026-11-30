@@ -1,8 +1,8 @@
 # ADR-0010: El pasajero elige auto o moto y parte de su ubicación actual
 
-- **Estado:** propuesto
+- **Estado:** aceptado
 - **Fecha:** 26/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 
 ## Contexto
 
@@ -56,3 +56,9 @@ HTTPS. La alternativa (ubicación aproximada por IP) es imprecisa y depende de t
   crea). Una base existente necesita `npm run setup` (migración + seed).
 - Los E2E dan permiso de ubicación al navegador y lo ubican en la UTN (Playwright `geolocation`), así prueban el camino
   real del GPS. Hay un E2E nuevo del viaje en moto y tests de integración del filtro por tipo y de las tarifas.
+
+## Qué nos haría cambiar de decisión
+
+Que aparezcan más tipos de vehículo con reglas propias (capacidad, equipaje, accesibilidad): el enum
+`CAR | MOTORCYCLE` pasaría a ser una tabla de tipos de servicio administrable. Y si la ubicación del navegador resultara
+poco precisa en la práctica (errores de más de 100 m frecuentes), pediríamos confirmar siempre el origen en el mapa.

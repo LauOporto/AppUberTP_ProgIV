@@ -1,8 +1,8 @@
 # ADR-0004: Asignamos viajes con bloqueo pesimista de filas en orden fijo viaje → chofer → oferta, y con índices únicos parciales como red de seguridad
 
-- **Estado:** propuesto (pasa a aceptado cuando lo revisen los dos integrantes)
+- **Estado:** aceptado
 - **Fecha:** 11/11/2026 (actualizado el 26/11/2026: se suma la oferta al orden de bloqueo y la verificación de vencimiento con el reloj del servidor)
-- **Participantes:** _completar_
+- **Participantes:** Lautaro Oporto
 
 ## Contexto
 
@@ -106,6 +106,7 @@ Nunca queda un viaje asignado sin pasajero ni un chofer `BUSY` sin viaje activo.
 |---|---|
 | `acceptRide.postgres.test.ts` — 50 choferes aceptan el mismo viaje | 1 éxito, 49 × `RIDE_NOT_AVAILABLE`, 1 chofer `BUSY`, 1 fila de historial. Estable en 5 corridas seguidas |
 | Mismo test **sin** `FOR UPDATE` en el viaje (experimento del 11/11) | **12 de 50** choferes "ganaron" el mismo viaje; el índice único no lo frenó porque eran choferes distintos |
+| Medición del 29/11 (`docs/mediciones.md` §2, `npm run bench:assignment`): ~2 800 rondas de 50 aceptaciones por escenario | **Con bloqueos:** 1 ganador en el 100 % de las rondas, todos los rechazos `RIDE_NOT_AVAILABLE`. **Sin `FOR UPDATE`:** también 1 ganador, porque el índice `ride_offers_one_accepted_per_ride` (migración 002, posterior al experimento del 11/11) deshace al segundo, pero 12 a 15 rechazos por corrida salen con el motivo equivocado (`OFFER_EXPIRED`). **Sin bloqueos ni índice:** ~20 ganadores por ronda. Costo del bloqueo bajo contención máxima: p95 26 ms contra 18 ms y 27 % menos aceptaciones/s |
 | `acceptRide.postgres.test.ts` — un chofer acepta 10 viajes a la vez | 1 éxito, 9 × `DRIVER_NOT_AVAILABLE`, un solo viaje activo |
 | `acceptRide.postgres.test.ts` — red de seguridad | Aunque el código se saltee los locks, la base rechaza un segundo viaje activo del chofer y del pasajero |
 | `cancelVsAccept.postgres.test.ts` — 40 carreras cancelación vs aceptación | Siempre uno de los dos resultados documentados; se ejercitan los dos (~20/20 en 5 corridas); ningún chofer `BUSY` huérfano |
@@ -119,9 +120,13 @@ Nunca queda un viaje asignado sin pasajero ni un chofer `BUSY` sin viaje activo.
   mientras espera. Con 50 aceptaciones simultáneas y un pool de 20, el resto espera conexión.
 - Queda más difícil: todo caso de uso nuevo que toque viaje, chofer u oferta **tiene que** respetar el orden
   viaje → chofer → oferta. Es una regla que no la verifica el compilador, solo la revisión de código y los tests.
-- El orden de las verificaciones de `AcceptRide` hace que un chofer sin oferta pueda distinguir un viaje inexistente
-  (404) de uno que existe y ya no está disponible (409) si conoce su UUID. Lo aceptamos porque los UUID no se pueden
-  adivinar y la respuesta no expone datos del viaje.
+- `AcceptRide` busca la oferta **antes** de mirar el estado del viaje: un chofer al que no se le ofreció el viaje
+  recibe siempre 404, exista o no el viaje, y no puede enterarse de su estado (antes respondía 409 si el viaje existía;
+  se corrigió en el commit `bbe7d6d`).
+- La medición del 29/11 mostró que el índice único solo, sin bloqueos, también evita la doble asignación, con mejor
+  rendimiento bajo contención máxima. Mantenemos el bloqueo porque decide con el estado confirmado para **todas** las
+  verificaciones (viaje, chofer, oferta) y responde con el motivo correcto; el índice cubre una sola regla y se entera
+  al final, por una violación de restricción.
 
 ## Qué nos haría cambiar de decisión
 

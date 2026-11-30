@@ -1,8 +1,8 @@
 # ADR-0002: Usamos PostgreSQL con SQL directo (`pg`) y migraciones SQL propias
 
-- **Estado:** propuesto (pasa a aceptado cuando lo revisen los dos integrantes)
+- **Estado:** aceptado
 - **Fecha:** 11/11/2026
-- **Participantes:** _completar_
+- **Participantes:** Lautaro Oporto
 
 ## Contexto
 

@@ -1,8 +1,8 @@
 # ADR-0005: Buscamos choferes cercanos con la última posición de cada chofer en una grilla en memoria, en lugar de sacar el trabajo del hilo principal
 
-- **Estado:** propuesto (pasa a aceptado cuando lo revisen los dos integrantes)
+- **Estado:** aceptado
 - **Fecha:** 20/11/2026 (actualizado el 26/11/2026, ver "Actualización")
-- **Participantes:** _completar_
+- **Participantes:** Lautaro Oporto
 
 > **Actualización 26/11/2026.** El proyecto ya no tiene Redis: se quitó del `docker-compose.yml`, del código y de las
 > dependencias (decisión en el [ADR 0008](0008-quitamos-redis-postgresql-para-lo-persistente-y-memoria-para-lo-efimero.md)).

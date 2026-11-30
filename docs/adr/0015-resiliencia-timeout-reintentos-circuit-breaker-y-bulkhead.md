@@ -1,8 +1,8 @@
 # ADR-0015: Resiliencia: timeout, reintentos limitados, Circuit Breaker y Bulkhead
 
-- **Estado:** propuesto
+- **Estado:** aceptado
 - **Fecha:** 27/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 - **Tema del recuperatorio:** 7 (pregunta 7 del parcial: resiliencia frente a lentitud y sobrecarga)
 
 ## Contexto
@@ -11,6 +11,33 @@ El backend depende de servicios externos que no controlamos: OSRM (rutas, ADR 00
 la pasarela de pagos (ADR 0013) y Redis (ADR 0016). Antes cada adaptador tenía solo un timeout suelto. El caso de la
 pregunta 7 —un proveedor que pasa de milisegundos a 12 s— dejaba cada cotización colgada hasta el timeout, una por
 una, y los reintentos de los clientes multiplicaban la carga.
+
+## Opciones consideradas
+
+### A. Solo un timeout por llamada
+
+- A favor: trivial de implementar y de explicar; ningún pedido espera indefinidamente.
+- En contra: con el proveedor caído, **cada** pedido igual espera el timeout completo y se le sigue mandando tráfico
+  a un servicio que no da abasto.
+
+### B. Timeout + reintentos
+
+- A favor: absorbe las fallas transitorias (un 503 aislado, un corte de red de un segundo).
+- En contra: con una caída sostenida multiplica la carga sobre el proveedor y la latencia del usuario (tormenta de
+  reintentos), y no hay forma de dejar de llamar a algo que se sabe caído.
+
+### C. Librerías externas (por ejemplo, opossum para el breaker y p-limit para la concurrencia)
+
+- A favor: código probado por otros, menos líneas propias.
+- En contra: el mecanismo quedaría oculto en dependencias que igual hay que poder explicar (§1.2); combinar capas de
+  librerías distintas con un orden fijo, las mismas métricas y la misma inyección de fallas es más difícil que
+  escribirlas juntas.
+
+### D. Una política propia por dependencia: Bulkhead → Reintentos → Circuit Breaker → Timeout (la elegida)
+
+- A favor: el orden de las capas es explícito y testeado; métricas, panel e inyección de fallas uniformes para todas
+  las dependencias; cada pieza es corta y se puede explicar línea por línea.
+- En contra: es código propio que hay que mantener y testear, y suma parámetros para calibrar.
 
 ## Decisión
 
@@ -81,6 +108,13 @@ demo).
   vivo.
 - Perdemos: precisión mientras dura la degradación (la tarifa se estima con la línea recta) y más parámetros para
   calibrar.
+
+## Qué nos haría cambiar de decisión
+
+Que las métricas muestren el circuito abriéndose con la dependencia sana (falsos positivos): recalibraríamos ventana,
+mínimo y umbral. Con varias réplicas, cada proceso tiene su propio breaker y no comparte lo que aprendió: si eso
+causara tráfico innecesario a un proveedor caído, evaluaríamos un estado compartido. Y si las dependencias se
+multiplicaran y el código propio creciera, migraríamos a una librería probada.
 
 ## Evidencia verificable
 

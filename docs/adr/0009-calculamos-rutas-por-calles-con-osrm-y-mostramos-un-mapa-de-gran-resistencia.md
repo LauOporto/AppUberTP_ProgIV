@@ -1,8 +1,8 @@
 # ADR-0009: Calculamos rutas por calles con OSRM y mostramos un mapa de Gran Resistencia
 
-- **Estado:** propuesto
+- **Estado:** aceptado
 - **Fecha:** 26/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 
 ## Contexto
 
@@ -71,3 +71,10 @@ CARTO exigen clave desde 2026 y Google Maps o Mapbox exigen cuenta y tarjeta.
   usan puntos fuera de Chaco). Si hiciera falta, se agrega como regla del dominio con su variable de entorno.
 - Para la defensa: si OSRM se cae en vivo, la app sigue funcionando y cotiza en línea recta (el mensaje bajo el mapa lo
   indica).
+
+## Qué nos haría cambiar de decisión
+
+Que el servidor público de OSRM empiece a fallar seguido (el circuito `routing` abierto varias veces por día, o
+muchas cotizaciones en línea recta) o cambie sus condiciones de uso: pasaríamos a la opción B, OSRM propio en Docker,
+cambiando solo `OSRM_URL`. Y si el servicio se extendiera fuera de Gran Resistencia, habría que validar la zona de
+servicio también en el backend.

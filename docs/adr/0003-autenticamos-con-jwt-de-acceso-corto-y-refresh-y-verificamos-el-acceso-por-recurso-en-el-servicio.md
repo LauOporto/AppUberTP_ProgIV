@@ -1,8 +1,8 @@
 # ADR-0003: Autenticamos con JWT de acceso corto + refresh y verificamos el acceso por recurso en el servicio
 
-- **Estado:** propuesto (pasa a aceptado cuando lo revisen los dos integrantes)
+- **Estado:** aceptado
 - **Fecha:** 26/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 
 ## Contexto
 

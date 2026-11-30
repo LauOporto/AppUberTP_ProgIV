@@ -1,8 +1,8 @@
 # ADR-0016: Volvemos a Redis para la caché, las posiciones con vencimiento y las colas
 
-- **Estado:** propuesto. **Reemplaza parcialmente al ADR 0008.**
+- **Estado:** aceptado. **Reemplaza parcialmente al ADR 0008.**
 - **Fecha:** 27/11/2026
-- **Participantes:** <completar>
+- **Participantes:** Lautaro Oporto
 - **Tema del recuperatorio:** 4 (pregunta 4 del parcial: Redis, caducidad de datos y modelos de lectura)
 
 ## Contexto
@@ -14,6 +14,28 @@ escrito qué nos haría cambiar: "necesitar más de una instancia del backend". 
    compartidas por todas las réplicas.
 2. **Varias réplicas:** el índice de posiciones en memoria (ADR 0005) vive en un proceso; con dos réplicas cada una ve
    solo los reportes que le llegaron. La caché de tarifa en memoria no se invalida en las otras réplicas.
+
+## Opciones consideradas
+
+### A. Seguir sin Redis (ADR 0008): PostgreSQL para lo persistente, memoria para lo efímero
+
+- A favor: una pieza menos que operar; ya estaba funcionando y medido.
+- En contra: no sirve con varias réplicas (cada una ve solo sus posiciones y su caché no se invalida en las otras);
+  las colas en memoria se pierden al reiniciar el proceso.
+
+### B. Todo en PostgreSQL: posiciones con índice geográfico, colas con tabla y `SKIP LOCKED`, sin caché
+
+- A favor: una sola fuente de verdad, transaccional; nada nuevo que operar.
+- En contra: ~250 escrituras por segundo de posiciones en la base generan WAL y filas muertas, y compiten con las
+  transacciones de asignación; el vencimiento de una posición hay que hacerlo con un barrido propio; la tarifa se
+  seguiría leyendo de la base en cada cotización.
+
+### C. Redis solo para lo efímero, detrás de los puertos existentes y con plan B en memoria (la elegida)
+
+- A favor: vencimiento nativo (TTL), búsqueda geográfica (`GEOSEARCH`), datos compartidos entre réplicas y colas con
+  reintentos (BullMQ).
+- En contra: otra pieza que operar y monitorear; los datos viven en memoria; lo que dice Redis puede estar desfasado
+  de PostgreSQL (por eso la disponibilidad se verifica siempre en la base).
 
 ## Decisión
 
@@ -81,6 +103,13 @@ identificado, no implementado.
   posiciones y caché (se rehacen solos).
 - `GEOSEARCH` usa geohash: las distancias son aproximadas al metro; la distancia exacta y la elegibilidad se deciden
   en PostgreSQL.
+
+## Qué nos haría cambiar de decisión
+
+Que la caída de Redis empiece a afectar a los usuarios (por ejemplo, porque varias réplicas dependan de las posiciones
+compartidas): habría que darle alta disponibilidad (Sentinel o cluster). Si hicieran falta consultas geográficas más
+ricas (zonas como polígonos, recorridos), las posiciones pasarían a PostgreSQL con PostGIS. Y si volviéramos a una
+sola réplica sin colas, el ADR 0008 volvería a ser suficiente.
 
 ## Evidencia verificable
 
