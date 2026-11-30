@@ -27,6 +27,7 @@
     "install:all": "npm install --workspace=backend && npm install --workspace=frontend",
     "simulate": "npm run simulate --workspace=backend --",
     "bench": "npm run bench --workspace=backend --",
+    "bench:assignment": "npm run bench:assignment --workspace=backend --",
     "demo:shutdown": "npm run demo:shutdown --workspace=backend --",
     "load:smoke": "k6 run load/k6/smoke.js",
     "load:test": "k6 run load/k6/load.js",

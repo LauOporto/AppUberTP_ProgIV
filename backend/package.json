@@ -20,6 +20,7 @@
     "test:coverage": "vitest run --coverage",
     "simulate": "tsx scripts/simulate-drivers.ts",
     "bench": "tsx scripts/bench.ts",
+    "bench:assignment": "tsx scripts/bench-assignment.ts",
     "demo:shutdown": "tsx scripts/demo-shutdown.ts",
     "payments:sandbox": "tsx scripts/payment-sandbox.ts",
     "demo:recuperatorio": "tsx scripts/demo-recuperatorio.ts"
