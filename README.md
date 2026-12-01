@@ -1,5 +1,8 @@
 # UTNDrive: plataforma de viajes (TP Final Programación IV, UTN FRRe)
 
+[![CI](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/ci.yml/badge.svg)](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/codeql.yml/badge.svg)](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/codeql.yml)
+
 Plataforma de viajes tipo Uber para Gran Resistencia (Chaco): pasajeros que piden viajes en auto o moto, choferes que
 los aceptan desde su panel, seguimiento en tiempo real, cobro con saga, panel de soporte y de administración.
 Comisión de la plataforma de viajes (§6 del enunciado). Backend en Node.js + TypeScript + PostgreSQL, frontend en React.
@@ -11,6 +14,7 @@ Comisión de la plataforma de viajes (§6 del enunciado). Backend en Node.js + T
 - [Probar la app](#probar-la-app): levantarla con Docker, usuarios y un recorrido de 5 minutos.
 - [**Guía de pruebas**](docs/guia-de-pruebas.md): todo lo que hace la app, prueba por prueba, con qué tocar y qué tiene
   que verse.
+- [Dónde está cada punto de la rúbrica](#dónde-está-cada-punto-de-la-rúbrica): qué se implementó, dónde y cómo verificarlo.
 - [Qué hace](#qué-hace) · [Stack](#stack) · [Correrla sin Docker y correr los tests](#correrla-sin-docker-y-correr-los-tests)
   · [Roles y permisos](#roles-y-permisos) · [Documentación y decisiones](#documentación)
 
@@ -103,6 +107,17 @@ docker compose --profile app up -d       # volver a levantarla (sin --build, si 
 > **Para la evaluación**, el `docker-compose.yml` deja habilitados dos controles de prueba que en un despliegue real
 > irían apagados: los botones de **inyección de fallas** de la pantalla Sistema (`CHAOS_ENABLED`) y el botón **Dev** del
 > frontend, que simula la ubicación del pasajero sin GPS (`VITE_DEV_TOOLS`).
+
+## Dónde está cada punto de la rúbrica
+
+| Punto de la rúbrica | Qué se implementó | Cómo verificarlo | Evidencia en el repo |
+|---|---|---|---|
+| **1. Temas de las presentaciones (3)** | **Docker y Docker Compose** (toda la app en contenedores), **colas de mensajes** (outbox transaccional + BullMQ, comando vs evento) y **caché con Redis** (tarifa con TTL e invalidación, posiciones con TTL). Detalle en [Temas de las presentaciones grupales](#temas-de-las-presentaciones-grupales-tema-1-del-tp) | Docker: [Probar la app](#probar-la-app). Colas y caché: pantalla **Sistema** del admin ([guía de pruebas §6](docs/guia-de-pruebas.md#6-pantalla-sistema-mensajería-saga-de-cobro-y-fallas)) | `docker-compose.yml`, Dockerfiles, `tests/integration/outbox.test.ts`, `tests/integration/redis.test.ts`, `tests/unit/fareCache.test.ts`, [ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md), [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
+| **2. Framework frontend** | React + Vite: pantallas de pasajero, chofer, operador, administrador y sistema; consume la API REST y Socket.IO; los errores del backend (RFC 7807) se muestran con status, código, campo inválido y `requestId` | http://localhost:8080 con la [guía de pruebas](docs/guia-de-pruebas.md) (errores visibles: pruebas 1.2, 1.6, 3.7 y 4.1) | `frontend/src` ([`frontend/README.md`](frontend/README.md)) |
+| **3. Pruebas End-to-End (Playwright)** | 16 pruebas en 8 archivos sobre los flujos principales con un navegador real: login y roles, ciclo completo con pasajero y chofer a la vez, oferta que vence, errores visibles, habilitación de chofer, cancelación del operador, viaje en moto y saga con tarjeta rechazada | `npm run test:e2e` (ver [`e2e/README.md`](e2e/README.md)); en CI corren en cada push | `e2e/*.spec.ts`; reporte HTML y traces como artefacto `playwright-report` de cada corrida de CI |
+| **4. Integración continua (CI y SAST)** | GitHub Actions en cada push y pull request: lint, build y tests del backend contra PostgreSQL real; lint y build del frontend; **E2E con Playwright**; **SAST con Semgrep** (reglas JS/TS y OWASP Top 10, falla ante cualquier hallazgo); **CodeQL**; `npm audit` | Pestaña **Actions** del repositorio (badges de arriba) | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml) |
+| **5. Pruebas de carga y estrés (k6)** | Escenarios smoke, load, stress y spike, más la medición de la tarea pesada (500 choferes) y de resiliencia, con análisis de latencias (p50/p95/p99), rendimiento, errores y concurrencia | `npm run load:smoke`, `load:test`, `load:stress`, `load:spike` (ver [`load/README.md`](load/README.md)) | [`docs/mediciones.md` §4](docs/mediciones.md#4-carga-estrés-y-pico-con-k6-tema-5) (comandos, resultados, análisis y conclusión) y los JSON de cada corrida en `docs/mediciones/k6/` |
+| **6. Observabilidad (Grafana Cloud)** | Métricas Prometheus (HTTP, Node y de negocio), logs JSON con `requestId` y trazas OpenTelemetry, llevados a Grafana Cloud por Grafana Alloy; dashboard "UTNDrive — Servicio" | Paso a paso en [`docs/observabilidad.md`](docs/observabilidad.md): `docker compose --profile app --profile observability up -d` con las credenciales del stack | `observability/alloy/config.alloy`, `observability/dashboards/utndrive-servicio.json`, `backend/src/infrastructure/observability` |
 
 ## Qué hace
 
@@ -231,7 +246,6 @@ Reglas por recurso que no son solo el rol:
 | Intento de ver la ubicación de un viaje ajeno, rechazado | Bloque 7 de `docs/demo.http` (otro pasajero → 404). **Automatizado:** `npm test -- tests/integration/rideFlow.test.ts` ("autorización por recurso") |
 | Carga de quinientos choferes, con latencia y lag antes y después de la solución | Comandos exactos y resultados en [`docs/mediciones.md`](docs/mediciones.md): §1.8 (cotización y `/health`, con `npm run bench`) y §3 (`POST /rides` y tiempo hasta la asignación sobre PostgreSQL, con k6: `npm run load:assignment`). Servidor con `LOCATION_MODE=naive` (versión ingenua) o `optimized` (grilla) y `npm run simulate -- --drivers 500 --interval 2000 ...` en otra terminal |
 | Carrera principal medida con y sin bloqueos | `npm run bench:assignment -- --mode locked\|naive\|unprotected ...` ([`docs/mediciones.md`](docs/mediciones.md) §2) |
-| Variante obligatoria del grupo con su condición de carrera | No corresponde: la cátedra no le asignó variante al grupo (ver [Variante obligatoria](#variante-obligatoria-67)) |
 
 Más demostraciones de los requisitos comunes: `npm run demo:shutdown` (apagado ordenado, §4.3); borrar `JWT_SECRET` del
 `.env` y correr `npm run dev:backend` (el proceso sale con código 1 y un mensaje que nombra la variable); bloque 10 de `docs/demo.http`
@@ -310,17 +324,12 @@ Guion de la demo como una sola historia (los mismos pasos están en la sección 
 
 ## Alcance del grupo
 
-### Reducción por grupo de dos (§2.1, §6.7)
+### Reducción por grupo de dos (§2.1)
 
 El grupo figura como grupo de dos y se exime de **la política de retención o agregación de las ubicaciones históricas
 (§6.4)**. Justificación: el recorrido de cada viaje se guarda completo en `ride_locations` (solo mientras el chofer tiene
 un viaje activo) y no tiene política de borrado ni de agregación; las posiciones de los choferes sin viaje no se guardan en
 la base (solo la última, en memoria). El resto de §6.4 y §6.5 se cumple.
-
-### Variante obligatoria (§6.7)
-
-La cátedra **no le asignó variante a este grupo**, así que no se implementa ninguna. El trabajo cubre el núcleo común
-de la comisión (§6.1 a §6.6 y §6.8), con la reducción por grupo de dos declarada arriba.
 
 ## Dependencias
 
