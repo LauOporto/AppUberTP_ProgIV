@@ -47,7 +47,7 @@ Tiempos a tener en cuenta:
 | 1.5 | Registro de un pasajero nuevo | — | 2 min |
 | 1.6 | Registro de un chofer nuevo (queda pendiente) | — | 2 min |
 | **2** | **Ciclo completo de un viaje** (la prueba principal) | Pasajera 1 + Chofer 1 | 5 min |
-| **3** | **Variantes del viaje** | | |
+| **3** | **Otros casos del viaje** | | |
 | 3.1 | Viaje en moto: solo le llega al chofer con moto | Pasajera 1 + Chofer 1 + Chofer moto | 3 min |
 | 3.2 | La oferta vence y pasa al siguiente chofer | Pasajero 2 + Chofer 1 + Chofer 2 | 3 min |
 | 3.3 | El chofer rechaza la oferta | Pasajera 1 + Chofer 1 | 2 min |
@@ -196,7 +196,7 @@ el viaje"** con el nombre del chofer, el vehículo y la patente, y el auto movi�
 
 ---
 
-## 3. Variantes del viaje
+## 3. Otros casos del viaje
 
 ### 3.1 Viaje en moto: solo le llega al chofer con moto
 
