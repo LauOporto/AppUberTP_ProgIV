@@ -29,8 +29,8 @@ y se puede ver en el historial).
 | 6 | La oferta vence justo cuando el chofer acepta | `AcceptRide` bloquea la oferta y decide con el reloj del servidor (`isOfferOpen`); el barredor vence con un `UPDATE … WHERE status = 'PENDING'` que espera el lock de la fila y, si el chofer confirmó, la saltea | ✅ resuelto; testeado el caso "vencida pero no barrida" (`acceptRide.test.ts`) |
 | 7 | El chofer se pone "no disponible" mientras acepta | `SetDriverAvailability` y `AcceptRide` bloquean la fila del chofer | ✅ resuelto; sin test concurrente propio |
 | 8 | Dos despachos de ofertas a la vez para el mismo viaje (un rechazo y el barredor) | `DispatchOffers` bloquea el viaje y no crea una tanda si ya hay ofertas pendientes | ✅ resuelto; sin test concurrente propio |
-| 9 | El cliente reintenta un pedido que ya se procesó (crear viaje, aceptar, finalizar) | `Idempotency-Key`: la repetición devuelve la respuesta guardada; la que llega mientras la primera está en curso recibe 409 | En curso (otro frente de trabajo); ver `docs/api.md` |
-| 10 | Carrera propia de la variante del grupo | A definir cuando la cátedra asigne la variante | ⏳ pendiente |
+| 9 | El cliente reintenta un pedido que ya se procesó (crear viaje, aceptar, finalizar) | `Idempotency-Key`: la repetición devuelve la respuesta guardada; la que llega mientras la primera está en curso recibe 409 | ✅ resuelto; `tests/concurrency/idempotency.test.ts` (20 pedidos simultáneos con la misma clave → un viaje; 10 "finalizar" simultáneos → un cobro) |
+| 10 | Carrera propia de la variante del grupo | No corresponde: la cátedra no le asignó variante al grupo | — |
 
 ## Opciones consideradas
 

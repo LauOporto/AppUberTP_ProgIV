@@ -242,7 +242,7 @@ Decisiones del grupo:
   operador en la auditoría.
 - Con el pasajero a bordo (`IN_PROGRESS`) solo el operador puede cortar el viaje.
 - La cancelación del chofer es terminal (el pasajero tiene que volver a pedir); la reasignación automática no forma
-  parte del alcance (es la variante H, que no es la nuestra).
+  parte del alcance (es la variante H; a este grupo no se le asignó variante).
 - Sin candidatos, el viaje no pasa a `NO_DRIVERS_AVAILABLE` en el acto: espera hasta `RIDE_SEARCH_TIMEOUT_SECONDS`
   (60 s) desde que empezó la búsqueda (`dispatch_started_at`, o el pedido si el viaje no tiene saga), por si aparece un
   chofer.

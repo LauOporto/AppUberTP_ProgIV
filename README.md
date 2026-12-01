@@ -231,7 +231,7 @@ Reglas por recurso que no son solo el rol:
 | Intento de ver la ubicación de un viaje ajeno, rechazado | Bloque 7 de `docs/demo.http` (otro pasajero → 404). **Automatizado:** `npm test -- tests/integration/rideFlow.test.ts` ("autorización por recurso") |
 | Carga de quinientos choferes, con latencia y lag antes y después de la solución | Comandos exactos y resultados en [`docs/mediciones.md`](docs/mediciones.md): §1.8 (cotización y `/health`, con `npm run bench`) y §3 (`POST /rides` y tiempo hasta la asignación sobre PostgreSQL, con k6: `npm run load:assignment`). Servidor con `LOCATION_MODE=naive` (versión ingenua) o `optimized` (grilla) y `npm run simulate -- --drivers 500 --interval 2000 ...` en otra terminal |
 | Carrera principal medida con y sin bloqueos | `npm run bench:assignment -- --mode locked\|naive\|unprotected ...` ([`docs/mediciones.md`](docs/mediciones.md) §2) |
-| Variante obligatoria del grupo con su condición de carrera | Pendiente: la variante todavía no fue asignada por la cátedra (ver abajo) |
+| Variante obligatoria del grupo con su condición de carrera | No corresponde: la cátedra no le asignó variante al grupo (ver [Variante obligatoria](#variante-obligatoria-67)) |
 
 Más demostraciones de los requisitos comunes: `npm run demo:shutdown` (apagado ordenado, §4.3); borrar `JWT_SECRET` del
 `.env` y correr `npm run dev:backend` (el proceso sale con código 1 y un mensaje que nombra la variable); bloque 10 de `docs/demo.http`
@@ -319,7 +319,8 @@ la base (solo la última, en memoria). El resto de §6.4 y §6.5 se cumple.
 
 ### Variante obligatoria (§6.7)
 
-Pendiente de asignación por la cátedra. Se implementa, con su condición de carrera y su test, cuando se confirme.
+La cátedra **no le asignó variante a este grupo**, así que no se implementa ninguna. El trabajo cubre el núcleo común
+de la comisión (§6.1 a §6.6 y §6.8), con la reducción por grupo de dos declarada arriba.
 
 ## Dependencias
 
