@@ -1,6 +1,108 @@
-# Plataforma de viajes — TP Final Programación IV (UTN FRRe)
+# UTNDrive: plataforma de viajes (TP Final Programación IV, UTN FRRe)
 
-Backend de una plataforma de viajes tipo Uber (Comisión de la plataforma de viajes, §6 del enunciado).
+Plataforma de viajes tipo Uber para Gran Resistencia (Chaco): pasajeros que piden viajes en auto o moto, choferes que
+los aceptan desde su panel, seguimiento en tiempo real, cobro con saga, panel de soporte y de administración.
+Comisión de la plataforma de viajes (§6 del enunciado). Backend en Node.js + TypeScript + PostgreSQL, frontend en React.
+
+| Pasajera: cotización con el recorrido | Chofer: llega un viaje nuevo |
+|---|---|
+| ![Pantalla de la pasajera con la cotización y el recorrido en el mapa](docs/img/pasajera-cotizacion.png) | ![Popup de viaje nuevo en el panel del chofer, con cuenta regresiva](docs/img/chofer-oferta.png) |
+
+- [Probar la app](#probar-la-app): levantarla con Docker, usuarios y un recorrido de 5 minutos.
+- [**Guía de pruebas**](docs/guia-de-pruebas.md): todo lo que hace la app, prueba por prueba, con qué tocar y qué tiene
+  que verse.
+- [Qué hace](#qué-hace) · [Stack](#stack) · [Correrla sin Docker y correr los tests](#correrla-sin-docker-y-correr-los-tests)
+  · [Roles y permisos](#roles-y-permisos) · [Documentación y decisiones](#documentación)
+
+## Probar la app
+
+### Requisitos
+
+- **Docker Desktop** (Windows o macOS) o Docker Engine con Docker Compose v2 (Linux). Tiene que estar **abierto**.
+- **Git**.
+- **Conexión a internet**: el mapa (OpenStreetMap), las rutas por calles (OSRM) y el buscador de direcciones salen a
+  internet. Sin internet la app funciona igual, con rutas en línea recta y solo los lugares conocidos.
+
+No hace falta instalar Node.js ni PostgreSQL: todo corre en contenedores.
+
+### Levantarla
+
+```bash
+git clone https://github.com/LauOporto/AppUberTP_ProgIV.git
+cd AppUberTP_ProgIV
+cp .env.example .env                          # en Windows (PowerShell o cmd): copy .env.example .env
+docker compose --profile app up -d --build
+```
+
+La primera vez tarda entre 1 y 3 minutos (descarga imágenes y compila). El último comando levanta 6 contenedores:
+PostgreSQL, Redis, la pasarela de pagos de prueba, `migrate` (crea las tablas y los datos de prueba y termina), el
+backend y el frontend. Termina cuando el backend responde que está listo.
+
+Para comprobar que está todo arriba: `docker compose --profile app ps` muestra `uber_backend_api` como **healthy**, y
+http://localhost:3000/ready responde `READY`.
+
+### Entrar
+
+| Qué | Dirección |
+|---|---|
+| **La aplicación** | **http://localhost:8080** |
+| Pasarela de pagos de prueba (retenciones, cobros y anulaciones en vivo) | http://localhost:4010 |
+| Documentación interactiva de la API (Swagger) | http://localhost:3000/docs |
+
+Contraseña de todos los usuarios: **`Demo1234!`**. En la pantalla de ingreso hay un botón de **acceso rápido** para
+cada uno, así no hace falta escribir el email.
+
+| Rol | Botón de acceso rápido | Email | Notas |
+|---|---|---|---|
+| Pasajero | Pasajera 1, Pasajero 2 | `pasajero1@demo.local`, `pasajero2@demo.local` (también `pasajero3@demo.local`) | |
+| Chofer | Chofer 1, Chofer 2, Chofer 3 | `chofer1@demo.local` … `chofer3@demo.local` | Habilitados, auto Toyota Etios, patentes `AA101BB` … `AA103BB` |
+| Chofer | Chofer moto | `chofer4@demo.local` (también `chofer5@demo.local`) | Habilitados, **moto** Honda Wave 110 |
+| Chofer | Chofer pendiente | `chofer.pendiente@demo.local` | Pendiente de habilitación: no puede conectarse hasta que el admin lo habilite |
+| Operador (soporte) | Operador | `operador@demo.local` | Ve todos los viajes en curso y los cancela con motivo |
+| Administrador | Admin | `admin@demo.local` | Habilita choferes, publica tarifas y tiene la pantalla **Sistema** |
+
+**Dos usuarios a la vez:** la sesión se guarda **por pestaña**. Para tener al pasajero y al chofer al mismo tiempo, abrí
+http://localhost:8080 en **dos pestañas nuevas** (escribiendo la dirección, no con "Duplicar pestaña") y entrá con un
+usuario distinto en cada una.
+
+### Recorrido de 5 minutos
+
+1. **Pestaña 1:** entrá como **Chofer 1** → **Conectarme** → tildá **"Reportar cada 3 s (simula movimiento)"**.
+2. **Pestaña 2:** entrá como **Pasajera 1** → **Auto**. En **Origen**, aceptá el permiso de ubicación si estás en
+   Resistencia; si no, escribí `UTN` y elegí "UTN FRRe - French 414". En **Destino**, escribí `Terminal` y elegí
+   "Terminal de Ómnibus". Aparecen el precio, el recorrido y "1 chofer(es) cerca".
+3. **Pedir auto.** En la pestaña del chofer aparece el viaje con una cuenta regresiva de 20 s → **Aceptar**.
+4. El chofer avanza el viaje deslizando el botón de abajo: **Voy en camino** → **Pasajero a bordo: iniciar** →
+   **Finalizar viaje**. La pasajera ve cada cambio al instante, con el auto moviéndose en el mapa.
+5. La pasajera ve la tarifa final y el cobro pasa de "Cobro pendiente" a **"Pagado"** → **Ver comprobante**.
+
+Todo lo demás (oferta que vence y pasa a otro chofer, viaje en moto, cancelaciones, operador, administrador, fallas
+de la pasarela y de Redis, seguridad de la API, tests automáticos) está en la
+[**guía de pruebas**](docs/guia-de-pruebas.md), con el resultado esperado de cada paso.
+
+### Apagarla o empezar de cero
+
+```bash
+docker compose --profile app down        # apaga todo; los datos quedan guardados
+docker compose --profile app down -v     # apaga todo y BORRA los datos (al volver a levantar, la base arranca limpia)
+docker compose --profile app up -d       # volver a levantarla (sin --build, si no cambió el código)
+```
+
+### Si algo falla
+
+| Síntoma | Solución |
+|---|---|
+| `Cannot connect to the Docker daemon` o `failed to connect to the docker API` | Docker Desktop está cerrado: abrirlo, esperar a que diga "Engine running" y repetir el comando. |
+| `port is already allocated` o `address already in use` | Otro programa usa uno de los puertos. Cambiarlo en `.env` y repetir: `FRONTEND_PORT` (8080), `BACKEND_PORT` (3000), `DB_PORT` (15432), `REDIS_PORT` (6379), `PAYMENT_SANDBOX_PORT` (4010). Si se cambia `BACKEND_PORT`, Swagger queda en ese puerto; la app sigue en el del frontend. Si se cambia `DB_PORT` y se corre sin Docker, cambiar también el puerto de `DATABASE_URL`. |
+| `Falta DB_PASSWORD en .env` (o `JWT_SECRET`) | Falta el paso `cp .env.example .env`. |
+| La pantalla de ingreso no carga o dice que no hay conexión | El backend todavía está arrancando: esperar unos segundos. `docker compose --profile app ps` debe mostrar `uber_backend_api` como healthy; si no, `docker compose --profile app logs backend migrate`. |
+| La cotización dice "No hay autos cerca" | El chofer tiene que estar conectado **y** reportando ubicación (tilde "Reportar cada 3 s"); una posición de hace más de 30 s no cuenta. |
+| La pasajera ve su viaje anterior y no puede pedir otro | Cada pasajero tiene un solo viaje activo: terminarlo o cancelarlo ("Cancelar el viaje…"), o entrar con otro pasajero. |
+| La cotización dice "ruta en línea recta" | El servidor público de rutas (OSRM) no respondió a tiempo; la app sigue funcionando con la distancia en línea recta. |
+
+> **Para la evaluación**, el `docker-compose.yml` deja habilitados dos controles de prueba que en un despliegue real
+> irían apagados: los botones de **inyección de fallas** de la pantalla Sistema (`CHAOS_ENABLED`) y el botón **Dev** del
+> frontend, que simula la ubicación del pasajero sin GPS (`VITE_DEV_TOOLS`).
 
 ## Qué hace
 
@@ -8,7 +110,7 @@ Backend de una plataforma de viajes tipo Uber (Comisión de la plataforma de via
 2. El sistema busca choferes disponibles cerca del origen y le ofrece el viaje al más cercano con un tiempo límite; si no responde, la oferta vence y pasa al siguiente.
 3. El primer chofer que acepta lo toma: un viaje tiene un solo chofer y un chofer un solo viaje activo, aun con decenas de aceptaciones simultáneas.
 4. El viaje avanza por estados (asignado, en camino, en curso, finalizado o cancelado) y pasajero y chofer lo siguen en tiempo real, con la posición del chofer.
-5. Al finalizar se calcula la tarifa final y se registra un cobro simulado; el operador ve y cancela viajes en curso y el administrador habilita choferes y configura la tarifa.
+5. Al finalizar se calcula la tarifa final y se cobra con una saga contra una pasarela de pagos de prueba; el operador ve y cancela viajes en curso y el administrador habilita choferes y configura la tarifa.
 
 ## Stack
 
@@ -20,22 +122,22 @@ Backend de una plataforma de viajes tipo Uber (Comisión de la plataforma de via
 | Base de datos | PostgreSQL 16 con `pg` y SQL escrito a mano, migraciones SQL propias ([ADR 0002](docs/adr/0002-usamos-postgresql-con-sql-directo-y-migraciones-propias.md)) |
 | Autenticación | JWT de acceso + refresh, contraseñas con bcrypt costo 12 ([ADR 0003](docs/adr/0003-autenticamos-con-jwt-de-acceso-corto-y-refresh-y-verificamos-el-acceso-por-recurso-en-el-servicio.md)) |
 | Tiempo real | Socket.IO, solo servidor → cliente ([ADR 0006](docs/adr/0006-usamos-socketio-solo-servidor-a-cliente-con-estado-completo-al-resuscribirse.md)) |
+| Caché y colas | Redis 7: caché de la tarifa, posiciones de los choferes con TTL y colas BullMQ ([ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md), que reemplaza en parte al [ADR 0008](docs/adr/0008-quitamos-redis-postgresql-para-lo-persistente-y-memoria-para-lo-efimero.md)). Si Redis no está, el backend usa adaptadores en memoria y sigue funcionando |
 | Arquitectura | Hexagonal: `domain/` sin dependencias de infraestructura, puertos con adaptador real y en memoria, composición única en `backend/src/infrastructure/di/container.ts` (también para los módulos de cobros y notificaciones, que reciben sus adaptadores ya armados). `tests/domain/rideFlowInMemory.test.ts` recorre el ciclo completo de un viaje solo con los adaptadores en memoria |
-| Tests | Vitest + supertest (dominio, integración contra PostgreSQL real, seguridad y concurrencia) |
-| Contenedores | Docker Compose (`docker-compose.yml`) |
-| Frontend (opcional) | React + Vite, solo para probar a mano |
+| Tests | Vitest + supertest (dominio, integración contra PostgreSQL real, seguridad y concurrencia), Playwright (E2E), k6 (carga) |
+| Contenedores | Docker Compose (`docker-compose.yml`), imágenes multi-etapa sin root |
+| Frontend | React + Vite + Tailwind, mapa con Leaflet y OpenStreetMap |
 
-Redis 7 para la caché de la tarifa, las posiciones de los choferes con TTL y las colas BullMQ ([ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md), que reemplaza en parte al [ADR 0008](docs/adr/0008-quitamos-redis-postgresql-para-lo-persistente-y-memoria-para-lo-efimero.md)). Si Redis no está, el backend usa adaptadores en memoria y sigue funcionando.
+## Correrla sin Docker y correr los tests
 
-## Puesta en marcha desde un clon limpio (§2.4)
-
-Requisitos: Node.js 22, npm y Docker con Docker Compose.
+Secuencia de §2.4 del enunciado, para correr el backend y el frontend con Node en la máquina (con recarga al editar) y
+correr los tests. Requisitos: **Node.js 22**, npm y Docker con Docker Compose (para PostgreSQL, Redis y la pasarela).
 
 ```bash
 # 1. Variables de entorno (los valores de ejemplo sirven tal cual para correr en local)
 cp .env.example .env
 
-# 2. Servicios: PostgreSQL 16 (DB_PORT, 5432 por defecto), Redis (6379) y la pasarela de pagos de prueba (4010)
+# 2. Servicios: PostgreSQL 16 (puerto 15432 del host), Redis (6379) y la pasarela de pagos de prueba (4010)
 docker compose up -d
 
 # 3. Dependencias (backend y frontend, con el package-lock.json versionado)
@@ -56,32 +158,24 @@ npm run build && npm start   # solo el backend, compilado, en :3000
 ```
 
 Notas:
-- **Si ya hay un PostgreSQL local en el puerto 5432**, poner `DB_PORT=5433` en `.env` y cambiar el puerto de `DATABASE_URL`
-  a `5433` antes del paso 2.
-- `docker compose up -d` levanta los servicios auxiliares: **PostgreSQL, Redis y la pasarela de pagos de prueba**. El
-  backend y el frontend en contenedores están en el perfil `app` (ver "Stack completo en Docker"), así no chocan con
-  `npm run dev` en los puertos 3000 y 5173.
+- Si ya levantaste la app completa con `docker compose --profile app up -d`, bajala antes
+  (`docker compose --profile app down`): el backend y el frontend en contenedores usan el puerto 3000.
+- `docker compose up -d` (sin perfil) levanta solo los servicios auxiliares: **PostgreSQL, Redis y la pasarela de pagos
+  de prueba**. El PostgreSQL de Docker escucha en el puerto **15432** del host (`DB_PORT`) para no chocar con un
+  PostgreSQL instalado en la máquina, que suele usar el 5432; `DATABASE_URL` en `.env.example` ya apunta al 15432.
 - `npm test` usa una base aparte, `<nombre de la base>_test` (por defecto `uber_db_test`), que crea y migra sola. Nunca toca
   la base de desarrollo. Necesita PostgreSQL levantado (paso 2).
 - Si falta una variable de entorno o tiene un valor inválido, el backend no arranca y dice cuál es.
 - Con el servidor arriba: documentación interactiva de la API en `http://localhost:3000/docs`.
 
-### Stack completo en Docker (TEMA 1)
-
-Todo en contenedores, sin Node instalado en la máquina:
-
-```bash
-cp .env.example .env
-docker compose --profile app up -d --build
-```
+### Detalles del stack completo en Docker (TEMA 1)
 
 - `migrate` corre migraciones y seed una vez y termina; el backend arranca recién cuando terminó bien y la base está sana.
 - Backend en `http://localhost:3000` (healthcheck contra `/ready`); frontend en `http://localhost:8080` (nginx sin root, que
   además reenvía `/api` y `/socket.io` al backend: un solo origen, WebSocket incluido).
 - Imágenes multi-etapa construidas desde el lockfile único del workspace; la del backend solo lleva dependencias de
   producción y corre como usuario `node`, con `node` directo para que SIGTERM llegue al proceso (apagado ordenado).
-- Puertos configurables: `DB_PORT`, `BACKEND_PORT`, `FRONTEND_PORT`. Bajar todo: `docker compose --profile app down`
-  (agregar `-v` borra también la base).
+- Puertos configurables: `DB_PORT`, `BACKEND_PORT`, `FRONTEND_PORT`, `REDIS_PORT`, `PAYMENT_SANDBOX_PORT`.
 - Observabilidad opcional (TEMA 6): `docker compose --profile app --profile observability up -d` (ver `docs/observabilidad.md`).
 
 ### Otros comandos
@@ -96,6 +190,7 @@ docker compose --profile app up -d --build
 | `npm run bench -- --label "..." --runs 3 --duration 30` | Medición de latencia, lag del event loop y memoria (docs/mediciones.md) |
 | `npm run bench:assignment -- --database-url <url de una base *_test> --mode locked\|naive\|unprotected` | Medición de la carrera principal: 50 aceptaciones simultáneas por ronda, con y sin bloqueos (docs/mediciones.md §2) |
 | `npm run demo:shutdown` | Demostración del apagado ordenado ante SIGTERM con un pedido en curso |
+
 
 ## Roles y permisos
 
@@ -125,30 +220,14 @@ Reglas por recurso que no son solo el rol:
 - Con el pasajero a bordo (`IN_PROGRESS`) solo el operador puede cancelar.
 - Operadores y administradores no se registran: salen del seed.
 
-## Usuarios de prueba
-
-Los carga `npm run setup` (seed idempotente). Contraseña de todos: **`Demo1234!`**.
-
-| Rol | Email | Notas |
-|---|---|---|
-| ADMIN | `admin@demo.local` | |
-| OPERATOR | `operador@demo.local` | |
-| PASSENGER | `pasajero1@demo.local`, `pasajero2@demo.local`, `pasajero3@demo.local` | |
-| DRIVER | `chofer1@demo.local` … `chofer3@demo.local` | Habilitados (`APPROVED`), auto Toyota Etios, patentes `AA101BB` … `AA103BB` |
-| DRIVER | `chofer4@demo.local`, `chofer5@demo.local` | Habilitados, **moto** Honda Wave 110, patentes `A104BCD`, `A105BCD` ("Chofer moto" en el acceso rápido) |
-| DRIVER | `chofer.pendiente@demo.local` | Pendiente de habilitación (`PENDING`): no puede conectarse hasta que el admin lo habilite |
-
-El seed también crea la tarifa activa: base $1200, $350 por km, $80 por minuto, mínima $2000, distancia máxima 100 km,
-velocidad promedio 30 km/h (todo en centavos en la base).
-
 ## Demo de §6.8, punto por punto
 
 | Qué se muestra | Cómo |
 |---|---|
-| Ciclo completo de un viaje, con seguimiento en tiempo real del lado del pasajero | **Frontend:** `npm run dev`; en una ventana `http://localhost:5173` como `pasajero1`, en otra (ventana privada) como `chofer1`. El chofer se conecta y activa el reporte de ubicación cada 3 s; la pasajera pide; el chofer acepta, sale, inicia y finaliza. La pantalla de la pasajera cambia de estado y mueve al chofer por Socket.IO (`ride:updated`, `ride:driver_location`). **Sin frontend:** bloques 1–8 de `docs/demo.http`. **Automatizado:** `npm test -- tests/integration/rideFlow.test.ts` |
+| Ciclo completo de un viaje, con seguimiento en tiempo real del lado del pasajero | **Frontend:** http://localhost:8080 (Docker) o http://localhost:5173 (`npm run dev`); en una pestaña como `pasajero1` y en otra como `chofer1` (paso a paso: [guía de pruebas, prueba 2](docs/guia-de-pruebas.md#2-ciclo-completo-de-un-viaje)). El chofer se conecta y activa el reporte de ubicación cada 3 s; la pasajera pide; el chofer acepta, sale, inicia y finaliza. La pantalla de la pasajera cambia de estado y mueve al chofer por Socket.IO (`ride:updated`, `ride:driver_location`). **Sin frontend:** bloques 1–8 de `docs/demo.http`. **Automatizado:** `npm test -- tests/integration/rideFlow.test.ts` |
 | Test de cincuenta aceptaciones simultáneas sobre el mismo viaje | `npm test -- tests/concurrency/acceptRide.postgres.test.ts` (PC-04: 1 éxito, 49 `RIDE_NOT_AVAILABLE`, un chofer `BUSY`) |
 | Cancelación simultánea a la aceptación | `npm test -- tests/concurrency/cancelVsAccept.postgres.test.ts` (40 carreras, siempre uno de los dos estados documentados en el ADR 0004) |
-| Oferta que vence y pasa al siguiente chofer, con la aplicación del chofer cerrada | **En vivo:** bloque 11 de `docs/demo.http` (el chofer 1 no hace nada; a los ~20 s la oferta aparece en el chofer 2). **Automatizado:** `npm test -- tests/integration/offerExpiry.test.ts` (reloj controlado: vence, pasa al siguiente y, sin candidatos, `NO_DRIVERS_AVAILABLE`) |
+| Oferta que vence y pasa al siguiente chofer, con la aplicación del chofer cerrada | **En la app:** [guía de pruebas, prueba 3.2](docs/guia-de-pruebas.md#32-la-oferta-vence-y-pasa-al-siguiente-chofer). **Por API:** bloque 11 de `docs/demo.http` (el chofer 1 no hace nada; a los ~20 s la oferta aparece en el chofer 2). **Automatizado:** `npm test -- tests/integration/offerExpiry.test.ts` (reloj controlado: vence, pasa al siguiente y, sin candidatos, `NO_DRIVERS_AVAILABLE`) |
 | Intento de ver la ubicación de un viaje ajeno, rechazado | Bloque 7 de `docs/demo.http` (otro pasajero → 404). **Automatizado:** `npm test -- tests/integration/rideFlow.test.ts` ("autorización por recurso") |
 | Carga de quinientos choferes, con latencia y lag antes y después de la solución | Comandos exactos y resultados en [`docs/mediciones.md`](docs/mediciones.md): §1.8 (cotización y `/health`, con `npm run bench`) y §3 (`POST /rides` y tiempo hasta la asignación sobre PostgreSQL, con k6: `npm run load:assignment`). Servidor con `LOCATION_MODE=naive` (versión ingenua) o `optimized` (grilla) y `npm run simulate -- --drivers 500 --interval 2000 ...` en otra terminal |
 | Carrera principal medida con y sin bloqueos | `npm run bench:assignment -- --mode locked\|naive\|unprotected ...` ([`docs/mediciones.md`](docs/mediciones.md) §2) |
@@ -162,6 +241,7 @@ Más demostraciones de los requisitos comunes: `npm run demo:shutdown` (apagado 
 
 | Documento | Contenido |
 |---|---|
+| [**`docs/guia-de-pruebas.md`**](docs/guia-de-pruebas.md) | **Guía de pruebas: todo lo que hace la app, prueba por prueba, con el resultado esperado** |
 | [`docs/modelo.md`](docs/modelo.md) | Modelo de dominio: entidades, invariantes y qué las garantiza, máquina de estados, ciclo de vida de la oferta, diagrama ER |
 | [`docs/api.md`](docs/api.md) | Resumen de la API: endpoints, formato de error, códigos de dominio → HTTP, idempotencia, tiempo real |
 | [`backend/openapi.yaml`](backend/openapi.yaml) | Especificación OpenAPI 3.0 completa (también en `/docs`, `/openapi.yaml` y `/openapi.json`) |
@@ -171,7 +251,7 @@ Más demostraciones de los requisitos comunes: `npm run demo:shutdown` (apagado 
 | [`docs/observabilidad.md`](docs/observabilidad.md) | Ver: logs, métricas y `/metrics/prometheus` |
 | [`e2e/README.md`](e2e/README.md) | Ver: tests de punta a punta (Playwright) |
 | [`load/README.md`](load/README.md) | Ver: pruebas de carga (k6) |
-| [`frontend/README.md`](frontend/README.md) | Frontend de prueba |
+| [`frontend/README.md`](frontend/README.md) | Frontend (React + Vite) |
 
 Decisiones de arquitectura (`docs/adr/`):
 
@@ -202,18 +282,18 @@ demuestran.
 
 | # | Tema | Problema que resuelve en la app | Dónde está | Cómo se demuestra | Decisión |
 |---|---|---|---|---|---|
-| 1 | **Docker y Docker Compose** | El sistema levanta igual en cualquier máquina, sin instalar Node ni PostgreSQL. Además, cada dependencia externa es un contenedor aparte que se puede apagar para probar fallas. | `docker-compose.yml` (PostgreSQL, Redis, pasarela de pagos de prueba, `migrate`, backend, frontend y Alloy), `backend/Dockerfile` y `frontend/Dockerfile` (multi-etapa, sin root) | `docker compose --profile app up -d --build` levanta todo (ver [Stack completo en Docker](#stack-completo-en-docker-tema-1)). El backend arranca recién cuando la base está sana y las migraciones terminaron. `docker compose stop payment-sandbox` o `stop redis` en los Actos 3 y 6 de la demo | Este README, sección Docker |
+| 1 | **Docker y Docker Compose** | El sistema levanta igual en cualquier máquina, sin instalar Node ni PostgreSQL. Además, cada dependencia externa es un contenedor aparte que se puede apagar para probar fallas. | `docker-compose.yml` (PostgreSQL, Redis, pasarela de pagos de prueba, `migrate`, backend, frontend y Alloy), `backend/Dockerfile` y `frontend/Dockerfile` (multi-etapa, sin root) | `docker compose --profile app up -d --build` levanta todo (ver [Probar la app](#probar-la-app)). El backend arranca recién cuando la base está sana y las migraciones terminaron. `docker compose stop payment-sandbox` o `stop redis` en los Actos 3 y 6 de la demo | Este README, sección Docker |
 | 2 | **Colas de mensajes: comando vs evento, outbox e inbox** | Antes, finalizar el viaje cobraba en la misma transacción: si fallaba el cobro, el viaje no cerraba. Ahora el módulo de viajes publica mensajes y el de cobros los consume desde su cola, sin acoplarse. | `backend/src/shared/messaging` (contratos y ruteo), `backend/src/infrastructure/messaging` (`PgOutbox`, `PgInbox`, `BullMqMessageBus`) | `tests/integration/outbox.test.ts` (el mensaje se confirma o se deshace con su transacción, y el inbox procesa una sola vez), `tests/integration/redis.test.ts` (BullMQ real: fan-out, reintentos, mensajes muertos). En la app: **Sistema → Últimas entregas** y Actos 1, 6 y 7 de la demo | [ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md) |
 | 3 | **Caché con Redis (TTL e invalidación)** | La tarifa vigente se lee en cada cotización y casi nunca cambia: se guarda en caché (cache-aside, TTL de 60 s, invalidada al crear una versión nueva). La última posición de cada chofer vive en Redis GEO con TTL de 30 s, así un chofer que deja de reportar desaparece solo. Si Redis se cae, se lee de la base y de la grilla en memoria. | `backend/src/infrastructure/cache` (`CachedFareConfigRepository`, `RedisCache`), `backend/src/infrastructure/location/RedisGeoLocationIndex.ts` | `tests/unit/fareCache.test.ts` (hit, miss, TTL, invalidación, caché caída), `tests/integration/redis.test.ts` (GEO ordenado y TTL contra Redis real). En la app: **Sistema → Redis y caché** y Actos 2 y 6 de la demo | [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
 
-Guion para mostrarlo en vivo: [`docs/recuperatorio/demo.md`](docs/recuperatorio/demo.md) (o por consola,
+Guion de la demostración: [`docs/recuperatorio/demo.md`](docs/recuperatorio/demo.md) (o por consola,
 `npm run demo:recuperatorio --workspace=backend -- --docker`).
 
 ## Recuperatorio del parcial (temas 1, 3, 4, 6 y 7)
 
 > La numeración de esta tabla es la de las preguntas del parcial, no la de los temas del TP.
 
-Guion de la demo como una sola historia, frases para la defensa y preguntas probables:
+Guion de la demo como una sola historia (los mismos pasos están en la sección 6 de la [guía de pruebas](docs/guia-de-pruebas.md#6-pantalla-sistema-mensajería-saga-de-cobro-y-fallas)):
 [`docs/recuperatorio/demo.md`](docs/recuperatorio/demo.md). Resultados medidos: [`docs/recuperatorio/evidencias.md`](docs/recuperatorio/evidencias.md).
 
 | Tema | Dónde se ve | Prueba |
@@ -304,8 +384,8 @@ backend/
   scripts/           migrate, seed, simulador de choferes, medición, demo de apagado
   tests/             domain/, integration/, security/, concurrency/, unit/
   openapi.yaml
-frontend/            React + Vite (opcional)
-docs/                ADR, modelo, API, mediciones, ataque, colección de la demo
-docker-compose.yml   PostgreSQL; perfil app: migrate + backend + frontend; perfil observability: Grafana Alloy
+frontend/            React + Vite
+docs/                guía de pruebas, ADR, modelo, API, mediciones, ataque, colección de la demo
+docker-compose.yml   PostgreSQL, Redis y pasarela de pagos; perfil app: migrate + backend + frontend; perfil observability: Grafana Alloy
 .env.example         todas las variables con valores de ejemplo
 ```
