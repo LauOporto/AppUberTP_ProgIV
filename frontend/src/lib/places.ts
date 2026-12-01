@@ -57,19 +57,16 @@ export const PLACES: Place[] = [
 ];
 
 /**
- * Número al azar en [0, 1) con crypto.getRandomValues. Para mover un auto en el mapa daría igual Math.random, pero así
- * CodeQL (js/insecure-randomness) no lo marca y no hay que justificarlo en cada análisis.
+ * Mueve una coordenada unos metros (para simular que el chofer circula mientras espera viajes). No hace falta azar: el
+ * desplazamiento sale de la hora, con dos frecuencias distintas, así cada reporte cae en otro punto alrededor del
+ * original. Sin Math.random ni crypto: CodeQL marcaba los dos (azar inseguro y azar con sesgo) aunque acá no protegen nada.
  */
-function random(): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
-}
-
-/** Mueve una coordenada unos metros al azar (para simular que el chofer circula). */
-export function jitter(c: Coordinates, maxMeters = 150): Coordinates {
+export function jitter(c: Coordinates, maxMeters = 150, now = Date.now()): Coordinates {
   const metersPerDegLat = 111_320;
   const metersPerDegLon = 111_320 * Math.cos((c.latitude * Math.PI) / 180);
-  const dx = (random() * 2 - 1) * maxMeters;
-  const dy = (random() * 2 - 1) * maxMeters;
+  const t = now / 1000;
+  const dx = Math.sin(t * 1.7) * maxMeters;
+  const dy = Math.cos(t * 1.3) * maxMeters;
   return {
     latitude: round6(c.latitude + dy / metersPerDegLat),
     longitude: round6(c.longitude + dx / metersPerDegLon)
