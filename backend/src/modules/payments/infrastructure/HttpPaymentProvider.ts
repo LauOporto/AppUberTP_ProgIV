@@ -23,7 +23,9 @@ export class HttpPaymentProvider implements PaymentProvider {
   private readonly fetchFn: typeof fetch;
 
   constructor(private readonly options: HttpPaymentProviderOptions) {
-    this.name = `pasarela HTTP (${options.baseUrl})`;
+    // El nombre sale en el log de arranque: solo el origen (esquema, host y puerto), nunca usuario ni contraseña si la
+    // URL los trajera (http://usuario:clave@host). Lo marcó CodeQL (js/clear-text-logging).
+    this.name = `pasarela HTTP (${new URL(options.baseUrl).origin})`;
     this.fetchFn = options.fetchFn ?? fetch;
   }
 

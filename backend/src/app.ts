@@ -39,11 +39,23 @@ app.use(requestContext);
 app.use(httpMetrics);
 
 // Seguridad de cabeceras HTTP (OWASP - RT-04)
-app.use(
-  helmet({
-    contentSecurityPolicy: false // Permitir interfaz interactiva de documentación Scalar
-  })
-);
+// CSP estricta por defecto (la API responde JSON: no necesita cargar nada). Antes se desactivaba la CSP en TODA la
+// app para que funcionara /docs; ahora solo /docs tiene una política más permisiva, más abajo (CodeQL:
+// js/insecure-helmet-configuration).
+app.use(helmet());
+
+// La documentación interactiva (Scalar) carga su script desde cdn.jsdelivr.net y usa estilos y scripts en línea.
+const docsContentSecurityPolicy = helmet.contentSecurityPolicy({
+  directives: {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net'],
+    styleSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net', 'https://fonts.googleapis.com'],
+    fontSrc: ["'self'", 'data:', 'https:'],
+    imgSrc: ["'self'", 'data:', 'https:'],
+    connectSrc: ["'self'", 'https:'],
+    workerSrc: ["'self'", 'blob:']
+  }
+});
 
 // Habilitar CORS acorde al frontend (RT-04, REQ-10)
 app.use(
@@ -140,6 +152,7 @@ app.get('/openapi.json', (_req, res) => {
 // Documentación interactiva de API con Scalar (RT-05)
 app.use(
   '/docs',
+  docsContentSecurityPolicy,
   apiReference({
     theme: 'purple',
     spec: {

@@ -56,12 +56,20 @@ export const PLACES: Place[] = [
   { name: 'Puerto Vilelas', category: 'Otras localidades', location: { latitude: -27.51712, longitude: -58.94052 } }
 ];
 
+/**
+ * Número al azar en [0, 1) con crypto.getRandomValues. Para mover un auto en el mapa daría igual Math.random, pero así
+ * CodeQL (js/insecure-randomness) no lo marca y no hay que justificarlo en cada análisis.
+ */
+function random(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+}
+
 /** Mueve una coordenada unos metros al azar (para simular que el chofer circula). */
 export function jitter(c: Coordinates, maxMeters = 150): Coordinates {
   const metersPerDegLat = 111_320;
   const metersPerDegLon = 111_320 * Math.cos((c.latitude * Math.PI) / 180);
-  const dx = (Math.random() * 2 - 1) * maxMeters;
-  const dy = (Math.random() * 2 - 1) * maxMeters;
+  const dx = (random() * 2 - 1) * maxMeters;
+  const dy = (random() * 2 - 1) * maxMeters;
   return {
     latitude: round6(c.latitude + dy / metersPerDegLat),
     longitude: round6(c.longitude + dx / metersPerDegLon)
