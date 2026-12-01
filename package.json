@@ -51,5 +51,8 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "concurrently": "^10.0.7"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }
