@@ -9,8 +9,10 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env (cp .env.example .env)}
       POSTGRES_DB: ${DB_NAME:-uber_db}
     ports:
-      # Puerto del host configurable: si ya hay un PostgreSQL local en 5432, usar DB_PORT=5433 en .env
-      - "${DB_PORT:-5432}:5432"
+      # Puerto del host configurable (DB_PORT). 15432 por defecto: poco común, no choca con un PostgreSQL instalado
+      # (5432) ni con otro de Docker (5433).
+      # Dentro de la red de Docker el backend sigue usando postgres-db:5432.
+      - "${DB_PORT:-15432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -118,6 +120,10 @@ services:
       ROUTING_PROVIDER: ${ROUTING_PROVIDER:-osrm}
       OSRM_URL: ${OSRM_URL:-https://router.project-osrm.org}
       ROUTING_TIMEOUT_MS: ${ROUTING_TIMEOUT_MS:-3000}
+      # Node prueba IPv4 e IPv6 en paralelo y abandona cada intento a los 250 ms. Detrás del NAT de Docker Desktop la
+      # conexión a OSRM tarda más que eso (y no hay IPv6): sin esto el fetch fallaba siempre y la cotización caía a la
+      # línea recta. Con 1 s por intento conecta (medido: ~1 s la primera vez).
+      NODE_OPTIONS: --network-family-autoselection-attempt-timeout=1000
       # Buscador de direcciones (ADR 0011). Sin salida a internet, usar PLACES_SEARCH_PROVIDER=none.
       PLACES_SEARCH_PROVIDER: ${PLACES_SEARCH_PROVIDER:-photon}
       PHOTON_URL: ${PHOTON_URL:-https://photon.komoot.io}
@@ -125,6 +131,9 @@ services:
       REDIS_URL: redis://redis:6379
       # Saga de cobro contra la pasarela de prueba (contenedor payment-sandbox).
       PAYMENT_PROVIDER_URL: http://payment-sandbox:4010
+      # Botones de inyección de fallas de la pantalla Sistema (rechazar tarjetas, pasarela caída, OSRM lento...).
+      # Habilitados por defecto para poder evaluar la app con docs/guia-de-pruebas.md; en un despliegue real, false.
+      CHAOS_ENABLED: ${CHAOS_ENABLED_DOCKER:-true}
       # Observabilidad (Tema 6, docs/observabilidad.md). Vacías = deshabilitado.
       # Alloy scrapea /metrics/prometheus desde OTRO contenedor (no es loopback): hace falta el token.
       METRICS_TOKEN: ${METRICS_TOKEN:-}
@@ -149,6 +158,10 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      args:
+        # Botón "Dev" (abajo a la derecha): simular la ubicación del pasajero sin GPS. Útil para probar la app desde
+        # fuera de Gran Resistencia; con false el build queda como el de un usuario final.
+        VITE_DEV_TOOLS: ${VITE_DEV_TOOLS:-true}
     container_name: uber_frontend_web
     restart: unless-stopped
     depends_on:

@@ -12,6 +12,9 @@ COPY frontend frontend
 # "/" = mismo origen: nginx reenvía /socket.io al backend.
 ARG VITE_SOCKET_URL=/
 ENV VITE_SOCKET_URL=${VITE_SOCKET_URL}
+# Herramientas de prueba en el build (botón "Dev": ubicación simulada). docker-compose.yml lo pasa en true.
+ARG VITE_DEV_TOOLS=false
+ENV VITE_DEV_TOOLS=${VITE_DEV_TOOLS}
 RUN npm run build -w frontend
 
 # nginx-unprivileged: corre como usuario sin privilegios (no root) y escucha en el 8080 en lugar del 80.
