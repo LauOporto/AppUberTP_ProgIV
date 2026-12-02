@@ -310,9 +310,52 @@ Sin Grafana Cloud, lo local se puede verificar así:
 curl -s localhost:3000/metrics/prometheus | grep -E '^(utndrive_|http_requests_total)'
 ```
 
-## 5. Qué quedó verificado y qué requiere credenciales
+## 5. Evidencia: funcionando contra Grafana Cloud
 
-**Verificado localmente** (sin cuenta de Grafana Cloud):
+**Verificado de punta a punta el 01/12/2026** con un stack gratuito de Grafana Cloud (región São Paulo): la app en
+Docker con `docker compose --profile app --profile observability up -d`, seis viajes completos manejados desde el
+frontend (pedir → aceptar → en camino → en curso → finalizar → cobro `CAPTURED`) y algunos pedidos con error a
+propósito (404, login inválido hasta disparar el límite de tasa).
+
+- **Alloy** arrancó con `config.alloy` tal cual: los 11 componentes en estado *healthy* en su UI
+  (<http://localhost:12345>), sin errores de credenciales en `docker compose logs alloy`.
+- **Envío sin pérdidas** (contadores del propio Alloy en `localhost:12345/metrics`, a los pocos minutos):
+  2.594 muestras de métricas enviadas con `prometheus_remote_storage_samples_failed_total` = 0; 138 líneas a Loki
+  con `loki_write_dropped_entries_total` = 0; 626 spans a Tempo por OTLP.
+- El dashboard `observability/dashboards/utndrive-servicio.json` se importó sin cambios eligiendo los tres
+  datasources del stack, y todos los paneles muestran datos. "Errores 5xx" dice *No data* porque no hubo ningún 5xx.
+
+### Dashboard "UTNDrive — Servicio": tráfico HTTP (método RED)
+
+Pedidos/s, % de 5xx, p95 global, lag del event loop, tasa por ruta, errores por ruta y código de dominio
+(`ROUTE_NOT_FOUND`, `VALIDATION_ERROR`, `RATE_LIMIT_EXCEEDED`) y latencia p50/p95/p99 por ruta normalizada.
+
+![Dashboard: tráfico HTTP](img/grafana-dashboard-http.jpg)
+
+### Dashboard: proceso Node.js y negocio
+
+Lag del event loop, memoria/heap y GC; viajes por estado por minuto y en el período (6 `COMPLETED`), tiempo hasta
+la asignación, ofertas vencidas vs aceptadas y reportes de ubicación.
+
+![Dashboard: proceso y negocio](img/grafana-dashboard-negocio.jpg)
+
+### Logs en Loki filtrados por `requestId`
+
+Consulta `{service_name="utndrive-backend"} |= "<requestId>"`: la línea del `POST /api/v1/rides 201` con su
+`requestId`, `userId`, `traceId` y `spanId`. El `requestId` es el mismo que devuelve el header `X-Request-Id` y que
+muestra el aviso de error del frontend; el `traceId` lleva a la traza de abajo.
+
+![Loki: logs de un pedido por requestId](img/grafana-loki-requestid.jpg)
+
+### Traza en Tempo
+
+La traza de ese mismo pedido (`traceId` de la línea de log): `POST /api/v1/rides`, 167 ms, 22 spans: el router de
+Express, el handler y cada consulta a PostgreSQL con su duración (`pg.query:INSERT`, `BEGIN` y los `INSERT` de la
+transacción que guarda el viaje).
+
+![Tempo: traza de un pedido de viaje](img/grafana-tempo-traza.jpg)
+
+### Verificado antes, sin cuenta (sigue valiendo)
 
 - `GET /metrics/prometheus` responde formato Prometheus (`text/plain; version=0.0.4`) con las métricas HTTP, de
   Node y de negocio. Tras un ciclo de viaje real contra el servidor (pedir → aceptar → en camino → en curso →
@@ -332,11 +375,3 @@ curl -s localhost:3000/metrics/prometheus | grep -E '^(utndrive_|http_requests_t
 - El JSON del dashboard es válido, sin paneles superpuestos, y las 17 métricas que consultan sus paneles existen
   en la salida real de `/metrics/prometheus`.
 - Tests del backend y `tsc --noEmit` en verde.
-
-**Requiere las credenciales del usuario** (no se pudo probar sin cuenta):
-
-- Que Alloy arranque con `config.alloy`: la sintaxis se escribió contra la documentación oficial de Alloy v1.21
-  (componentes `prometheus.scrape`, `prometheus.remote_write`, `discovery.docker`, `loki.source.docker`,
-  `loki.process`, `loki.write`, `otelcol.*`), pero la imagen no se descargó ni se ejecutó.
-- El envío real a Grafana Cloud (remote_write, push a Loki, OTLP a Tempo) y la autenticación con el token.
-- Que el dashboard importado muestre datos y que el link de logs a trazas funcione en el stack.
