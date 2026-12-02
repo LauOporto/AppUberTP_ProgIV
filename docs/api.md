@@ -110,7 +110,7 @@ El dominio lanza `DomainError` con un código y nunca sabe de HTTP.
 | `INVALID_FARE_INPUT` | 422 | Distancia o duración inválidas para calcular la tarifa. |
 | `INVALID_FARE_PARAMS` | 500 | Parámetros de tarifa mal configurados: es un error nuestro, no del cliente (el detalle no se expone). |
 | `DISTANCE_EXCEEDED` | 422 | La distancia supera `maxDistanceMeters` de la tarifa vigente. |
-| `OUT_OF_SERVICE_AREA` | 422 | El origen o el destino está fuera de la zona de servicio (`SERVICE_AREA_BBOX`, Gran Resistencia). El detalle dice cuál. |
+| `OUT_OF_SERVICE_AREA` | 422 | El origen o el destino está fuera de la zona de servicio (`SERVICE_AREA_BBOX`, por defecto la Argentina). El detalle dice cuál. |
 | `FARE_CONFIG_MISSING` | 503 | No hay tarifa activa para ese tipo de vehículo (falta `npm run seed`); el servicio no puede cotizar. |
 | `RIDE_NOT_FOUND` | 404 | El viaje no existe **o no es tuyo** (misma respuesta en los dos casos). |
 | `RIDE_NOT_AVAILABLE` | 409 | Aceptar un viaje que ya no está `REQUESTED` (lo tomó otro, se canceló o venció la búsqueda). |

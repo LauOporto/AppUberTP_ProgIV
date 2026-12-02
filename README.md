@@ -3,7 +3,7 @@
 [![CI](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/ci.yml/badge.svg)](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/codeql.yml/badge.svg)](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/codeql.yml)
 
-Plataforma de viajes tipo Uber para Gran Resistencia (Chaco): pasajeros que piden viajes en auto o moto, choferes que
+Plataforma de viajes tipo Uber para toda la Argentina (los datos de prueba están en Resistencia, Chaco): pasajeros que piden viajes en auto o moto, choferes que
 los aceptan desde su panel, seguimiento en tiempo real, cobro con saga, panel de soporte y de administración.
 Comisión de la plataforma de viajes (§6 del enunciado). Backend en Node.js + TypeScript + PostgreSQL, frontend en React.
 
@@ -121,7 +121,7 @@ docker compose --profile app up -d       # volver a levantarla (sin --build, si 
 
 ## Qué hace
 
-1. Un pasajero marca origen y destino en un mapa de Gran Resistencia (Chaco); el servidor calcula el recorrido por calles (OSRM) y cotiza sobre esa distancia, y el pasajero pide el viaje.
+1. Un pasajero marca origen y destino en un mapa de la Argentina; el servidor calcula el recorrido por calles (OSRM) y cotiza sobre esa distancia, y el pasajero pide el viaje.
 2. El sistema busca choferes disponibles cerca del origen y le ofrece el viaje al más cercano con un tiempo límite; si no responde, la oferta vence y pasa al siguiente.
 3. El primer chofer que acepta lo toma: un viaje tiene un solo chofer y un chofer un solo viaje activo, aun con decenas de aceptaciones simultáneas.
 4. El viaje avanza por estados (asignado, en camino, en curso, finalizado o cancelado) y pasajero y chofer lo siguen en tiempo real, con la posición del chofer.
@@ -343,12 +343,17 @@ La única alta que hubo, [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHS
 agotar la memoria al validar colecciones muy grandes), se cerró migrando a zod 4 (commit `1054364`). Los tests de
 validación de entrada sirvieron de red para el cambio de API de los mensajes de error.
 
-## Mapa y rutas (Gran Resistencia)
+## Mapa y rutas (toda la Argentina)
 
+- **Zona de servicio:** el rectángulo que contiene a la Argentina (`SERVICE_AREA_BBOX`, en el backend; el mapa del
+  frontend usa el mismo en `frontend/src/lib/geo.ts`). Los choferes y lugares de prueba están en Resistencia; hay
+  lugares conocidos en otras ciudades (Buenos Aires, Córdoba, Rosario, Mendoza, Salta, Bariloche, Corrientes) para
+  ubicar a un chofer con "Moverme a…" y probar un viaje ahí (prueba 3.10 de la guía). Para acotarla a una ciudad
+  basta con cambiar la variable (el valor de Gran Resistencia está en `.env.example`).
 - **Pasajero, en pasos:** (1) elige **auto o moto**; (2) el **origen** es su ubicación actual (GPS del navegador, pide
   permiso), un lugar buscado o un punto del mapa; (3) el **destino** se elige con el buscador o en el mapa.
-- **Buscador "¿A dónde vas?":** al abrirlo muestra tus destinos recientes; mientras escribís filtra unos 40 lugares
-  conocidos de Gran Resistencia (al instante, sin internet) y suma direcciones de OpenStreetMap con Photon, a través
+- **Buscador "¿A dónde vas?":** al abrirlo muestra tus destinos recientes; mientras escribís filtra unos 50 lugares
+  conocidos (al instante, sin internet) y suma direcciones de OpenStreetMap con Photon, a través
   del backend (`GET /api/v1/places/search`, con caché y límite por usuario). Se maneja con el teclado. Si Photon no
   responde quedan los recientes y los lugares conocidos. Sin internet: `PLACES_SEARCH_PROVIDER=none`. Detalle en el
   [ADR 0011](docs/adr/0011-buscador-de-lugares-con-recientes-lugares-conocidos-y-photon.md). La dirección se
@@ -358,7 +363,7 @@ validación de entrada sirvieron de red para el cambio de API de los mensajes de
   choferes con ese vehículo. Detalle en el [ADR 0010](docs/adr/0010-el-pasajero-elige-auto-o-moto-y-parte-de-su-ubicacion-actual.md).
 - **Ubicación simulada (desarrollo):** en `npm run dev` aparece abajo a la derecha el botón "Dev": permite simular la
   ubicación (un lugar conocido, un punto del mapa, coordenadas, fuera de zona o permiso denegado) y volver al GPS real.
-  En un build se habilita con `VITE_DEV_TOOLS=true`. Si el GPS real está fuera de Gran Resistencia, la app lo avisa y
+  En un build se habilita con `VITE_DEV_TOOLS=true`. Si el GPS real está fuera de la Argentina, la app lo avisa y
   ofrece elegir el origen en el mapa.
 - **Chofer:** tocá el mapa para ubicar el auto. Las ofertas aparecen como puntos naranjas (solo de pasajeros cercanos:
   `DRIVER_SEARCH_RADIUS_METERS`, 5 km). Con "Reportar cada 3 s", el auto sigue las calles hasta el pasajero y después
@@ -375,8 +380,8 @@ validación de entrada sirvieron de red para el cambio de API de los mensajes de
   contadores de límite de tasa. Por eso el despliegue sigue siendo de una sola instancia.
 - Las rutas por calles dependen del servidor público de OSRM, y el buscador de direcciones, de Photon: servicios
   públicos sin garantías de disponibilidad (con plan B: línea recta y lugares conocidos).
-- La zona de servicio (`SERVICE_AREA_BBOX`, Gran Resistencia) es un rectángulo: incluye algo de campo y de río en las
-  esquinas. Fuera de ella el backend no cotiza ni acepta viajes (`422 OUT_OF_SERVICE_AREA`).
+- La zona de servicio (`SERVICE_AREA_BBOX`, la Argentina) es un rectángulo: incluye franjas de Chile, Bolivia,
+  Paraguay, Brasil y Uruguay. Fuera de ella el backend no cotiza ni acepta viajes (`422 OUT_OF_SERVICE_AREA`).
 - No hay revocación de tokens: un access token vale hasta que vence (15 min) y un refresh token hasta 7 días (ADR 0003).
 
 ## Estructura
