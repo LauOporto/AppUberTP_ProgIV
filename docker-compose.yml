@@ -114,6 +114,15 @@ services:
       # El frontend en Docker se sirve en el 8080 (nginx) y en desarrollo en el 5173 (Vite).
       CORS_ORIGIN: ${CORS_ORIGIN_DOCKER:-http://localhost:8080,http://localhost:5173}
       BCRYPT_COST: ${BCRYPT_COST:-12}
+      # Límites de pedidos (antes no se pasaban y el backend en Docker usaba los del código, más bajos que los del .env).
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-900000}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-3000}
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-20}
+      LOCATION_RATE_LIMIT_PER_MINUTE: ${LOCATION_RATE_LIMIT_PER_MINUTE:-60}
+      RIDE_RATE_LIMIT_PER_MINUTE: ${RIDE_RATE_LIMIT_PER_MINUTE:-30}
+      # El frontend llega por el nginx de su contenedor (red privada de Docker): la IP real del cliente viene en
+      # X-Forwarded-For y solo se acepta de un proxy en una red privada.
+      TRUST_PROXY: ${TRUST_PROXY_DOCKER:-uniquelocal}
       SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-10000}
       OFFER_TIMEOUT_SECONDS: ${OFFER_TIMEOUT_SECONDS:-20}
       # Rutas por calles (ADR 0009). Sin salida a internet, usar ROUTING_PROVIDER=straight-line.

@@ -9,7 +9,8 @@ import { currentRequestContext } from '../../infrastructure/observability/reques
  *
  * - Todas las respuestas 429 son RFC 7807 con `Retry-After` y los encabezados `RateLimit-Limit`,
  *   `RateLimit-Remaining` y `RateLimit-Reset` (`standardHeaders`).
- * - El límite global y el de autenticación son **por IP**: protegen antes de saber quién es el usuario.
+ * - El límite global y el de autenticación son **por IP**: protegen antes de saber quién es el usuario. El de
+ *   autenticación cuenta solo los intentos fallidos.
  * - Los endpoints costosos autenticados tienen además un límite **por usuario**. Uno por IP castigaría a todos los
  *   choferes detrás de un mismo NAT (una red móvil comparte IP entre miles de usuarios).
  * - `/driver/location` no cuenta para el límite global por IP: un solo chofer que reporta cada 2 s hace 450
@@ -55,6 +56,9 @@ export const authRateLimiter = rateLimit({
   limit: config.rateLimit.authMax, // AUTH_RATE_LIMIT_MAX (default 20)
   standardHeaders: true,
   legacyHeaders: false,
+  // Solo cuentan los intentos FALLIDOS (respuesta >= 400): frena la fuerza bruta de contraseñas, pero no a quien entra
+  // y sale con distintos usuarios para probar la app (cada botón de acceso rápido es un login exitoso).
+  skipSuccessfulRequests: true,
   handler: problemHandler(
     'AUTH_RATE_LIMIT_EXCEEDED',
     'Too Many Auth Requests',
