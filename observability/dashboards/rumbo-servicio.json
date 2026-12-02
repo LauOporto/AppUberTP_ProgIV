@@ -81,11 +81,11 @@
       "version": ""
     }
   ],
-  "title": "UTNDrive — Servicio",
-  "uid": "utndrive-servicio",
-  "description": "Backend de UTNDrive: tráfico HTTP, proceso Node.js, métricas de negocio, logs y trazas (TP Programación IV, Tema 6).",
+  "title": "Rumbo — Servicio",
+  "uid": "rumbo-servicio",
+  "description": "Backend de Rumbo: tráfico HTTP, proceso Node.js, métricas de negocio, logs y trazas (TP Programación IV, Tema 6).",
   "tags": [
-    "utndrive",
+    "rumbo",
     "nodejs",
     "tp-prog-iv"
   ],
@@ -187,7 +187,7 @@
         "name": "service",
         "label": "Servicio (trazas)",
         "type": "constant",
-        "query": "utndrive-backend",
+        "query": "rumbo-backend",
         "hide": 2
       }
     ]
@@ -1049,7 +1049,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (status) (rate(utndrive_ride_status_changes_total{job=~\"$job\"}[$__rate_interval])) * 60",
+          "expr": "sum by (status) (rate(rumbo_ride_status_changes_total{job=~\"$job\"}[$__rate_interval])) * 60",
           "legendFormat": "{{status}}",
           "range": true
         }
@@ -1105,7 +1105,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (status) (increase(utndrive_ride_status_changes_total{job=~\"$job\"}[$__range]))",
+          "expr": "sum by (status) (increase(rumbo_ride_status_changes_total{job=~\"$job\"}[$__range]))",
           "legendFormat": "{{status}}",
           "instant": true,
           "range": false
@@ -1165,7 +1165,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(utndrive_ride_time_to_assignment_seconds_bucket{job=~\"$job\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(rumbo_ride_time_to_assignment_seconds_bucket{job=~\"$job\"}[$__rate_interval])))",
           "legendFormat": "p50",
           "range": true
         },
@@ -1175,7 +1175,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(utndrive_ride_time_to_assignment_seconds_bucket{job=~\"$job\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(rumbo_ride_time_to_assignment_seconds_bucket{job=~\"$job\"}[$__rate_interval])))",
           "legendFormat": "p95",
           "range": true
         }
@@ -1234,7 +1234,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (outcome) (rate(utndrive_ride_offers_closed_total{job=~\"$job\"}[$__rate_interval])) * 60",
+          "expr": "sum by (outcome) (rate(rumbo_ride_offers_closed_total{job=~\"$job\"}[$__rate_interval])) * 60",
           "legendFormat": "{{outcome}}",
           "range": true
         },
@@ -1244,7 +1244,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(utndrive_ride_offers_created_total{job=~\"$job\"}[$__rate_interval])) * 60",
+          "expr": "sum(rate(rumbo_ride_offers_created_total{job=~\"$job\"}[$__rate_interval])) * 60",
           "legendFormat": "creadas",
           "range": true
         }
@@ -1303,7 +1303,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(utndrive_driver_location_reports_total{job=~\"$job\"}[$__rate_interval]))",
+          "expr": "sum(rate(rumbo_driver_location_reports_total{job=~\"$job\"}[$__rate_interval]))",
           "legendFormat": "reportes/s",
           "range": true
         },
@@ -1313,7 +1313,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(utndrive_driver_locations_forwarded_total{job=~\"$job\"}[$__rate_interval]))",
+          "expr": "sum(rate(rumbo_driver_locations_forwarded_total{job=~\"$job\"}[$__rate_interval]))",
           "legendFormat": "retransmitidas/s",
           "range": true
         },
@@ -1323,7 +1323,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(utndrive_location_index_entries{job=~\"$job\"})",
+          "expr": "sum(rumbo_location_index_entries{job=~\"$job\"})",
           "legendFormat": "entradas del índice",
           "range": true
         }
@@ -1375,7 +1375,7 @@
             "uid": "${DS_LOKI}"
           },
           "queryType": "range",
-          "expr": "{service_name=\"utndrive-backend\", level=~\"$level\"} |= \"$requestId\" |= \"$traceId\""
+          "expr": "{service_name=\"rumbo-backend\", level=~\"$level\"} |= \"$requestId\" |= \"$traceId\""
         }
       ]
     },

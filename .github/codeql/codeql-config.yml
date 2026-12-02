@@ -3,7 +3,7 @@
 # usan a propósito cosas que en producción serían un problema (azar no criptográfico para generar viajes de prueba,
 # timers con duraciones que vienen del pedido en un test de apagado, escribir resultados a disco).
 # Semgrep (ci.yml) sigue revisando el repositorio entero.
-name: utndrive-codeql
+name: rumbo-codeql
 
 paths-ignore:
   - load/**
