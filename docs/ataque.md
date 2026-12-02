@@ -49,7 +49,8 @@ También pueden registrar pasajeros y choferes nuevos con `POST /api/v1/auth/reg
 
 ### Límites que van a encontrar (no son fallas)
 
-- `/api`: 100 pedidos cada 15 min por IP. Login, registro y refresh: 20 por IP en la misma ventana.
+- `/api`: 3000 pedidos cada 15 min por IP (antes 100: una sola persona probando la app con varias pestañas lo agotaba).
+  Login, registro y refresh: 20 intentos **fallidos** por IP en la misma ventana (los exitosos no cuentan).
 - Ubicación: 60 por minuto por chofer. Cotizar y pedir viaje: 30 por minuto por usuario.
 - Cuerpos JSON de hasta 10 KB.
 
