@@ -32,7 +32,7 @@ export class SocketIoRideEventPublisher implements RideEventPublisher {
   }
 
   driverLocation(event: { rideId: string; passengerId: string; driverId: string; point: TrackPoint }): void {
-    // Solo el pasajero de este viaje, el propio chofer y soporte: nunca un broadcast general (§6.4).
+    // Solo el pasajero de este viaje, el propio chofer y soporte: nunca un broadcast general.
     this.io
       ?.to([rooms.ride(event.rideId), rooms.user(event.passengerId), rooms.user(event.driverId)])
       .emit('ride:driver_location', { rideId: event.rideId, ...event.point });

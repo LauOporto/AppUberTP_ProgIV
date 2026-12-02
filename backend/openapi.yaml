@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Plataforma de viajes — API (TP Final Programación IV, UTN FRRe)
+  title: Rumbo — API de la plataforma de viajes
   version: 1.0.0
   description: |
     API REST y canal en tiempo real de la plataforma de viajes: pasajeros piden viajes, el sistema se los ofrece
@@ -107,7 +107,7 @@ tags:
   - name: Operador
   - name: Administración
   - name: Sistema
-    description: Panel de la demo del recuperatorio (solo ADMIN). No hace falta para operar la plataforma.
+    description: Panel de operación y demo de fallas (solo ADMIN). No hace falta para operar la plataforma.
 
 paths:
   # ───────────────────────────── Operación ─────────────────────────────
@@ -636,7 +636,7 @@ paths:
       summary: Seguimiento — estado y última posición del chofer
       description: |
         Misma autorización que `GET /rides/{rideId}`: solo el pasajero de ESE viaje, su chofer asignado, operador y
-        admin. Cualquier otro recibe 404 (no se expone la ubicación a terceros, §6.4). `driverLocation` es la última
+        admin. Cualquier otro recibe 404 (no se expone la ubicación a terceros). `driverLocation` es la última
         posición registrada del recorrido y solo se informa en `ASSIGNED`, `DRIVER_EN_ROUTE` e `IN_PROGRESS`; en otro
         estado es `null`.
       operationId: getRideTracking
@@ -692,7 +692,7 @@ paths:
   /api/v1/rides/{rideId}/accept:
     post:
       tags: [Viajes]
-      summary: Aceptar la oferta de un viaje (problema central §6.3)
+      summary: Aceptar la oferta de un viaje
       description: |
         Rol: `DRIVER`. **`Idempotency-Key` obligatorio.** Sin cuerpo: el chofer sale del token. Bloquea en orden
         viaje → chofer → oferta (ADR 0004). Exige chofer habilitado y disponible, viaje `REQUESTED` y una oferta
@@ -1172,9 +1172,9 @@ paths:
   /api/v1/admin/system:
     get:
       tags: [Sistema]
-      summary: Estado del sistema (panel de la demo del recuperatorio)
+      summary: Estado del sistema (panel Sistema)
       description: |
-        Rol: `ADMIN`. Estado en vivo de lo que implementan los temas del recuperatorio: colas por consumidor, outbox,
+        Rol: `ADMIN`. Estado en vivo de la mensajería, la saga y la resiliencia: colas por consumidor, outbox,
         mensajes muertos y últimas entregas (ADR 0014); Circuit Breakers, Bulkheads y fallas inyectadas (ADR 0015);
         caché y Redis (ADR 0016); pasarela y cobros recientes; sagas recientes (ADR 0013); tablero de actividad. Si una
         dependencia no responde, su sección trae `{ error }` en lugar de fallar todo el pedido.

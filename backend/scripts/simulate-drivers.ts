@@ -1,5 +1,5 @@
 /**
- * Simulador de choferes (tarea pesada, enunciado §6.6 — HT-01).
+ * Simulador de choferes (tarea pesada — HT-01).
  *
  * Representa N choferes (por defecto 500) que reportan su ubicación cada `interval` ms (por defecto 2000)
  * de forma sostenida durante `duration` segundos, como lo haría la app del celular.
@@ -267,7 +267,7 @@ async function registerDrivers(): Promise<Array<{ email: string; token: string; 
   const seconds = (performance.now() - started) / 1000;
   console.log(`\n[sim] Registro terminado en ${fmt(seconds)} s (${fmt(DRIVERS / seconds)} registros/s).`);
 
-  // Un chofer nuevo queda PENDING (§6.2): el administrador del seed los habilita para que puedan ponerse en línea.
+  // Un chofer nuevo queda PENDING: el administrador del seed los habilita para que puedan ponerse en línea.
   const admin = await postJson(`${API}/auth/login`, { email: args['admin-email'], password: args['admin-password'] });
   if (admin.status !== 200) throw new AbortSimulation(`Login del administrador falló con ${admin.status} (¿corriste npm run seed?)`);
   const adminToken = admin.json.data.tokens.accessToken as string;

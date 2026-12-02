@@ -40,7 +40,7 @@ export interface UserRepository {
   create(user: NewUser, driver?: NewDriverProfile): Promise<User>;
 }
 
-/** Lo que necesita la administración sobre los choferes (§6.2: el administrador otorga la habilitación). */
+/** Lo que necesita la administración sobre los choferes (el administrador otorga la habilitación). */
 export interface DriverDirectory {
   findById(userId: string): Promise<DriverSummary | null>;
   list(filter: { approvalStatus?: DriverApprovalStatus }): Promise<DriverSummary[]>;

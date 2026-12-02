@@ -13,7 +13,7 @@ export interface HttpPaymentProviderOptions {
 /**
  * Adaptador HTTP de la pasarela de pagos de prueba (scripts/payment-sandbox.ts, un contenedor aparte). Es una
  * dependencia EXTERNA de verdad: se puede apagar (`docker compose stop payment-sandbox`), volver lenta o hacer que
- * rechace, y el sistema tiene que seguir siendo consistente (Tema 6 del parcial: laboratorio de fallas).
+ * rechace, y el sistema tiene que seguir siendo consistente (laboratorio de fallas).
  *
  * Cada llamada pasa por la política de resiliencia de "payments": timeout, reintentos cortos (seguros porque llevan
  * clave de idempotencia), Circuit Breaker y Bulkhead. Un 402 es un rechazo DEFINITIVO; un 5xx o un corte, transitorio.

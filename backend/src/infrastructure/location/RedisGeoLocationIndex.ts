@@ -29,7 +29,7 @@ interface StoredPosition {
 }
 
 /**
- * Índice de choferes cercanos sobre REDIS GEO (Tema 4, ADR 0016). Mismo puerto que la grilla en memoria (ADR 0005),
+ * Índice de choferes cercanos sobre REDIS GEO (ADR 0016). Mismo puerto que la grilla en memoria (ADR 0005),
  * que ya anticipaba este reemplazo: con dos o más réplicas del backend, cada una tenía su propia grilla y veía solo
  * los reportes que le llegaban a ella. En Redis la ven todas.
  *

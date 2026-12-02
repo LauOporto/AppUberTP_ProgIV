@@ -21,7 +21,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # Redis (Tema 4 del parcial, ADR 0016): caché de la tarifa vigente, posiciones de choferes con TTL (Redis GEO) y
+  # Redis (ADR 0016): caché de la tarifa vigente, posiciones de choferes con TTL (Redis GEO) y
   # colas de mensajes (BullMQ, ADR 0014). Si no está, el backend usa adaptadores en memoria y sigue funcionando.
   redis:
     image: redis:7.4-alpine
@@ -39,7 +39,7 @@ services:
       timeout: 3s
       retries: 5
 
-  # Pasarela de pagos de PRUEBA (Tema 6 del parcial, ADR 0013): un servicio aparte para poder apagarlo, volverlo
+  # Pasarela de pagos de PRUEBA (ADR 0013): un servicio aparte para poder apagarlo, volverlo
   # lento o hacer que rechace, y demostrar la saga de cobro y la recuperación.
   #   docker compose stop payment-sandbox   /   docker compose start payment-sandbox
   # Su estado se guarda en un volumen: una autorización hecha antes de un reinicio se puede cobrar después.
@@ -86,7 +86,7 @@ services:
     restart: "no"
 
   # API Backend (Node.js + Express + Socket.IO). Perfil "app": `docker compose up -d` solo levanta la base (lo que
-  # pide la secuencia de §2.4, después se corre `npm run setup` y `npm start` en la máquina); el stack completo en
+  # pide la secuencia de arranque local; después se corre `npm run setup` y `npm start` en la máquina); el stack completo en
   # contenedores es `docker compose --profile app up -d --build`.
   backend:
     profiles: ["app"]
@@ -143,7 +143,7 @@ services:
       # Botones de inyección de fallas de la pantalla Sistema (rechazar tarjetas, pasarela caída, OSRM lento...).
       # Habilitados por defecto para poder evaluar la app con docs/guia-de-pruebas.md; en un despliegue real, false.
       CHAOS_ENABLED: ${CHAOS_ENABLED_DOCKER:-true}
-      # Observabilidad (Tema 6, docs/observabilidad.md). Vacías = deshabilitado.
+      # Observabilidad (docs/observabilidad.md). Vacías = deshabilitado.
       # Alloy scrapea /metrics/prometheus desde OTRO contenedor (no es loopback): hace falta el token.
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       # Trazas: con el profile observability, http://alloy:4318 (Alloy las reenvía a Grafana Cloud con las credenciales).
@@ -179,7 +179,7 @@ services:
     ports:
       - "${FRONTEND_PORT:-8080}:8080"
 
-  # Grafana Alloy: lleva métricas, logs y trazas del backend a Grafana Cloud (Tema 6, docs/observabilidad.md).
+  # Grafana Alloy: lleva métricas, logs y trazas del backend a Grafana Cloud (docs/observabilidad.md).
   # OPCIONAL: solo arranca con  docker compose --profile observability up -d
   # Las variables usan `:-` (no `:?`) a propósito: compose interpola TODO el archivo aunque el profile no esté
   # activo, y un `:?` rompería el `docker compose up` normal de quien no usa Grafana Cloud.

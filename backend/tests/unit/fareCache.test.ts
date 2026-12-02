@@ -6,7 +6,7 @@ import { FareConfig, FareConfigRepository } from '../../src/domain/ports/fareCon
 import { KeyValueCache } from '../../src/domain/ports/cache.js';
 
 /**
- * Cache-aside de la tarifa vigente (Tema 4 del parcial, ADR 0016): hit/miss, TTL, invalidación explícita al crear
+ * Cache-aside de la tarifa vigente (ADR 0016): hit/miss, TTL, invalidación explícita al crear
  * una versión nueva, y que una caché caída NO rompa el pedido (se va a la base).
  */
 const fare = (id: number, baseCents = 50_000): FareConfig => ({

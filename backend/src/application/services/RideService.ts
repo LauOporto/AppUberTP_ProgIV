@@ -189,7 +189,7 @@ export class RideService {
   }
 
   /**
-   * Seguimiento (§6.4): la posición del chofer solo la ve el pasajero de ESE viaje (y el propio chofer, y soporte).
+   * Seguimiento: la posición del chofer solo la ve el pasajero de ESE viaje (y el propio chofer, y soporte).
    * Cualquier otro recibe 404, igual que si el viaje no existiera.
    */
   async tracking(actor: Actor, rideId: string): Promise<{ rideId: string; status: RideView['status']; driverLocation: TrackPoint | null }> {

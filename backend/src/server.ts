@@ -2,7 +2,7 @@ import { logger } from './infrastructure/logger/Logger.js';
 import { startServer } from './startServer.js';
 
 /**
- * Errores fuera de Express (Bloque 4). Dentro de un pedido, Express 5 ya manda las promesas rechazadas al
+ * Errores fuera de Express. Dentro de un pedido, Express 5 ya manda las promesas rechazadas al
  * errorHandler; esto cubre lo demás (timers, eventos, código de arranque). Después de un error así, el estado
  * del proceso es desconocido: se registra en una línea JSON y se termina con código 1 para que el orquestador
  * (Docker, systemd) lo reinicie. Seguir atendiendo pedidos con estado corrupto sería peor.

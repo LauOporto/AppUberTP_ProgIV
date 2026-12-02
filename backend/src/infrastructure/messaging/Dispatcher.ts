@@ -10,7 +10,7 @@ const LOG_SIZE = 300;
  * mensaje y deja registro de cada entrega (OK, se reintentará, o quedó muerto).
  *
  * Cada línea de log que escriba el manejador lleva como `requestId` el id del mensaje, y el dispatcher agrega el
- * `correlationId` (el viaje): con eso se sigue un viaje de punta a punta por todos los módulos (Tema 10 del parcial).
+ * `correlationId` (el viaje): con eso se sigue un viaje de punta a punta por todos los módulos.
  */
 export class Dispatcher {
   private readonly handlers = new Map<string, MessageHandler>();

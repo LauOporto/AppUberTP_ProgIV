@@ -4,7 +4,7 @@ import { MessageType, PayloadOf, newMessage } from '../../src/shared/messaging/c
 
 /**
  * La lógica de la saga de cobro es una función pura (estado + evento → estado + órdenes): se prueba SIN base de
- * datos ni colas. Esta tabla es la "máquina de estados" de la saga que se muestra en la defensa (ADR 0013).
+ * datos ni colas. Esta tabla es la "máquina de estados" de la saga (ADR 0013).
  */
 const RIDE = 'r-1';
 const saga = (state: SagaSnapshot['state'], rideCancelled = false): SagaSnapshot => ({ rideId: RIDE, state, rideCancelled, authorizedAmountCents: 1_000 });

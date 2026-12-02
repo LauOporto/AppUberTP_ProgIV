@@ -64,7 +64,7 @@ export const options = {
   thresholds: {
     // Durante un pico se tolera más latencia, pero no errores: un pedido rechazado es un viaje perdido.
     'http_req_failed{scenario:rides}': ['rate<0.01'],
-    // p95 < 1 s en el viaje (el doble de holgura que en load.js) y la asignación sigue dentro del objetivo de §6.6.
+    // p95 < 1 s en el viaje (el doble de holgura que en load.js) y la asignación sigue dentro del objetivo declarado.
     'http_req_duration{name:POST /rides}': ['p(95)<1000'],
     time_to_assignment: ['p(95)<3000'],
     assignment_success: ['rate>0.99'],

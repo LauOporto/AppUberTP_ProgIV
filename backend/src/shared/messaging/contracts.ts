@@ -1,8 +1,8 @@
 import { randomUUID } from 'crypto';
 
 /**
- * CONTRATOS de mensajes entre módulos (Tema 3, ADR 0014). Es lo ÚNICO que comparten los módulos de viajes, cobros
- * y notificaciones: ninguno importa el código interno del otro ni lee sus tablas (Tema 1, ADR 0012).
+ * CONTRATOS de mensajes entre módulos (ADR 0014). Es lo ÚNICO que comparten los módulos de viajes, cobros
+ * y notificaciones: ninguno importa el código interno del otro ni lee sus tablas (ADR 0012).
  *
  * COMANDO vs EVENTO:
  * - Un COMANDO es una ORDEN dirigida a UN módulo: "autorizá este importe". Está en imperativo, tiene exactamente un

@@ -18,7 +18,7 @@ export interface BulkheadSnapshot {
 }
 
 /**
- * Bulkhead (mamparo, Tema 7): limita cuántas llamadas simultáneas puede tener UNA dependencia. Si el proveedor de
+ * Bulkhead (mamparo): limita cuántas llamadas simultáneas puede tener UNA dependencia. Si el proveedor de
  * rutas se pone lento, a lo sumo `maxConcurrent` pedidos quedan esperándolo; el resto se rechaza enseguida y usa el
  * plan B. Así una dependencia lenta no se lleva todos los sockets, la memoria ni el pool del proceso, y lo que no
  * la usa (aceptar, avanzar o finalizar un viaje) sigue respondiendo normal.

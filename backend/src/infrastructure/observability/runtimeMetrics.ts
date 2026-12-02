@@ -2,7 +2,7 @@ import { monitorEventLoopDelay, performance, type EventLoopUtilization, type Int
 import type { NextFunction, Request, Response } from 'express';
 
 /**
- * Métricas del proceso para la medición del Bloque 7 (enunciado §3.3, §4.7, §11.2).
+ * Métricas del proceso para medir el event loop bajo carga.
  *
  * El lag del event loop se mide DESDE ADENTRO del servidor con `monitorEventLoopDelay`:
  * un temporizador que debería dispararse cada `resolutionMs`; la demora con que realmente se dispara

@@ -62,7 +62,7 @@ export class PgUserRepository implements UserRepository {
         [user.email, user.passwordHash, user.role, user.name, user.phone]
       );
       if (driver) {
-        // Un chofer nuevo arranca PENDING y OFFLINE: el administrador lo habilita (§6.2).
+        // Un chofer nuevo arranca PENDING y OFFLINE: el administrador lo habilita.
         await client.query(
           `INSERT INTO drivers (user_id, vehicle_plate, vehicle_model, vehicle_color, license_number, vehicle_type)
            VALUES ($1, $2, $3, $4, $5, $6)`,

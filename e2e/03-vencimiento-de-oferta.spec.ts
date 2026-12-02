@@ -2,7 +2,7 @@ import { test, expect, prepareTrip } from './fixtures';
 import { OFFER_TIMEOUT_SECONDS } from './support/env';
 
 /**
- * Flujo 3 (§6.5): la oferta vence aunque el chofer no haga nada, y el viaje pasa al siguiente candidato.
+ * Flujo 3: la oferta vence aunque el chofer no haga nada, y el viaje pasa al siguiente candidato.
  * Dos choferes conectados en posiciones distintas: el más cercano al origen recibe la oferta primero, la ignora,
  * y al vencer (OFFER_TIMEOUT_SECONDS, 6 s en E2E) la recibe el segundo, que la acepta.
  */

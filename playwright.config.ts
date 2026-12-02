@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { BACKEND_ENV, BACKEND_PORT, BACKEND_URL, FRONTEND_PORT, FRONTEND_URL } from './e2e/support/env';
 
 /**
- * Pruebas End-to-End (Tema 3). Ver e2e/README.md.
+ * Pruebas End-to-End. Ver e2e/README.md.
  *
  * Levanta un backend y un frontend propios (3201 / 5273) sobre la base uber_db_e2e_test: no choca con el entorno
  * de desarrollo (3000 / 5173 / uber_db).

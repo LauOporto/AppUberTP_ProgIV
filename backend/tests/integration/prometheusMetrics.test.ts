@@ -6,11 +6,11 @@ import { container } from '../../src/infrastructure/di/container.js';
 import { randomUUID } from 'crypto';
 import { USERS, seedHttpFixtures, tokenFor } from '../helpers/httpFixtures.js';
 
-/** Pedir, aceptar y finalizar exigen Idempotency-Key (§3.2). */
+/** Pedir, aceptar y finalizar exigen Idempotency-Key. */
 const idem = () => ({ 'Idempotency-Key': randomUUID() });
 
 /**
- * Tema 6: GET /metrics/prometheus.
+ * Observabilidad: GET /metrics/prometheus.
  * - Formato de exposición de Prometheus (texto), con métricas HTTP, de Node y de negocio.
  * - La ruta se etiqueta con el PATRÓN de Express (`/api/v1/rides/:rideId`), nunca con el id real.
  * - Misma protección que /metrics: desde fuera de loopback y sin token, 404.

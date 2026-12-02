@@ -3,7 +3,7 @@ import { trace, TraceFlags, INVALID_SPAN_CONTEXT } from '@opentelemetry/api';
 import { logger, StructuredLog } from '../../src/infrastructure/logger/Logger.js';
 
 /**
- * Tema 6: correlación logs ↔ trazas. Si hay un span de OpenTelemetry activo, cada línea de log lleva su traceId y
+ * Correlación logs ↔ trazas. Si hay un span de OpenTelemetry activo, cada línea de log lleva su traceId y
  * spanId (en Grafana se salta de la línea en Loki a la traza en Tempo). Sin span, el formato queda igual que antes.
  */
 

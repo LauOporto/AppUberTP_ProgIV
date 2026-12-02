@@ -1,5 +1,5 @@
 /**
- * MÓDULO DE COBROS (M7 del parcial). Monolito modular (Tema 1, ADR 0012): este módulo es dueño de la tabla
+ * MÓDULO DE COBROS (M7). Monolito modular (ADR 0012): este módulo es dueño de la tabla
  * `payments` y de la relación con el proveedor de pagos. No conoce viajes, choferes ni tarifas: recibe comandos con
  * ids e importes, y publica eventos con lo que pasó. Nadie fuera de este módulo escribe ni lee su tabla.
  *

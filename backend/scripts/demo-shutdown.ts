@@ -1,5 +1,5 @@
 /**
- * Demostración del apagado ordenado (Bloque 3, B3-07).
+ * Demostración del apagado ordenado (B3-07).
  *
  * Arranca el servidor REAL (startServer: mismo cableado que server.ts) con una ruta extra lenta, le hace un
  * pedido que tarda 3 s y, a mitad de camino, dispara SIGTERM. Se ve en el log, en orden:

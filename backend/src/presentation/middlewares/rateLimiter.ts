@@ -5,7 +5,7 @@ import { ProblemDetails } from '../errors/httpErrors.js';
 import { currentRequestContext } from '../../infrastructure/observability/requestContext.js';
 
 /**
- * Rate limiting (Bloque 5, B5-12).
+ * Rate limiting (B5-12).
  *
  * - Todas las respuestas 429 son RFC 7807 con `Retry-After` y los encabezados `RateLimit-Limit`,
  *   `RateLimit-Remaining` y `RateLimit-Reset` (`standardHeaders`).

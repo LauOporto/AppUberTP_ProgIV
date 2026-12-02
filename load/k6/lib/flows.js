@@ -12,7 +12,7 @@ import { destinationNear, randomPoint } from './geo.js';
 // ── Métricas propias ───────────────────────────────────────────────────────────────
 
 /**
- * Tiempo hasta la asignación (§6.6): desde que el pasajero manda POST /rides hasta que el viaje queda ASSIGNED
+ * Tiempo hasta la asignación: desde que el pasajero manda POST /rides hasta que el viaje queda ASSIGNED
  * (respuesta 200 del accept del chofer). Incluye: el pedido (con la búsqueda de candidatos y la creación de la
  * oferta), que el chofer vea la oferta (GET /driver/offers) y la aceptación con su transacción y locks.
  * NO incluye el tiempo de reacción humano: el chofer simulado acepta apenas ve la oferta. Es el tiempo que agrega

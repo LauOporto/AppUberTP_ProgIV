@@ -12,7 +12,7 @@ const SubscribeSchema = z.object({ rideId: z.string().uuid() }).strict();
 type Ack = (response: { ok: true; data: unknown } | { ok: false; error: { code: string; message: string } }) => void;
 
 /**
- * Canal en tiempo real (§6.5, ADR de tiempo real): Socket.IO, solo servidor → cliente.
+ * Canal en tiempo real (ADR de tiempo real): Socket.IO, solo servidor → cliente.
  * Lo que el cliente MODIFICA (aceptar, avanzar, reportar ubicación) entra por la API HTTP, que valida, limita
  * la tasa y es idempotente. Por acá solo salen avisos.
  *

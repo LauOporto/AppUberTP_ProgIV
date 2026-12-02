@@ -17,7 +17,7 @@ async function safely<T>(read: () => Promise<T>): Promise<T | { error: string }>
 }
 
 /**
- * Panel "Sistema" (solo ADMIN): muestra en vivo lo que implementan los temas del recuperatorio y permite provocar
+ * Panel "Sistema" (solo ADMIN): muestra en vivo la mensajería, la saga, la resiliencia y la caché y permite provocar
  * las fallas de la demo. Nada de esto es necesario para que la plataforma funcione.
  */
 export const systemController = {

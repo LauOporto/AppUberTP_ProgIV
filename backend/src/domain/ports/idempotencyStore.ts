@@ -1,5 +1,5 @@
 /**
- * Almacén de claves de idempotencia (§3.2, §4.6): "el servidor guarda ese valor junto con el resultado; si llega de
+ * Almacén de claves de idempotencia: "el servidor guarda ese valor junto con el resultado; si llega de
  * nuevo la misma clave, devuelve el resultado guardado sin volver a ejecutar nada".
  *
  * Es un puerto: la capa web lo usa sin saber si detrás hay PostgreSQL (producción) o un Map (tests unitarios).
@@ -49,7 +49,7 @@ export interface IdempotencyStore {
   purgeExpired(): Promise<number>;
 }
 
-/** Cuánto vive una clave desde que se reservó (§3.2 no fija un valor; 24 h es el estándar de facto de las APIs de pago). */
+/** Cuánto vive una clave desde que se reservó (24 h es el estándar de facto de las APIs de pago). */
 export const IDEMPOTENCY_KEY_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**

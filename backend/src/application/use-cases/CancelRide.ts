@@ -21,7 +21,7 @@ export interface CancelRideResult {
 /**
  * Cancelación de un viaje por el pasajero dueño, el chofer asignado o un operador.
  *
- * Carrera con AcceptRide (§6.3): los dos casos de uso bloquean PRIMERO el viaje, así que se ejecutan
+ * Carrera con AcceptRide: los dos casos de uso bloquean PRIMERO el viaje, así que se ejecutan
  * uno después del otro. Solo hay dos resultados posibles, ambos consistentes:
  *   (a) gana la cancelación → viaje CANCELLED_BY_PASSENGER sin chofer; la aceptación recibe RIDE_NOT_AVAILABLE
  *       y el chofer sigue AVAILABLE.

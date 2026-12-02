@@ -3,7 +3,7 @@ import { container } from '../../infrastructure/di/container.js';
 
 /**
  * Sin try/catch: con Express 5, si un handler async rechaza su promesa, el error va solo al errorHandler
- * (Bloque 4). Es el único mecanismo del proyecto; no mezclar con wrappers ni try/catch + next().
+ *. Es el único mecanismo del proyecto; no mezclar con wrappers ni try/catch + next().
  */
 export const authController = {
   async registerPassenger(req: Request, res: Response): Promise<void> {

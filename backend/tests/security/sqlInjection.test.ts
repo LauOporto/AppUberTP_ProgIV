@@ -7,7 +7,7 @@ import { USERS, seedHttpFixtures, tokenFor } from '../helpers/httpFixtures.js';
 import { insertRequestedRide } from '../helpers/postgres.js';
 
 /**
- * Inyección SQL (§4.5): "un test que envía una carga de inyección típica en un campo de búsqueda y verifica que no
+ * Inyección SQL: "un test que envía una carga de inyección típica en un campo de búsqueda y verifica que no
  * ocurre nada". El campo es `q` de GET /api/v1/operator/rides. Se verifica en la base, no solo en la respuesta:
  * la tabla sigue existiendo, con las mismas filas, y la respuesta no trae datos que no coinciden con el texto.
  */

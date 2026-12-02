@@ -1,5 +1,5 @@
 /**
- * Inyección de fallas (Tema 7: "reproducción controlada de fallos"). Permite, desde el panel de admin, hacer que una
+ * Inyección de fallas (reproducción controlada de fallos). Permite, desde el panel de admin, hacer que una
  * dependencia externa se vuelva LENTA o FALLE, para demostrar en vivo que el Circuit Breaker se abre, que el
  * Bulkhead rechaza y que el resto del sistema sigue funcionando.
  *
@@ -13,7 +13,7 @@ import { CHAOS_TARGETS, ChaosTarget } from '../../shared/chaosTargets.js';
 export { CHAOS_TARGETS, type ChaosTarget } from '../../shared/chaosTargets.js';
 
 export interface ChaosSettings {
-  /** Demora agregada a cada llamada (ms). Con 12000 se reproduce el caso del parcial (proveedor a 12 s). */
+  /** Demora agregada a cada llamada (ms). Con 12000 se reproduce el caso de referencia (proveedor a 12 s). */
   delayMs: number;
   /** Proporción de llamadas que fallan (0..1). */
   failRate: number;

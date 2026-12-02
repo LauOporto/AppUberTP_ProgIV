@@ -8,7 +8,7 @@ import { PgOutboxWriter } from '../../src/infrastructure/messaging/PgOutbox.js';
 import { USERS, seedHttpFixtures, tokenFor } from '../helpers/httpFixtures.js';
 
 /**
- * SAGA DE COBRO (Tema 6 del parcial, ADR 0013) + MENSAJERÍA (Tema 3, ADR 0014), por HTTP contra PostgreSQL real,
+ * SAGA DE COBRO (ADR 0013) + MENSAJERÍA (ADR 0014), por HTTP contra PostgreSQL real,
  * con el bus en memoria y el proveedor de pagos simulado. Cada test es un escenario de la demo:
  *
  *   1. camino feliz: autorizar → despachar → viajar → cobrar el importe final → comprobante;
@@ -187,7 +187,7 @@ describe('Saga de cobro de un viaje', () => {
 
     container.chaos.set('payments', { delayMs: 0, failRate: 1 });
     const completed = await driveToTheEnd(rideId);
-    // Aislamiento (pregunta 1 del parcial): un defecto en cobros ya no impide cerrar un viaje válido.
+    // Aislamiento: un defecto en cobros ya no impide cerrar un viaje válido.
     expect(completed.status).toBe('COMPLETED');
     await container.drainMessaging();
 

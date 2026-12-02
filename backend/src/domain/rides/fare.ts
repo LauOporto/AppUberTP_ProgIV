@@ -1,7 +1,7 @@
 import { DomainError } from '../errors/DomainError.js';
 
 /**
- * Cálculo de tarifa (enunciado §6.5).
+ * Cálculo de tarifa.
  *
  * - Todos los importes son ENTEROS en centavos: nunca se usa `number` con decimales para dinero.
  * - La MISMA función se usa para la estimación previa y para la tarifa final; la diferencia entre

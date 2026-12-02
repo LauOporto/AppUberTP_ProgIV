@@ -17,12 +17,12 @@ export interface AcceptRideResult {
 }
 
 /**
- * Un chofer acepta un viaje (problema central, enunciado §6.3).
+ * Un chofer acepta un viaje (problema central: un viaje, un chofer).
  *
  * Invariantes que protege:
  *   1. Un viaje queda asignado a UN solo chofer.
  *   2. Un chofer tiene UN solo viaje activo.
- *   3. Solo acepta quien tiene una oferta pendiente y vigente para ese viaje (§6.5).
+ *   3. Solo acepta quien tiene una oferta pendiente y vigente para ese viaje.
  *
  * Cómo: todo ocurre en una unidad de trabajo que reserva los recursos SIEMPRE en el mismo orden:
  *   viaje → chofer → oferta.

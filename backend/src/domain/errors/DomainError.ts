@@ -12,7 +12,7 @@ export type DomainErrorCode =
   | 'DISTANCE_EXCEEDED'
   | 'FARE_CONFIG_MISSING'
   | 'OUT_OF_SERVICE_AREA'
-  // Viajes y asignación (§6.3)
+  // Viajes y asignación
   | 'RIDE_NOT_FOUND'
   | 'RIDE_NOT_AVAILABLE'
   | 'PASSENGER_HAS_ACTIVE_RIDE'
@@ -20,7 +20,7 @@ export type DomainErrorCode =
   | 'DRIVER_NOT_APPROVED'
   | 'DRIVER_NOT_AVAILABLE'
   | 'DRIVER_HAS_ACTIVE_RIDE'
-  // Ofertas (§6.5)
+  // Ofertas
   | 'OFFER_EXPIRED'
   // Usuarios y autenticación
   | 'EMAIL_ALREADY_REGISTERED'

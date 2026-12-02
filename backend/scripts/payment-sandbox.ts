@@ -1,6 +1,6 @@
 /**
- * PASARELA DE PAGOS DE PRUEBA (sandbox). Tema 6 del parcial: "montar en Docker Compose los servicios y dependencias
- * mínimos para provocar el fallo de un paso y demostrar recuperación".
+ * PASARELA DE PAGOS DE PRUEBA (sandbox): un servicio en Docker Compose para provocar el fallo de un paso del cobro y
+ * demostrar la recuperación.
  *
  * Es un servicio HTTP APARTE del backend (su propio contenedor en docker-compose.yml, o `npm run payments:sandbox`).
  * Simula lo que hace una pasarela real:

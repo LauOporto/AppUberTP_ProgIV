@@ -11,7 +11,7 @@
  *   RIDE_RATE=2     pedidos de viaje con ciclo completo (pedido → oferta → aceptar → en camino → en curso → fin)
  *   DRIVERS=40      choferes de fondo reportando cada 2 s → 20 reportes/s
  * Se cotiza más de lo que se pide (5 a 1) porque en una app real el pasajero mira el precio antes de decidir.
- * DURATION (s, default 60): §7.2 pide al menos 30 s sostenidos; con 60 s el p99 tiene ~120 viajes detrás.
+ * DURATION (s, default 60): al menos 30 s sostenidos; con 60 s el p99 tiene ~120 viajes detrás.
  *
  * Cada flujo es un escenario `constant-arrival-rate`: los pedidos llegan a ritmo fijo aunque el servidor se
  * atrase, así la latencia medida no queda "coordinada" con la del servidor (ver ride-assignment.js).
@@ -65,7 +65,7 @@ export const options = {
     'http_req_duration{name:POST /rides/estimate}': ['p(95)<200'],
     // - pedir viaje escribe en la base y despacha la oferta: < 500 ms sigue siendo una respuesta "inmediata".
     'http_req_duration{name:POST /rides}': ['p(95)<500'],
-    // Objetivo declarado para §6.6 (el mismo de ride-assignment.js).
+    // Objetivo declarado para la tarea pesada (el mismo de ride-assignment.js).
     time_to_assignment: ['p(95)<3000'],
     assignment_success: ['rate>0.99'],
     dropped_iterations: ['count==0'],

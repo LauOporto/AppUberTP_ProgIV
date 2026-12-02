@@ -4,7 +4,7 @@ import { container } from '../../src/infrastructure/di/container.js';
 import { insertFareConfig, resetDatabase } from './postgres.js';
 
 /**
- * Estado conocido para los tests HTTP (Bloque 8): base de tests vacía + tarifa activa + un usuario por rol con id
+ * Estado conocido para los tests HTTP: base de tests vacía + tarifa activa + un usuario por rol con id
  * fijo, para poder firmar tokens sin pasar por el login. La app usa `container.pool`, que en los tests apunta a la
  * base `<nombre>_test` (vitest.config.ts).
  */

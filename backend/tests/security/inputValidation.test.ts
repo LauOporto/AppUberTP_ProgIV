@@ -5,7 +5,7 @@ import { container } from '../../src/infrastructure/di/container.js';
 import { USERS, seedHttpFixtures } from '../helpers/httpFixtures.js';
 
 /**
- * Seguridad de la entrada (Bloque 5: B5-07, B5-08, B5-09, B5-17).
+ * Seguridad de la entrada (B5-07, B5-08, B5-09, B5-17).
  * Cada test manda lo que mandaría un atacante y verifica que el servidor lo rechace con 4xx, nunca con 500.
  */
 

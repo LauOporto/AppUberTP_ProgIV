@@ -1,7 +1,7 @@
 import { Coordinates } from '../rides/fare.js';
 
 /**
- * Puerto de la tarea pesada (§6.4, §6.6): recibe las ubicaciones de los choferes y responde
+ * Puerto de la tarea pesada: recibe las ubicaciones de los choferes y responde
  * "¿qué choferes están cerca de este punto?". Cada adaptador elige su estructura de datos:
  * la versión ingenua (HT-02) y la optimizada (HT-03) implementan este mismo contrato,
  * así se pueden comparar cambiando solo la composición.

@@ -5,7 +5,7 @@ import { rideService } from '../../services/rideService';
 import { formatCents, formatMeters, formatSeconds, formatTime } from '../../lib/format';
 
 /**
- * Estado del cobro según la saga (ADR 0013). Regla del parcial: nunca mostrar como confirmado algo pendiente.
+ * Estado del cobro según la saga (ADR 0013). Regla: nunca mostrar como confirmado algo pendiente.
  * Cada estado tiene su texto y su color; "Pagado" aparece solo cuando el módulo de cobros confirmó la captura.
  */
 const PAYMENT_TEXT: Record<RidePaymentStatus, { label: string; detail: string; tone: string; pending?: boolean }> = {

@@ -5,7 +5,7 @@ import { BASE_URL, METRICS_TOKEN } from './config.js';
 
 /**
  * Métricas del PROCESO servidor, leídas de GET /metrics (las mide el propio backend con monitorEventLoopDelay,
- * como pide §11.2: el lag del event loop no se estima desde afuera).
+ * desde adentro: el lag del event loop no se estima desde afuera).
  *
  * Cómo se usan:
  *   - setup() llama a resetServerMetrics() al terminar la preparación → la ventana del servidor empieza con la

@@ -8,7 +8,7 @@ import { assertTransition } from '../../domain/rides/rideStateMachine.js';
 import { newMessage } from '../../shared/messaging/contracts.js';
 
 export interface DispatchSettings {
-  /** Cuánto dura cada oferta antes de vencer (§6.5 sugiere 15 a 30 s). */
+  /** Cuánto dura cada oferta antes de vencer (entre 15 y 30 s). */
   offerTimeoutMs: number;
   /** A cuántos choferes se ofrece el viaje a la vez en cada tanda. Con 1, es estrictamente "al siguiente". */
   offersPerWave: number;
@@ -27,7 +27,7 @@ export type DispatchResult =
   | { kind: 'CLOSED' }; // el viaje ya no está buscando chofer
 
 /**
- * Despachador de ofertas (§6.4 + §6.5): busca choferes cercanos y les ofrece el viaje con vencimiento.
+ * Despachador de ofertas: busca choferes cercanos y les ofrece el viaje con vencimiento.
  *
  * Se llama al pedir el viaje y, después, cada vez que el barredor vence ofertas o un chofer rechaza.
  * Es seguro llamarlo varias veces a la vez para el mismo viaje: trabaja con el viaje bloqueado y, si ya hay

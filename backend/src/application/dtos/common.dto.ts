@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { VEHICLE_TYPES } from '../../domain/drivers/vehicle.js';
 
 /**
- * Piezas de validación compartidas por los DTOs (Bloque 5).
+ * Piezas de validación compartidas por los DTOs.
  * Todo texto tiene largo máximo: sin él, cualquiera puede guardar 10 KB en un "nombre".
  */
 

@@ -10,7 +10,7 @@ import { withTimeout } from '../resilience/retry.js';
 const PREFIX = 'rumbo';
 
 /**
- * Bus de mensajes sobre BullMQ (colas en Redis). Tema 3 del parcial, ADR 0014.
+ * Bus de mensajes sobre BullMQ (colas en Redis). ADR 0014.
  *
  * - Una cola por CONSUMIDOR (payments, rides, saga, receipts, activity). Un comando va a una sola cola; un evento
  *   se copia a la cola de cada suscriptor (fan-out). Cada consumidor procesa y reintenta por su cuenta.

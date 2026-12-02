@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 /**
- * Contexto del pedido HTTP en curso (Bloque 4, B4-07).
+ * Contexto del pedido HTTP en curso (B4-07).
  *
  * `AsyncLocalStorage` mantiene un valor a lo largo de toda la cadena asíncrona que nace de un pedido: cada `await`,
  * callback o promesa creada mientras se atiende ese pedido "ve" el mismo contexto, aunque el event loop intercale

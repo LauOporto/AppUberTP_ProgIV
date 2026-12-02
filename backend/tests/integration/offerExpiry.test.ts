@@ -18,8 +18,8 @@ import { FixedClock } from '../../src/infrastructure/time/clocks.js';
 import { createTestPool, insertDriver, insertFareConfig, insertUser, resetDatabase } from '../helpers/postgres.js';
 
 /**
- * Ofertas con vencimiento (§6.5, demo §6.8: "una oferta que vence y pasa al siguiente chofer, con la aplicación
- * del chofer cerrada"). El reloj es controlado: el test avanza 21 s en lugar de esperarlos.
+ * Ofertas con vencimiento ("una oferta que vence y pasa al siguiente chofer, con la aplicación del chofer
+ * cerrada"). El reloj es controlado: el test avanza 21 s en lugar de esperarlos.
  * El chofer no hace NADA (aplicación cerrada): el vencimiento lo produce el barredor del servidor.
  */
 const SETTINGS = {

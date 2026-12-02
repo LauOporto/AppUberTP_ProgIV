@@ -1,5 +1,5 @@
 /**
- * Trazas distribuidas con OpenTelemetry (Tema 6) → Grafana Cloud Tempo, por OTLP/HTTP.
+ * Trazas distribuidas con OpenTelemetry → Grafana Cloud Tempo, por OTLP/HTTP.
  *
  * CÓMO SE CARGA: con `--import` en los scripts (`tsx watch --import ./src/instrumentation.ts src/server.ts` en
  * desarrollo, `node --import ./dist/instrumentation.js dist/server.js` en producción/Docker), NO como primer import

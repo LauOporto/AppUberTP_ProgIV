@@ -1,6 +1,6 @@
 /**
  * npm run seed — carga datos de prueba. Es idempotente: correrlo dos veces no duplica nada.
- * Las credenciales de estos usuarios son de PRUEBA y se documentan en el README (lo pide §2.5).
+ * Las credenciales de estos usuarios son de PRUEBA y se documentan en el README.
  */
 import type { PoolClient } from 'pg';
 import { config } from '../src/config/environment.js';

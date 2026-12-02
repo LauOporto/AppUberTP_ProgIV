@@ -71,7 +71,7 @@ export class ResilienceMetrics {
 const STATE_VALUE: Record<CircuitState, number> = { CLOSED: 0, HALF_OPEN: 1, OPEN: 2 };
 
 /**
- * Política coordinada de resiliencia para UNA dependencia (Tema 7, ADR 0015). El orden de las capas importa:
+ * Política coordinada de resiliencia para UNA dependencia (ADR 0015). El orden de las capas importa:
  *
  *   Bulkhead → Reintentos → Circuit Breaker → Timeout → llamada
  *

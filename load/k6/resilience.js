@@ -1,7 +1,7 @@
 /**
- * EXPERIMENTO DE FALLA + CARGA (Tema 7 del parcial, ADR 0015).
+ * EXPERIMENTO DE FALLA + CARGA (ADR 0015).
  *
- * Reproduce el caso de la pregunta 7: el proveedor externo (acá, el de RUTAS) pasa de responder en milisegundos a
+ * Reproduce el caso de referencia: el proveedor externo (acá, el de RUTAS) pasa de responder en milisegundos a
  * tardar 12 s, mientras llegan cotizaciones sin parar. Mide dos cosas a la vez:
  *   - `quote`: POST /rides/estimate, que SÍ depende del proveedor lento;
  *   - `core`:  GET /rides/active e historial, que NO dependen de él (el "M6 sigue operando").
@@ -10,7 +10,7 @@
  *   k6 run -e PROTECTION=off load/k6/resilience.js   → las cotizaciones esperan ~12 s; se acumulan conexiones
  *   k6 run -e PROTECTION=on  load/k6/resilience.js   → timeout + circuito abierto: cotizan en ms con línea recta
  *
- * Requisitos del backend que se mide (ver docs/recuperatorio/demo.md):
+ * Requisitos del backend que se mide (ver docs/demo/demo.md):
  *   ROUTING_PROVIDER=osrm  CHAOS_ENABLED=true  RIDE_RATE_LIMIT_PER_MINUTE=100000  y `npm run seed`.
  */
 import http from 'k6/http';

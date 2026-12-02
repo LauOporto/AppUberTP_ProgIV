@@ -12,7 +12,7 @@ import { RideDetails } from '../components/ride/RideDetails';
 import { Button, Card, Empty, ErrorAlert, inputClass } from '../components/common/ui';
 import { formatCents, formatTime } from '../lib/format';
 
-/** Panel del operador (§6.1, §6.2): viajes en curso en vivo y cancelación con motivo. */
+/** Panel del operador: viajes en curso en vivo y cancelación con motivo. */
 export function OperatorPage() {
   const { connected } = useSocket();
   const [rides, setRides] = useState<Ride[]>([]);

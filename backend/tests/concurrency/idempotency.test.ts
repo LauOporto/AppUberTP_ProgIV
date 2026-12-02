@@ -8,7 +8,7 @@ import { USERS, seedHttpFixtures, tokenFor } from '../helpers/httpFixtures.js';
 import { insertRequestedRide } from '../helpers/postgres.js';
 
 /**
- * Idempotencia (§3.2, §4.6) por HTTP contra PostgreSQL REAL. No alcanza con mirar el status: en cada caso se cuenta
+ * Idempotencia por HTTP contra PostgreSQL REAL. No alcanza con mirar el status: en cada caso se cuenta
  * en la base cuántas veces se ejecutó la operación (viajes creados, cobros, versiones de tarifa, usuarios).
  */
 const UTN = { latitude: -27.4514, longitude: -58.9866 };

@@ -15,17 +15,17 @@ export interface UserNotifier {
 }
 
 /**
- * MÓDULO DE NOTIFICACIONES Y COMPROBANTES (M8 del parcial). Es SUSCRIPTOR de eventos: nadie le manda órdenes, y
+ * MÓDULO DE NOTIFICACIONES Y COMPROBANTES (M8). Es SUSCRIPTOR de eventos: nadie le manda órdenes, y
  * ningún otro módulo espera que termine. Si falla (proveedor de notificaciones caído), sus mensajes se REINTENTAN
  * en su propia cola; el viaje y el cobro no se tocan ni se compensan: "si M8 no puede notificar, el viaje válido no
- * debe desaparecer" (pregunta 6 del parcial).
+ * debe desaparecer".
  *
  * - Comprobante: necesita RideCompleted (recorrido) y PaymentCaptured (cobro). Pueden llegar en cualquier orden
  *   (son colas distintas): cada uno guarda su parte, y el que completa el par lo emite y avisa al pasajero.
  * - Tablero de actividad: cuenta los eventos de negocio (otro suscriptor más de los mismos eventos).
  *
  * El módulo NO crea sus adaptadores (comprobantes, inbox, notificador): los recibe de la composición
- * (infrastructure/di/container.ts), el único lugar que elige entre PostgreSQL y memoria (§4.2).
+ * (infrastructure/di/container.ts), el único lugar que elige entre PostgreSQL y memoria.
  */
 export interface NotificationsModule {
   registerHandlers(bus: MessageBus): void;

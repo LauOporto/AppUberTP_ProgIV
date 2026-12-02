@@ -9,7 +9,7 @@ import type { OfferView } from '../../src/domain/ports/rideQueries.js';
 import { DomainError } from '../../src/domain/errors/DomainError.js';
 
 /**
- * Tema 6: el decorador del puerto RideEventPublisher cuenta métricas de negocio y delega SIEMPRE en el adaptador
+ * Observabilidad: el decorador del puerto RideEventPublisher cuenta métricas de negocio y delega SIEMPRE en el adaptador
  * real, sin cambiar el evento. Cada test usa un registro de Prometheus propio (aislado del del proceso).
  */
 

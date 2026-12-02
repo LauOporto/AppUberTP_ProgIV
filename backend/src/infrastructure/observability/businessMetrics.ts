@@ -4,7 +4,7 @@ import type { OfferClosedReason } from '../../domain/ports/rideEvents.js';
 import { metricsRegistry } from './prometheus.js';
 
 /**
- * Métricas de NEGOCIO (Tema 6): qué le pasa al servicio desde el punto de vista del producto, no del proceso.
+ * Métricas de NEGOCIO: qué le pasa al servicio desde el punto de vista del producto, no del proceso.
  * Responden preguntas como "¿cuántos viajes se quedan sin chofer?" o "¿cuánto espera un pasajero hasta que lo
  * asignan?", que el lag del event loop o la latencia HTTP no contestan.
  *

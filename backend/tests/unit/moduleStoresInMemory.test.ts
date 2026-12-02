@@ -3,7 +3,7 @@ import { InMemoryPaymentStore } from '../../src/modules/payments/index.js';
 import { InMemoryReceiptStore } from '../../src/modules/notifications/index.js';
 
 /**
- * Adaptadores en memoria de los módulos (§4.2: cada dependencia externa entra por un puerto con un adaptador real y
+ * Adaptadores en memoria de los módulos (cada dependencia externa entra por un puerto con un adaptador real y
  * uno en memoria). Verifican las mismas reglas que el SQL de PgPaymentStore y PgReceiptStore.
  */
 describe('InMemoryPaymentStore (puerto PaymentStore)', () => {

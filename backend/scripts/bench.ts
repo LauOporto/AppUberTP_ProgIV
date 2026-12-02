@@ -1,5 +1,5 @@
 /**
- * Medición del Bloque 7 / tarea pesada (§4.7, §6.6, §11.2).
+ * Medición de la tarea pesada (event loop bajo carga).
  *
  * En cada corrida, durante `duration` segundos y al mismo tiempo:
  *   - carga PESADA a ritmo fijo: POST /api/v1/rides/estimate (busca choferes cercanos) a `heavy-rate` pedidos/s;
@@ -12,7 +12,7 @@
  *   npm run bench -- --label "E1 ingenua" --runs 3 --duration 30 --output ../measurements/raw/e1.json
  *   npm run bench -- --help
  *
- * autocannon no informa p95 (trae p90 y p97,5); el enunciado pide p50/p95/p99, así que cada latencia
+ * autocannon no informa p95 (trae p90 y p97,5); informamos siempre p50/p95/p99, así que cada latencia
  * se registra en un histograma propio y los percentiles se calculan de ahí.
  */
 import autocannon from 'autocannon';
@@ -42,11 +42,11 @@ const { values: args } = parseArgs({
 });
 
 if (args.help) {
-  console.log(`Medición (Bloque 7) — opciones:
+  console.log(`Medición — opciones:
   --base-url <url>            Servidor (default http://localhost:3000)
   --label <texto>             Nombre del escenario (p. ej. "E0 línea de base")
   --runs <n>                  Corridas (default 3)
-  --duration <s>              Segundos por corrida (default 30, el mínimo que pide §7.2)
+  --duration <s>              Segundos por corrida (default 30)
   --connections <n>           Conexiones contra /health (default 10)
   --heavy-rate <n>            Cotizaciones por segundo en paralelo (default 20; 0 = sin carga pesada)
   --pause <s>                 Pausa entre corridas (default 5)

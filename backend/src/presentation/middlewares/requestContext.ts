@@ -12,7 +12,7 @@ export const REQUEST_ID_HEADER = 'X-Request-Id';
 const ACCEPTED_REQUEST_ID = /^[A-Za-z0-9._:-]{8,128}$/;
 
 /**
- * Crea el contexto del pedido (Bloque 4, B4-07). Tiene que ser el PRIMER middleware: todo lo que corra después,
+ * Crea el contexto del pedido (B4-07). Tiene que ser el PRIMER middleware: todo lo que corra después,
  * incluidos el parser de JSON y el manejador de errores, hereda el contexto.
  */
 export const requestContext = (req: Request, res: Response, next: NextFunction): void => {

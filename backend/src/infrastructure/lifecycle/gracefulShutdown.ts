@@ -28,7 +28,7 @@ export interface GracefulShutdown {
 }
 
 /**
- * Apagado ordenado (Bloque 3, B3-05 y B3-06). Ante SIGTERM (lo que manda `docker stop` o el orquestador):
+ * Apagado ordenado (B3-05 y B3-06). Ante SIGTERM (lo que manda `docker stop` o el orquestador):
  *
  *   1. /ready pasa a 503 y el servidor deja de aceptar conexiones nuevas (`server.close()`).
  *   2. Se cortan los WebSockets.

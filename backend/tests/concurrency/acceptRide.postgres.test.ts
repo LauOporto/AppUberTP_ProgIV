@@ -16,7 +16,7 @@ import {
 } from '../helpers/postgres.js';
 
 /**
- * Problema central (§6.3) contra PostgreSQL REAL.
+ * Problema central contra PostgreSQL REAL.
  * No alcanza con que no haya errores: se verifica el dato final en la base.
  */
 describe('Asignación concurrente de viajes (PC-04, PC-06) — PostgreSQL', () => {

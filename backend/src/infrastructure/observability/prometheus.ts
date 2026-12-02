@@ -2,10 +2,10 @@ import { collectDefaultMetrics, Registry } from 'prom-client';
 import type { Request, Response } from 'express';
 
 /**
- * Registro de métricas en formato Prometheus (Tema 6: observabilidad con Grafana Cloud).
+ * Registro de métricas en formato Prometheus (observabilidad con Grafana Cloud).
  *
  * ¿Por qué además de GET /metrics (JSON propio)? Ese endpoint está pensado para las corridas de medición del
- * Bloque 7: devuelve una "ventana" que se reinicia con POST /metrics/reset. Prometheus (y Grafana Alloy, que
+ * event loop: devuelve una "ventana" que se reinicia con POST /metrics/reset. Prometheus (y Grafana Alloy, que
  * scrapea como Prometheus) necesita otra cosa: CONTADORES ACUMULADOS desde el arranque e histogramas con buckets,
  * para calcular tasas (`rate`) y percentiles (`histogram_quantile`) del lado del servidor de métricas. Los dos
  * endpoints conviven y miden cosas distintas; ninguno reemplaza al otro.

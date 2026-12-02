@@ -1,7 +1,7 @@
 /**
- * MEDICIÓN DE LA TAREA PESADA (§6.6): pedido de viaje y tiempo hasta la asignación BAJO la carga de 500 choferes.
+ * MEDICIÓN DE LA TAREA PESADA: pedido de viaje y tiempo hasta la asignación BAJO la carga de 500 choferes.
  *
- * Mide exactamente lo que pide el enunciado, con y sin la solución (LOCATION_MODE=naive | optimized):
+ * Mide la tarea pesada, con y sin la solución (LOCATION_MODE=naive | optimized):
  *   - latencia p50/p95/p99 de POST /api/v1/rides (el endpoint de solicitud de viaje);
  *   - tiempo hasta la asignación (Trend `time_to_assignment`, ver lib/flows.js);
  *   - lag del event loop (p99 y máximo), pedidos/s y memoria del servidor, leídos de GET /metrics.
@@ -58,7 +58,7 @@ export const options = {
   summaryTrendStats: SUMMARY_TREND_STATS,
   setupTimeout: '15m', // puede esperar a MIN_LOCATION_REPORTS
   thresholds: {
-    // Objetivo DECLARADO por el grupo para §6.6 (ver docs/mediciones.md): el 95 % de los viajes queda asignado en
+    // Objetivo DECLARADO para la tarea pesada (ver docs/mediciones.md): el 95 % de los viajes queda asignado en
     // menos de 3 s desde el pedido. 3 s es lo que tarda en "sentirse lenta" una pantalla de espera; el sistema
     // tiene que estar muy por debajo para dejar margen al tiempo de reacción del chofer real (que acá no existe).
     time_to_assignment: ['p(95)<3000'],

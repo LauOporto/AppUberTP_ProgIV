@@ -11,7 +11,7 @@ export interface AuthResult {
 }
 
 /**
- * Registro, login y renovación de tokens (Bloque 5).
+ * Registro, login y renovación de tokens.
  * - Solo se registran pasajeros y choferes. Operadores y administradores salen del seed: nadie se "registra" admin.
  * - Un chofer nuevo queda PENDING hasta que un administrador lo habilita.
  * - El login responde lo mismo si el email no existe o si la contraseña está mal, y en los dos casos compara un

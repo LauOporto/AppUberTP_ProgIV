@@ -7,7 +7,7 @@ import { api, dataOf, jsonHeaders } from './http.js';
  *
  *   1. registrar pasajeros y choferes nuevos (emails únicos por corrida: la prueba no depende del estado anterior
  *      de la base y se puede repetir sin limpiar);
- *   2. el administrador del seed habilita a los choferes (un chofer nuevo queda PENDING, §6.2);
+ *   2. el administrador del seed habilita a los choferes (un chofer nuevo queda PENDING);
  *   3. cada chofer se pone en línea (AVAILABLE).
  *
  * Costo: cada registro hashea la contraseña con bcrypt (BCRYPT_COST del servidor, 12 en nuestro .env ≈ 0,3 s por

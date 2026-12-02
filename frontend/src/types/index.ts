@@ -1,6 +1,6 @@
 export type UserRole = 'PASSENGER' | 'DRIVER' | 'OPERATOR' | 'ADMIN';
 
-/** Estados del viaje según el enunciado (§6.2). */
+/** Estados del viaje. */
 export type RideStatus =
   | 'REQUESTED'
   | 'ASSIGNED'

@@ -3,7 +3,7 @@ import { z, ZodIssue, ZodTypeAny } from 'zod';
 import { ValidationError } from '../errors/httpErrors.js';
 
 /**
- * Validación de entrada (Bloque 5, B5-07 / B5-08).
+ * Validación de entrada (B5-07 / B5-08).
  *
  * Regla: **lo que la ruta no declara, se rechaza.**
  * - Se validan las tres partes del pedido: `params`, `query` y `body`.

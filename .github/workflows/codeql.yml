@@ -1,4 +1,4 @@
-# SAST con CodeQL (Tema 4): análisis de flujo de datos del código JavaScript/TypeScript (backend, frontend, e2e).
+# SAST con CodeQL: análisis de flujo de datos del código JavaScript/TypeScript (backend, frontend, e2e).
 # Busca, por ejemplo, entradas del usuario que llegan sin sanitizar a SQL, a comandos del sistema o al HTML.
 # Los hallazgos aparecen en la pestaña Security → Code scanning del repositorio.
 name: CodeQL

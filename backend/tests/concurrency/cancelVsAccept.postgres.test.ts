@@ -8,7 +8,7 @@ import { DomainError } from '../../src/domain/errors/DomainError.js';
 import { createTestPool, insertDriver, insertFareConfig, insertOffer, insertRequestedRide, insertUser, resetDatabase } from '../helpers/postgres.js';
 
 /**
- * PC-05 (§6.3): el pasajero cancela en el mismo instante en que un chofer acepta.
+ * PC-05: el pasajero cancela en el mismo instante en que un chofer acepta.
  *
  * Resultados documentados (ver CancelRide.ts y ADR-0004):
  *   (a) gana la cancelación → viaje CANCELLED_BY_PASSENGER sin chofer, la aceptación falla con RIDE_NOT_AVAILABLE.

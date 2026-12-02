@@ -1,7 +1,7 @@
 # Pruebas de carga con k6
 
-Escenarios de carga, estrés y pico del backend, más la medición de la tarea pesada (§6.6) con k6.
-Los resultados citados en el informe están en [`docs/mediciones.md`](../docs/mediciones.md) §3.
+Escenarios de carga, estrés y pico del backend, más la medición de la tarea pesada con k6.
+Los resultados citados en el informe están en [`docs/mediciones.md`](../docs/mediciones.md), sección 3.
 
 ```
 load/
@@ -18,7 +18,7 @@ load/
 │   ├── load.js                carga sostenida realista (cotizaciones + viajes + ubicaciones), 60 s
 │   ├── stress.js              rampa de viajes/s por escalones hasta que se degrada
 │   ├── spike.js               pico brusco ×15 y recuperación
-│   └── ride-assignment.js     §6.6: POST /rides y tiempo hasta la asignación con el simulador de 500 choferes
+│   └── ride-assignment.js     tarea pesada: POST /rides y tiempo hasta la asignación con el simulador de 500 choferes
 └── results/                   un JSON por corrida (ignorado por git; ver "Resultados")
 ```
 
@@ -64,7 +64,7 @@ Por qué cada variable:
 - **`JWT_ACCESS_EXPIRES_IN=2h`:** el simulador de choferes guarda sus tokens; con 15 min vencerían en mitad de una
   medición larga.
 - **`LOCATION_MODE`:** `naive` (versión ingenua) u `optimized` (grilla en memoria, ADR 0005). Es lo que se compara
-  en §6.6.
+  en la medición de la tarea pesada.
 - **`node --import tsx`** en lugar de `npm run dev`: un solo proceso, sin el modo watch (que reinicia el servidor si
   cambia un archivo) y sin procesos hijos que queden vivos al cortarlo (en Windows, cortar `npm` puede dejar vivo el
   `node` hijo: comprobar con `netstat -ano | findstr :3301` y cerrarlo).
@@ -88,12 +88,12 @@ En PowerShell: `$env:BASE_URL="http://localhost:3301"; npm run load:smoke`. Los 
 (ritmos, duración, VUs) se cambian con variables de entorno documentadas al principio de cada script, por ejemplo
 `DURATION=120 RIDE_RATE=5 npm run load:test`.
 
-### Medición de la tarea pesada (§6.6)
+### Medición de la tarea pesada
 
 Necesita el simulador de 500 choferes corriendo en paralelo contra el mismo servidor:
 
 ```bash
-# Terminal 1: servidor de medición (ver §2) con LOCATION_MODE=naive u optimized
+# Terminal 1: servidor de medición (ver la sección 2 de docs/mediciones.md) con LOCATION_MODE=naive u optimized
 # Terminal 2: 500 choferes reportando cada 2 s durante 15 min
 npm run simulate -- --base-url http://localhost:3301 --drivers 500 --interval 2000 --duration 900 --fresh
 # Terminal 3: tres corridas de 60 s, cuando el servidor ya recibió 50 000 reportes
@@ -117,7 +117,7 @@ tiene que existir; `RESULTS_DIR` la cambia).
 
 - **p50 / p95 / p99:** el 50, 95 y 99 % de los pedidos tardó eso o menos. La mediana (p50) es la experiencia típica;
   el p95 y el p99 son la cola: los usuarios con peor suerte. Un sistema puede tener p50 de 5 ms y p99 de 2 s; el
-  promedio escondería esa diferencia (§3.6), por eso no lo usamos para concluir nada. Con pocas muestras el p99 es
+  promedio escondería esa diferencia, por eso no lo usamos para concluir nada. Con pocas muestras el p99 es
   inestable: con 100 pedidos, el p99 es prácticamente el máximo.
 - **rps (`http_reqs` /s):** pedidos por segundo que hizo k6. Con `constant-arrival-rate` el ritmo lo fija el
   script; el dato interesante es si se pudo sostener (`dropped_iterations` = 0) y cuánto tardó cada pedido.

@@ -4,10 +4,10 @@ import globals from 'globals';
 import { defineConfig } from 'eslint/config';
 
 /**
- * Linter del backend (§4.1). Base: las reglas recomendadas de ESLint y de typescript-eslint, sin reglas de estilo
+ * Linter del backend. Base: las reglas recomendadas de ESLint y de typescript-eslint, sin reglas de estilo
  * (el formato no es lo que se controla acá).
  *
- * Además, la regla de arquitectura hexagonal (§4.2) queda verificada automáticamente con `no-restricted-imports`:
+ * Además, la regla de arquitectura hexagonal queda verificada automáticamente con `no-restricted-imports`:
  * el dominio no puede depender de frameworks ni de las capas de afuera; la aplicación tampoco. Si alguien importa
  * `pg` en un caso de uso, `npm run lint` falla.
  */

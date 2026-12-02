@@ -5,7 +5,7 @@ import { container } from '../../src/infrastructure/di/container.js';
 import { logger } from '../../src/infrastructure/logger/Logger.js';
 
 /**
- * Bloque 3 (B3-03, B3-04): /health dice si el proceso está vivo y no toca nada externo; /ready dice si puede
+ * Salud y disponibilidad (B3-03, B3-04): /health dice si el proceso está vivo y no toca nada externo; /ready dice si puede
  * atender tráfico (base conectada y migrada + almacén de presencia). La base de tests la migra globalSetup.
  */
 describe('Health, readiness e info', () => {

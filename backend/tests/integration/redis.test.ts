@@ -6,7 +6,7 @@ import { BullMqMessageBus } from '../../src/infrastructure/messaging/BullMqMessa
 import { newMessage } from '../../src/shared/messaging/contracts.js';
 
 /**
- * Adaptadores de Redis (Tema 4: caché y posiciones con TTL; Tema 3: colas BullMQ) contra un Redis REAL.
+ * Adaptadores de Redis (caché y posiciones con TTL; colas BullMQ) contra un Redis REAL.
  * Corre solo si se define TEST_REDIS_URL (usar una base aparte, p. ej. redis://localhost:6379/15: se vacía):
  *
  *   docker compose up -d redis

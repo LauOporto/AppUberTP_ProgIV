@@ -15,7 +15,7 @@ export interface OsrmRoutePlannerOptions {
   /** Inyectable para los tests (por defecto, el fetch global de Node). */
   fetchFn?: typeof fetch;
   /**
-   * Resiliencia (Tema 7, ADR 0015): timeout, reintentos, Circuit Breaker y Bulkhead. Con el circuito abierto, la
+   * Resiliencia (ADR 0015): timeout, reintentos, Circuit Breaker y Bulkhead. Con el circuito abierto, la
    * cotización usa la línea recta AL INSTANTE en lugar de esperar el timeout en cada pedido.
    */
   guard?: CallGuard;
@@ -82,7 +82,7 @@ export class OsrmRoutePlanner implements RoutePlanner {
     const body = await guardedCall('routing', this.options.guard ?? {}, this.options.timeoutMs, async signal => {
       const response = await this.fetchFn(url, {
         signal,
-        headers: { Accept: 'application/json', 'User-Agent': 'rumbo-tp/1.0 (TP Programacion IV)' }
+        headers: { Accept: 'application/json', 'User-Agent': 'rumbo/1.0' }
       });
       if (!response.ok) throw httpError('OSRM', response.status);
       return (await response.json()) as OsrmResponse;

@@ -23,7 +23,7 @@
     "bench:assignment": "tsx scripts/bench-assignment.ts",
     "demo:shutdown": "tsx scripts/demo-shutdown.ts",
     "payments:sandbox": "tsx scripts/payment-sandbox.ts",
-    "demo:recuperatorio": "tsx scripts/demo-recuperatorio.ts"
+    "demo:fallas": "tsx scripts/demo-fallas.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",

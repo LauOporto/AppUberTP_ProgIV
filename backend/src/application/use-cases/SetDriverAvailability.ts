@@ -3,7 +3,7 @@ import { DriverAvailability } from '../../domain/drivers/driver.js';
 import { DomainError } from '../../domain/errors/DomainError.js';
 
 /**
- * El chofer se declara disponible o no disponible (§6.2).
+ * El chofer se declara disponible o no disponible.
  * Con el chofer bloqueado: así no se pisa con una aceptación simultánea que lo esté pasando a BUSY.
  * - Solo un chofer habilitado puede ponerse disponible.
  * - Un chofer con viaje activo (BUSY) no puede desconectarse: tiene que terminar o cancelar el viaje.

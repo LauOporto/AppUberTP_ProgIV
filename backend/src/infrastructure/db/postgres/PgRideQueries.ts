@@ -232,7 +232,7 @@ export class PgRideQueries implements RideQueries {
   }
 
   /**
-   * Inyección SQL (§4.5): el texto del usuario NUNCA se concatena en el SQL; viaja como parámetro ($1) y PostgreSQL
+   * Inyección SQL: el texto del usuario NUNCA se concatena en el SQL; viaja como parámetro ($1) y PostgreSQL
    * lo trata como un valor, no como código. Además se escapan los comodines de LIKE (`%`, `_`) para que buscar "%"
    * encuentre un "%" literal y no "cualquier cosa". Un filtro que no viene se anula con `$n IS NULL`, así la
    * sentencia es siempre la misma (sin armar SQL distinto según los filtros).

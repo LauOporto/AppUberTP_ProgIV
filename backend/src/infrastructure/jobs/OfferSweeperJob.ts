@@ -1,8 +1,8 @@
 import { AppLogger } from '../../domain/ports/logger.js';
 
 /**
- * Job que vence ofertas y re-despacha viajes (§6.5: "el vencimiento tiene que ocurrir aunque el chofer haya
- * cerrado la aplicación"). Corre en el servidor cada `intervalMs`, independiente de cualquier cliente.
+ * Job que vence ofertas y re-despacha viajes (el vencimiento tiene que ocurrir aunque el chofer haya
+ * cerrado la aplicación). Corre en el servidor cada `intervalMs`, independiente de cualquier cliente.
  *
  * No solapa ciclos: si uno tarda más que el intervalo, el siguiente espera. Un error en un ciclo se registra y
  * no detiene el job. Si hay varias instancias del servidor, es seguro igual: vencer es una sentencia atómica y
