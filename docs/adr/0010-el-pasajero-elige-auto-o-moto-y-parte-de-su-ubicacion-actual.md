@@ -62,3 +62,13 @@ HTTPS. La alternativa (ubicación aproximada por IP) es imprecisa y depende de t
 Que aparezcan más tipos de vehículo con reglas propias (capacidad, equipaje, accesibilidad): el enum
 `CAR | MOTORCYCLE` pasaría a ser una tabla de tipos de servicio administrable. Y si la ubicación del navegador resultara
 poco precisa en la práctica (errores de más de 100 m frecuentes), pediríamos confirmar siempre el origen en el mapa.
+
+## Actualización (02/12/2026): la ubicación se elige
+
+- El GPS ya no se pide al entrar: el pasajero **elige** entre "Usar mi ubicación" y marcar la partida a mano (buscador
+  o mapa). La elección se recuerda en la pestaña. Así nadie recibe un pedido de permiso que no buscó, y quien prueba
+  la app desde otra ciudad no arranca con un origen lejos de los choferes de prueba.
+- El chofer tiene la misma elección: "Usar mi ubicación" (GPS) o ubicar el auto a mano (mapa o "Moverme a…"), y el
+  panel muestra la dirección donde está.
+- Al terminar un viaje, los dos quedan en el destino: el auto del chofer pasa ahí y el origen del próximo viaje del
+  pasajero es esa dirección (en un teléfono lo diría el GPS; en la demo el dispositivo no se mueve).

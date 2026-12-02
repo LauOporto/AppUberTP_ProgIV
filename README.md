@@ -350,8 +350,10 @@ validación de entrada sirvieron de red para el cambio de API de los mensajes de
   lugares conocidos en otras ciudades (Buenos Aires, Córdoba, Rosario, Mendoza, Salta, Bariloche, Corrientes) para
   ubicar a un chofer con "Moverme a…" y probar un viaje ahí (prueba 3.10 de la guía). Para acotarla a una ciudad
   basta con cambiar la variable (el valor de Gran Resistencia está en `.env.example`).
-- **Pasajero, en pasos:** (1) elige **auto o moto**; (2) el **origen** es su ubicación actual (GPS del navegador, pide
-  permiso), un lugar buscado o un punto del mapa; (3) el **destino** se elige con el buscador o en el mapa.
+- **Pasajero, en pasos:** (1) elige **auto o moto**; (2) el **origen**: elige entre **usar su ubicación** (GPS del
+  navegador; se pide permiso recién cuando la elige y la app lo recuerda en la pestaña) o marcarlo **a mano** (un
+  lugar buscado o un punto del mapa); (3) el **destino** se elige con el buscador o en el mapa. Al terminar un viaje,
+  el origen del próximo pasa a ser el destino donde lo dejaron, con su dirección.
 - **Buscador "¿A dónde vas?":** al abrirlo muestra tus destinos recientes; mientras escribís filtra unos 50 lugares
   conocidos (al instante, sin internet) y suma direcciones de OpenStreetMap con Photon, a través
   del backend (`GET /api/v1/places/search`, con caché y límite por usuario). Se maneja con el teclado. Si Photon no
@@ -365,7 +367,8 @@ validación de entrada sirvieron de red para el cambio de API de los mensajes de
   ubicación (un lugar conocido, un punto del mapa, coordenadas, fuera de zona o permiso denegado) y volver al GPS real.
   En un build se habilita con `VITE_DEV_TOOLS=true`. Si el GPS real está fuera de la Argentina, la app lo avisa y
   ofrece elegir el origen en el mapa.
-- **Chofer:** tocá el mapa para ubicar el auto. Las ofertas aparecen como puntos naranjas (solo de pasajeros cercanos:
+- **Chofer:** elige entre **usar su ubicación** (GPS) o ubicar el auto **a mano** (tocando el mapa o con "Moverme
+  a…"); el panel muestra la dirección donde está ("Estás en: …"). Al finalizar un viaje queda parado en el destino. Las ofertas aparecen como puntos naranjas (solo de pasajeros cercanos:
   `DRIVER_SEARCH_RADIUS_METERS`, 5 km). Con "Reportar cada 3 s", el auto sigue las calles hasta el pasajero y después
   hasta el destino (150 m por reporte: acelerado para la demo).
 - **Rutas:** `ROUTING_PROVIDER=osrm` (por defecto) usa el servidor público de OSRM; si no responde en
