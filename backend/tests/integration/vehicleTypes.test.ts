@@ -59,16 +59,17 @@ describe('Tipos de vehículo: auto y moto', () => {
   });
 
   it('fuera de la zona de servicio no se cotiza ni se pide: 422 OUT_OF_SERVICE_AREA que dice qué punto', async () => {
-    const OBELISCO = { latitude: -34.6037, longitude: -58.3816 };
-    const estimate = await request(app).post('/api/v1/rides/estimate').set(auth(passenger)).send({ originLocation: UTN, destinationLocation: OBELISCO });
+    // La zona por defecto es la Argentina: San Pablo (Brasil) queda afuera.
+    const SAN_PABLO = { latitude: -23.5505, longitude: -46.6333 };
+    const estimate = await request(app).post('/api/v1/rides/estimate').set(auth(passenger)).send({ originLocation: UTN, destinationLocation: SAN_PABLO });
     expect(estimate.status).toBe(422);
     expect(estimate.body.code).toBe('OUT_OF_SERVICE_AREA');
-    expect(estimate.body.detail).toBe('El destino está fuera de la zona de servicio (Gran Resistencia)');
+    expect(estimate.body.detail).toBe('El destino está fuera de la zona de servicio (Argentina)');
 
     const ride = await request(app)
       .post('/api/v1/rides')
       .set(withKey(passenger))
-      .send({ originAddress: 'Obelisco', originLocation: OBELISCO, destinationAddress: 'UTN', destinationLocation: UTN });
+      .send({ originAddress: 'San Pablo', originLocation: SAN_PABLO, destinationAddress: 'UTN', destinationLocation: UTN });
     expect(ride.status).toBe(422);
     expect(ride.body.code).toBe('OUT_OF_SERVICE_AREA');
   });

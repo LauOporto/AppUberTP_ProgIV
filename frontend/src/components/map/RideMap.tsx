@@ -7,7 +7,7 @@ import { MAP_CENTER, SERVICE_AREA, isInServiceArea } from '../../lib/geo';
 
 /**
  * Mapa de la app (Leaflet + teselas de OpenStreetMap). Muestra marcadores, recorridos y, si se le pasa `onPick`,
- * deja elegir un punto tocando el mapa. No sale de la zona de servicio (Gran Resistencia).
+ * deja elegir un punto tocando el mapa. No sale de la zona de servicio (la Argentina).
  *
  * El auto (o la moto) no salta entre posiciones: se desliza de una a la siguiente y gira hacia donde avanza.
  */
@@ -229,7 +229,8 @@ export function RideMap({
       <MapContainer
         center={center}
         zoom={14}
-        minZoom={12}
+        // 4: alcanza para ver el país entero (la zona de servicio es la Argentina).
+        minZoom={4}
         maxZoom={18}
         maxBounds={SERVICE_BOUNDS}
         maxBoundsViscosity={0.8}

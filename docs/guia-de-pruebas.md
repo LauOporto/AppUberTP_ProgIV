@@ -57,6 +57,7 @@ Tiempos a tener en cuenta:
 | 3.7 | Un segundo viaje con uno activo se rechaza | Pasajera 1 (dos pestañas) | 2 min |
 | 3.8 | Origen fuera de la zona de servicio | Pasajera 1 | 1 min |
 | 3.9 | Historial de viajes | Pasajera 1, Chofer 1 | 1 min |
+| 3.10 | Viaje en otra ciudad (Buenos Aires) | Pasajera 1 + Chofer 1 | 3 min |
 | **4** | **Operador (soporte)** | | |
 | 4.1 | Ver los viajes en curso y cancelar uno con motivo | Operador + Pasajera 1 + Chofer 1 | 3 min |
 | **5** | **Administrador** | | |
@@ -154,8 +155,9 @@ la página).
 
 4. Entrá como **Pasajera 1** y elegí **Auto**.
 5. **Origen:** si el navegador pide permiso de ubicación y estás en Resistencia, aceptá y el origen queda en tu
-   ubicación actual. Si no (o estás fuera de Gran Resistencia), escribí `UTN` en **Origen** y elegí **"UTN FRRe -
-   French 414"**. También podés usar el botón **Dev** (abajo a la derecha) para simular la ubicación.
+   ubicación actual. Si no (o estás en otra ciudad), escribí `UTN` en **Origen** y elegí **"UTN FRRe - French 414"**:
+   los choferes de prueba arrancan en Resistencia, y la oferta solo les llega si están a menos de 5 km del origen.
+   También podés usar el botón **Dev** (abajo a la derecha) para simular la ubicación.
 6. **Destino:** escribí `Terminal` y elegí **"Terminal de Ómnibus"**.
 
 **Resultado esperado de la cotización:** en menos de un segundo aparece una tarjeta con el **precio**, la distancia,
@@ -265,11 +267,15 @@ muestra el status, el código y el `requestId` para buscarlo en los logs. Cancel
 
 ### 3.8 Origen fuera de la zona de servicio
 
-1. Como **Pasajera 1**, tocá el botón **Dev** (abajo a la derecha) y elegí **"Obelisco (Buenos Aires, fuera de zona)"**.
+La zona de servicio es la Argentina (`SERVICE_AREA_BBOX`).
 
-**Resultado esperado:** la app avisa que la ubicación está **fuera de Gran Resistencia** y pide elegir el origen en el
-mapa; el backend no cotiza ni acepta viajes fuera de la zona (**422 `OUT_OF_SERVICE_AREA`**). Para volver, en el
-panel Dev elegí **GPS real** o un lugar conocido.
+1. Como **Pasajera 1**, tocá el botón **Dev** (abajo a la derecha) y elegí **"San Pablo (Brasil, fuera de zona)"**.
+2. Alejá el mapa y tocá un punto fuera del país (por ejemplo, en el océano Atlántico).
+
+**Resultado esperado:** la app avisa que la ubicación está **fuera de Argentina** y pide elegir el origen en el mapa;
+el toque fuera del país no marca nada y muestra "Solo hay servicio dentro de Argentina". El backend tampoco cotiza
+ni acepta viajes fuera de la zona (**422 `OUT_OF_SERVICE_AREA`**, que dice si el problema es el origen o el destino). Para
+volver, en el panel Dev elegí **GPS real** o un lugar conocido.
 
 ### 3.9 Historial de viajes
 
@@ -278,6 +284,22 @@ panel Dev elegí **GPS real** o un lugar conocido.
 
 **Resultado esperado:** cada uno ve **solo sus viajes** (fecha, recorrido, tarifa y estado), con el detalle al tocar
 uno: línea de tiempo de estados, tarifa y cobro.
+
+### 3.10 Viaje en otra ciudad (Buenos Aires)
+
+El mapa abarca todo el país: se puede pedir un viaje en cualquier ciudad, siempre que haya un chofer cerca.
+
+1. Como **Chofer 1**, en **Ubicación → Moverme a…** elegí **"Buenos Aires - Obelisco"**. Conectate y tildá
+   **"Reportar cada 3 s"**: el mapa se mueve a Buenos Aires.
+2. Como **Pasajera 1**, elegí **Auto**. En **Origen** escribí `Obelisco` y elegí **"Buenos Aires - Obelisco"**; en
+   **Destino** escribí `Plaza de Mayo` y elegí **"Buenos Aires - Plaza de Mayo"** (o buscá cualquier dirección de
+   Buenos Aires: el buscador sugiere direcciones de todo el país, priorizando las cercanas).
+3. Pedí el viaje y seguí el ciclo como en la prueba 2.
+
+**Resultado esperado:** la cotización dibuja el recorrido por las calles de Buenos Aires y muestra "1 auto cerca"; la
+oferta le llega al Chofer 1 y el viaje termina igual que en Resistencia. Un viaje de más de 100 km en auto (40 km en
+moto), por ejemplo de Buenos Aires a Rosario, no se cotiza: la tarifa tiene una distancia máxima (`422`, el aviso dice
+el máximo). Al terminar, devolvé al chofer a Resistencia con **Moverme a… → UTN FRRe - French 414**.
 
 ---
 

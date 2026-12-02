@@ -41,6 +41,8 @@ jobs:
           build-mode: none
           # Además de las consultas por defecto, las de seguridad ampliadas.
           queries: security-extended
+          # Qué carpetas se analizan (se excluyen k6, scripts, tests y E2E: no llegan a producción).
+          config-file: ./.github/codeql/codeql-config.yml
       - name: Analizar
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:

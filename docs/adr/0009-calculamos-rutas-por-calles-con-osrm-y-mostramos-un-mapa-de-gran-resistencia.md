@@ -78,3 +78,10 @@ Que el servidor público de OSRM empiece a fallar seguido (el circuito `routing`
 muchas cotizaciones en línea recta) o cambie sus condiciones de uso: pasaríamos a la opción B, OSRM propio en Docker,
 cambiando solo `OSRM_URL`. Y si el servicio se extendiera fuera de Gran Resistencia, habría que validar la zona de
 servicio también en el backend.
+
+## Actualización (01/12/2026)
+
+La zona de servicio ya se valida en el backend (`SERVICE_AREA_BBOX`, `422 OUT_OF_SERVICE_AREA`) y se amplió a toda la
+Argentina: el rectángulo -73.6,-55.1,-53.6,-21.7, el mismo en `frontend/src/lib/geo.ts`. OSRM y Photon funcionan en
+todo el país sin cambios; la tarifa sigue limitando la distancia de un viaje (100 km en auto, 40 km en moto). El valor
+de Gran Resistencia quedó documentado en `.env.example` para volver a acotarla.

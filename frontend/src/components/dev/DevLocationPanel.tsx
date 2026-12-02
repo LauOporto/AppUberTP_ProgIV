@@ -5,7 +5,7 @@ import { DEV_TOOLS_ENABLED, devLocation, useDevLocation } from '../../lib/devLoc
 import { inputClass } from '../common/ui';
 
 /** Fuera de la zona de servicio, para probar ese caso. */
-const OUTSIDE = { label: 'Obelisco (Buenos Aires, fuera de zona)', location: { latitude: -34.6037, longitude: -58.3816 } };
+const OUTSIDE = { label: 'San Pablo (Brasil, fuera de zona)', location: { latitude: -23.5505, longitude: -46.6333 } };
 
 /**
  * Panel flotante de DESARROLLO para simular la ubicación del dispositivo: un lugar conocido, un punto del mapa,
