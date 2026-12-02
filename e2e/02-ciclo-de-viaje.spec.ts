@@ -54,6 +54,11 @@ test('ciclo completo: cotizar, pedir, aceptar, viajar, finalizar y cobrar', asyn
   await cobro.getByRole('button', { name: 'Ver comprobante' }).click();
   await expect(pasajera.getByLabel('Comprobante')).toContainText('Comprobante N.º');
 
-  // El chofer queda libre para el próximo viaje.
+  // El chofer queda libre para el próximo viaje, parado en el destino: su panel muestra esa dirección.
   await expect(chofer.getByText('Estado: disponible')).toBeVisible();
+  await expect(chofer.getByTestId('driver-place')).toContainText('Terminal de Ómnibus');
+
+  // La pasajera también quedó en el destino: es el punto de partida del próximo viaje.
+  await expect(pasajera.getByRole('combobox', { name: 'Origen' })).toHaveValue('Terminal de Ómnibus');
+  await expect(pasajera.getByText('Es donde terminó tu último viaje')).toBeVisible();
 });

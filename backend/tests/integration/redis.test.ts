@@ -49,7 +49,7 @@ describe.skipIf(!url)('Redis real', () => {
     await sleep(400);
     const after = await index.findNearby({ origin: UTN, radiusMeters: 1_000, limit: 5, maxAgeMs: 60_000, now: new Date() });
     expect(after.map(d => d.driverId)).not.toContain('callado');
-    expect(await redis.zscore('utndrive:drivers:geo', 'callado')).toBeNull();
+    expect(await redis.zscore('rumbo:drivers:geo', 'callado')).toBeNull();
   });
 
   it('un reporte que llega TARDE (fuera de orden) no pisa la posición más nueva', async () => {
@@ -65,7 +65,7 @@ describe.skipIf(!url)('Redis real', () => {
     const cache = new RedisCache(redis, {});
     await cache.set('fare:active:CAR', '{"id":1}', 1);
     expect(await cache.get('fare:active:CAR')).toBe('{"id":1}');
-    expect(await redis.ttl('utndrive:cache:fare:active:CAR')).toBeGreaterThan(0);
+    expect(await redis.ttl('rumbo:cache:fare:active:CAR')).toBeGreaterThan(0);
     await cache.delete('fare:active:CAR');
     expect(await cache.get('fare:active:CAR')).toBeNull();
   });

@@ -133,7 +133,7 @@ export class OutboxRelay {
   registerMetrics(registry: Registry): void {
     const pool = this.pool;
     new Gauge({
-      name: 'utndrive_outbox_pending_messages',
+      name: 'rumbo_outbox_pending_messages',
       help: 'Mensajes guardados en el outbox que todavía no se publicaron en la cola',
       registers: [registry],
       async collect() {

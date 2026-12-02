@@ -223,7 +223,7 @@ async function act2() {
 
   const overview = await system();
   say(`Choferes cercanos desde: ${c.bold}${overview.redis.locationIndex}${c.reset}`);
-  topic('Cada posición se guarda con TTL de 30 s: si el chofer deja de reportar, desaparece solo (redis-cli TTL utndrive:drivers:pos:<id>).');
+  topic('Cada posición se guarda con TTL de 30 s: si el chofer deja de reportar, desaparece solo (redis-cli TTL rumbo:drivers:pos:<id>).');
   topic('Pero "está cerca" no es "puede tomar el viaje": la asignación verifica disponibilidad en PostgreSQL con FOR UPDATE (ADR 0004).');
 }
 

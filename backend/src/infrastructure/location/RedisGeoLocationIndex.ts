@@ -2,8 +2,8 @@ import type { Redis } from 'ioredis';
 import { DriverLocationIndex, NearbyDriver, NearbyQuery } from '../../domain/ports/driverLocationIndex.js';
 import { Coordinates } from '../../domain/rides/fare.js';
 
-const GEO_KEY = 'utndrive:drivers:geo';
-const POSITION_KEY = (driverId: string) => `utndrive:drivers:pos:${driverId}`;
+const GEO_KEY = 'rumbo:drivers:geo';
+const POSITION_KEY = (driverId: string) => `rumbo:drivers:pos:${driverId}`;
 
 /**
  * Guarda la posición SOLO si es más nueva que la guardada (un reporte que llega tarde, fuera de orden, no pisa al

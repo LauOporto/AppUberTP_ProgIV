@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Power, ShieldAlert, X, MapPin, Send } from 'lucide-react';
+import { Power, ShieldAlert, X, MapPin, Send, LocateFixed, RefreshCw } from 'lucide-react';
 import type { Coordinates, DriverSummary, Offer, Ride } from '../types';
 import { PLACES, formatCoords, jitter } from '../lib/places';
-import { SERVICE_AREA, advanceAlong } from '../lib/geo';
+import { SERVICE_AREA, advanceAlong, isInServiceArea } from '../lib/geo';
+import { useCurrentLocation, type CurrentLocation } from '../hooks/useCurrentLocation';
+import { nameFor } from '../services/geocodingService';
 import { routeService } from '../services/routeService';
 import { useRoute } from '../hooks/useRoute';
 import { RideMap, type MapMarker, type MapRoute } from '../components/map/RideMap';
@@ -59,9 +61,27 @@ export function DriverPage() {
   // Cambia para volver a encuadrar el mapa en el auto (al elegir un lugar de la lista).
   const [recenter, setRecenter] = useState(0);
   const [mapNotice, setMapNotice] = useState<string | null>(null);
+  // Cómo se ubica el auto: a mano (tocando el mapa o con "Moverme a…", arranca en la UTN) o con la ubicación del
+  // dispositivo (GPS). Lo elige el chofer.
+  const [locationSource, setLocationSource] = useState<'manual' | 'gps'>('manual');
+  const [placeName, setPlaceName] = useState<{ key: string; name: string } | null>(null);
 
   const { ride, connected } = useRideChannel(initialRide?.id ?? null, initialRide);
   const active = ride !== null && isActive(ride.status);
+
+  // Ubicación del dispositivo, solo si el chofer la eligió y no está en un viaje (en el viaje, el auto simulado sigue
+  // las calles). Cada lectura nueva del GPS (dentro de la zona) mueve el auto ahí.
+  const { current: gps, refresh: refreshGps } = useCurrentLocation(locationSource === 'gps' && !active);
+  const gpsReading = locationSource === 'gps' && gps.status === 'ok' && isInServiceArea(gps.location) ? gps.location : null;
+  const gpsReadingKey = gpsReading ? `${gpsReading.latitude},${gpsReading.longitude}` : null;
+  const [appliedGpsKey, setAppliedGpsKey] = useState<string | null>(null);
+  if (gpsReadingKey !== appliedGpsKey) {
+    setAppliedGpsKey(gpsReadingKey);
+    if (gpsReading) {
+      setPosition(gpsReading);
+      setRecenter(n => n + 1);
+    }
+  }
 
   const positionRef = useRef(position);
   /** Recorrido que está siguiendo la simulación y hacia qué tramo del viaje (para recalcularlo si cambia). */
@@ -140,14 +160,15 @@ export function DriverPage() {
     }
   };
 
-  // Simulación de movimiento: sin viaje da vueltas cerca; con viaje sigue las CALLES hasta el origen y después hasta
-  // el destino. El recorrido se pide una vez por tramo al backend (OSRM) y se avanza SIM_STEP_METERS por reporte.
+  // Simulación de movimiento: sin viaje da vueltas cerca; con viaje aceptado se queda quieto hasta que el chofer toca
+  // "Voy en camino"; ahí sigue las CALLES hasta el origen y, con "Pasajero a bordo", hasta el destino. El recorrido se
+  // pide una vez por tramo al backend (OSRM) y se avanza SIM_STEP_METERS por reporte.
   usePolling(
     async () => {
       const current = rideRef.current;
       const here = positionRef.current;
       const leg =
-        current?.status === 'ASSIGNED' || current?.status === 'DRIVER_EN_ROUTE'
+        current?.status === 'DRIVER_EN_ROUTE'
           ? { key: `${current.id}:pickup`, target: current.origin }
           : current?.status === 'IN_PROGRESS'
             ? { key: `${current.id}:dropoff`, target: current.destination }
@@ -171,7 +192,8 @@ export function DriverPage() {
       } else {
         pathRef.current = null;
         setLegPath(null);
-        next = jitter(here, 40);
+        // Aceptado pero sin "Voy en camino": espera donde está (sigue reportando la posición).
+        next = current?.status === 'ASSIGNED' ? here : jitter(here, 40);
       }
       setPosition(next);
       await sendLocation(next);
@@ -209,7 +231,18 @@ export function DriverPage() {
     run('advance', async () => {
       if (!ride) return;
       setInitialRide(await rideService[action](ride.id));
-      if (action === 'complete') setMe(await driverService.me());
+      if (action === 'complete') {
+        // Si terminó el viaje, el auto está en el destino (aunque la simulación no hubiera llegado): ahí queda, con
+        // esa dirección, y desde ahí busca el próximo viaje.
+        const arrived = { latitude: ride.destination.latitude, longitude: ride.destination.longitude };
+        pathRef.current = null;
+        setLegPath(null);
+        setLocationSource('manual');
+        setPosition(arrived);
+        positionRef.current = arrived;
+        setMe(await driverService.me());
+        await sendLocation(arrived);
+      }
     });
 
   const cancel = () =>
@@ -225,8 +258,35 @@ export function DriverPage() {
   const availabilityLabel = { OFFLINE: 'fuera de línea', AVAILABLE: 'disponible', BUSY: 'en un viaje' } as const;
   const vehicle = VEHICLES[me?.vehicleType ?? 'CAR'];
 
+  /** "Usar mi ubicación": el auto se ubica donde está el dispositivo (pide permiso la primera vez). */
+  const chooseGps = () => {
+    setLocationSource('gps');
+    setAppliedGpsKey(null);
+    setMapNotice(null);
+    refreshGps();
+  };
+
+  // Dirección de donde está el auto (sin viaje en curso): se busca cuando se queda en una zona (~100 m), no en cada
+  // reporte. Al terminar un viaje el auto quedó en el destino, así que pasa a mostrar esa dirección.
+  const settledKey = active ? null : `${position.latitude.toFixed(3)},${position.longitude.toFixed(3)}`;
+  useEffect(() => {
+    if (!settledKey) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      nameFor(positionRef.current).then(name => {
+        if (!cancelled) setPlaceName({ key: settledKey, name });
+      });
+    }, 1200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [settledKey]);
+  const placeLabel = settledKey && placeName?.key === settledKey ? placeName.name : null;
+
   /** Tocar el mapa sin viaje en curso: el auto se "teletransporta" ahí (y lo reporta si está conectado). */
   const moveTo = (c: Coordinates) => {
+    setLocationSource('manual');
     setPosition(c);
     setMapNotice(null);
     if (me?.availability === 'AVAILABLE') run('loc', () => sendLocation(c));
@@ -452,8 +512,20 @@ export function DriverPage() {
               <MapPin className="w-4 h-4 text-monte-600" /> Ubicación
             </h2>
             <p className="text-xs text-monte-600">
-              Tocá el mapa para ubicar tu {vehicle.label.toLowerCase()}. Posición actual: <code className="nums">{formatCoords(position)}</code>
+              Usá tu ubicación (GPS) o ubicá tu {vehicle.label.toLowerCase()} a mano: tocando el mapa o con «Moverme a…».
             </p>
+          </div>
+          {!active && (
+            <p className="text-monte-800" data-testid="driver-place">
+              Estás en: <strong>{placeLabel ?? 'buscando la dirección…'}</strong>{' '}
+              <code className="nums text-xs text-monte-600">({formatCoords(position)})</code>
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant={locationSource === 'gps' ? 'primary' : 'secondary'} onClick={chooseGps} disabled={active} className="py-1.5">
+              <LocateFixed className="w-3.5 h-3.5" /> Usar mi ubicación
+            </Button>
+            {locationSource === 'gps' && !active && <GpsStatus current={gps} onRetry={chooseGps} />}
           </div>
           <div className="flex gap-2">
             <select
@@ -462,6 +534,7 @@ export function DriverPage() {
               onChange={e => {
                 const p = PLACES.find(pl => pl.name === e.target.value);
                 if (p) {
+                  setLocationSource('manual');
                   setPosition(p.location);
                   setRecenter(n => n + 1);
                 }
@@ -527,5 +600,31 @@ export function DriverPage() {
         />
       )}
     </>
+  );
+}
+
+/** Estado de la ubicación del dispositivo en el panel del chofer. */
+function GpsStatus({ current, onRetry }: { current: CurrentLocation; onRetry: () => void }) {
+  if (current.status === 'locating') return <span className="text-xs text-monte-700">Buscando tu ubicación…</span>;
+  if (current.status === 'error') {
+    return (
+      <span className="text-xs text-lapacho-700 flex items-center gap-1.5">
+        {current.message} Seguís ubicado a mano.
+        <button type="button" onClick={onRetry} className="press rounded-full p-0.5" aria-label="Reintentar ubicación" title="Reintentar">
+          <RefreshCw className="w-3.5 h-3.5" />
+        </button>
+      </span>
+    );
+  }
+  if (!isInServiceArea(current.location)) {
+    return <span className="text-xs text-sol-600">Tu ubicación está fuera de {SERVICE_AREA.name}: el auto quedó donde estaba.</span>;
+  }
+  return (
+    <span className="text-xs text-[#187752] flex items-center gap-1.5">
+      Usando tu ubicación · {current.source === 'simulated' ? 'simulada' : current.accuracyMeters ? `GPS ±${current.accuracyMeters} m` : 'GPS'}
+      <button type="button" onClick={onRetry} className="press rounded-full p-0.5" aria-label="Actualizar ubicación" title="Actualizar">
+        <RefreshCw className="w-3.5 h-3.5" />
+      </button>
+    </span>
   );
 }

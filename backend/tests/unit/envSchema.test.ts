@@ -81,16 +81,16 @@ describe('Validación de variables de entorno (B3-01, B3-02)', () => {
   });
 
   it('trazas (Tema 6): deshabilitadas por defecto o con endpoint vacío, habilitadas con un endpoint OTLP válido', () => {
-    expect(parseEnvironment(VALID_ENV).tracing).toEqual({ enabled: false, endpoint: undefined, serviceName: 'utndrive-backend' });
+    expect(parseEnvironment(VALID_ENV).tracing).toEqual({ enabled: false, endpoint: undefined, serviceName: 'rumbo-backend' });
     expect(parseEnvironment({ ...VALID_ENV, OTEL_EXPORTER_OTLP_ENDPOINT: '  ' }).tracing.enabled).toBe(false);
 
     const tracing = parseEnvironment({
       ...VALID_ENV,
       OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otlp-gateway-prod-sa-east-1.grafana.net/otlp',
       OTEL_EXPORTER_OTLP_HEADERS: 'Authorization=Basic%20MTIzNDU2OmdsY19leGFtcGxl',
-      OTEL_SERVICE_NAME: 'utndrive-api'
+      OTEL_SERVICE_NAME: 'rumbo-api'
     }).tracing;
-    expect(tracing).toEqual({ enabled: true, endpoint: 'https://otlp-gateway-prod-sa-east-1.grafana.net/otlp', serviceName: 'utndrive-api' });
+    expect(tracing).toEqual({ enabled: true, endpoint: 'https://otlp-gateway-prod-sa-east-1.grafana.net/otlp', serviceName: 'rumbo-api' });
   });
 
   it('rechaza un endpoint OTLP que no es URL y headers OTLP mal formados', () => {

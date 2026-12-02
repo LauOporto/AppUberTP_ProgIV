@@ -82,7 +82,7 @@ export class OsrmRoutePlanner implements RoutePlanner {
     const body = await guardedCall('routing', this.options.guard ?? {}, this.options.timeoutMs, async signal => {
       const response = await this.fetchFn(url, {
         signal,
-        headers: { Accept: 'application/json', 'User-Agent': 'utndrive-tp/1.0 (TP Programacion IV)' }
+        headers: { Accept: 'application/json', 'User-Agent': 'rumbo-tp/1.0 (TP Programacion IV)' }
       });
       if (!response.ok) throw httpError('OSRM', response.status);
       return (await response.json()) as OsrmResponse;

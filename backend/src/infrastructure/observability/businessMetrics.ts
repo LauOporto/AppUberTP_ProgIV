@@ -34,30 +34,30 @@ export class BusinessMetrics {
 
   constructor(private readonly registry: Registry) {
     this.rideStatusChanges = new Counter({
-      name: 'utndrive_ride_status_changes_total',
+      name: 'rumbo_ride_status_changes_total',
       help: 'Viajes que llegaron a cada estado (REQUESTED = pedidos, ASSIGNED, COMPLETED, CANCELLED_BY_*, NO_DRIVERS_AVAILABLE)',
       labelNames: ['status'] as const,
       registers: [registry]
     });
     this.timeToAssignment = new Histogram({
-      name: 'utndrive_ride_time_to_assignment_seconds',
+      name: 'rumbo_ride_time_to_assignment_seconds',
       help: 'Tiempo desde que el pasajero pide el viaje (requestedAt) hasta que un chofer lo acepta (assignedAt)',
       buckets: TIME_TO_ASSIGNMENT_BUCKETS,
       registers: [registry]
     });
     this.offersCreated = new Counter({
-      name: 'utndrive_ride_offers_created_total',
+      name: 'rumbo_ride_offers_created_total',
       help: 'Ofertas de viaje enviadas a choferes',
       registers: [registry]
     });
     this.offersClosed = new Counter({
-      name: 'utndrive_ride_offers_closed_total',
+      name: 'rumbo_ride_offers_closed_total',
       help: 'Ofertas cerradas por motivo: ACCEPTED, REJECTED, EXPIRED (venció el plazo), TAKEN (la aceptó otro), RIDE_CANCELLED',
       labelNames: ['outcome'] as const,
       registers: [registry]
     });
     this.driverLocationsForwarded = new Counter({
-      name: 'utndrive_driver_locations_forwarded_total',
+      name: 'rumbo_driver_locations_forwarded_total',
       help: 'Posiciones de chofer retransmitidas al pasajero de un viaje activo (seguimiento en tiempo real)',
       registers: [registry]
     });

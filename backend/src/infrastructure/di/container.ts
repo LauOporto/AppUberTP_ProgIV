@@ -281,8 +281,8 @@ class Container {
     // Con la grilla el índice no crece; este contador permite comparar escenarios "después de N reportes".
     runtimeMetrics.registerGauge('locationReportsReceived', () => this.driverService.reportsReceived);
     // Las mismas dos lecturas, en formato Prometheus (GET /metrics/prometheus).
-    businessMetrics.mirrorCounter('utndrive_driver_location_reports_total', 'Reportes de ubicación recibidos de choferes', () => this.driverService.reportsReceived);
-    businessMetrics.gauge('utndrive_location_index_entries', 'Entradas en el índice de ubicaciones de choferes', () => this.locationIndex.size());
+    businessMetrics.mirrorCounter('rumbo_driver_location_reports_total', 'Reportes de ubicación recibidos de choferes', () => this.driverService.reportsReceived);
+    businessMetrics.gauge('rumbo_location_index_entries', 'Entradas en el índice de ubicaciones de choferes', () => this.locationIndex.size());
     this.outboxRelay.registerMetrics(metricsRegistry);
     this.redis?.on('error', () => {}); // los errores ya los informan la política de resiliencia y el panel
 

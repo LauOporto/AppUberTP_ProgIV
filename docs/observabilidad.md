@@ -1,6 +1,6 @@
 # Observabilidad con Grafana Cloud (Tema 6)
 
-El backend de UTNDrive emite las **tres señales** de observabilidad y las lleva a un stack gratuito de
+El backend de Rumbo emite las **tres señales** de observabilidad y las lleva a un stack gratuito de
 Grafana Cloud, donde un dashboard las junta:
 
 | Señal | Qué es | Cómo sale del backend | Dónde termina |
@@ -47,13 +47,13 @@ CPU y handles activos. Son nombres estándar, así que también sirven los dashb
 
 | Métrica | Qué responde |
 |---|---|
-| `utndrive_ride_status_changes_total{status}` | ¿Cuántos viajes se piden (`REQUESTED`), asignan, completan, se cancelan (por tipo: `CANCELLED_BY_PASSENGER/DRIVER/OPERATOR`) o se quedan sin chofer (`NO_DRIVERS_AVAILABLE`)? |
-| `utndrive_ride_time_to_assignment_seconds` | ¿Cuánto espera un pasajero desde que pide (`requestedAt`) hasta que un chofer acepta (`assignedAt`)? (histograma → p50/p95) |
-| `utndrive_ride_offers_created_total` | ¿Cuántas ofertas se mandan a choferes? |
-| `utndrive_ride_offers_closed_total{outcome}` | ¿Cómo terminan las ofertas? `ACCEPTED`, `REJECTED`, `EXPIRED` (venció el plazo), `TAKEN` (la aceptó otro), `RIDE_CANCELLED` |
-| `utndrive_driver_location_reports_total` | Reportes de ubicación recibidos (el endpoint más llamado) |
-| `utndrive_driver_locations_forwarded_total` | Posiciones retransmitidas al pasajero de un viaje activo |
-| `utndrive_location_index_entries` | Tamaño del índice de ubicaciones en memoria (ADR 0005) |
+| `rumbo_ride_status_changes_total{status}` | ¿Cuántos viajes se piden (`REQUESTED`), asignan, completan, se cancelan (por tipo: `CANCELLED_BY_PASSENGER/DRIVER/OPERATOR`) o se quedan sin chofer (`NO_DRIVERS_AVAILABLE`)? |
+| `rumbo_ride_time_to_assignment_seconds` | ¿Cuánto espera un pasajero desde que pide (`requestedAt`) hasta que un chofer acepta (`assignedAt`)? (histograma → p50/p95) |
+| `rumbo_ride_offers_created_total` | ¿Cuántas ofertas se mandan a choferes? |
+| `rumbo_ride_offers_closed_total{outcome}` | ¿Cómo terminan las ofertas? `ACCEPTED`, `REJECTED`, `EXPIRED` (venció el plazo), `TAKEN` (la aceptó otro), `RIDE_CANCELLED` |
+| `rumbo_driver_location_reports_total` | Reportes de ubicación recibidos (el endpoint más llamado) |
+| `rumbo_driver_locations_forwarded_total` | Posiciones retransmitidas al pasajero de un viaje activo |
+| `rumbo_location_index_entries` | Tamaño del índice de ubicaciones en memoria (ADR 0005) |
 
 Todas las etiquetas toman valores de **conjuntos cerrados** (estados, motivos); nunca se etiqueta por id de viaje,
 chofer o usuario. Las series arrancan en 0 para que el dashboard muestre 0 y no "No data".
@@ -127,7 +127,7 @@ flowchart LR
     P[("Prometheus<br/>(Mimir)")]
     L[("Loki")]
     T[("Tempo")]
-    G["Grafana<br/>dashboard UTNDrive — Servicio"]
+    G["Grafana<br/>dashboard Rumbo — Servicio"]
   end
   A -- "remote_write" --> P
   A -- "push" --> L
@@ -237,7 +237,7 @@ opcional.
 ### 3.6 Importar el dashboard
 
 1. En Grafana (`https://<stack>.grafana.net`) → **Dashboards** → **New** → **Import**.
-2. Subir `observability/dashboards/utndrive-servicio.json`.
+2. Subir `observability/dashboards/rumbo-servicio.json`.
 3. Elegir los datasources que pide: **Prometheus** → `grafanacloud-<stack>-prom`, **Loki** →
    `grafanacloud-<stack>-logs`, **Tempo** → `grafanacloud-<stack>-traces`. (El JSON usa `${DS_PROMETHEUS}`,
    `${DS_LOKI}` y `${DS_TEMPO}`, así que se puede importar en cualquier stack.)
@@ -252,7 +252,7 @@ provisionado no se puede editar, crear uno nuevo de tipo Loki con la misma URL y
 → *Add*: nombre `traceId`, tipo *Regex in log line*, regex `"traceId":"(\w+)"`, *Internal link* al datasource
 Tempo, consulta `${__value.raw}`. Desde ese momento, cada línea con `traceId` muestra un botón que abre la traza.
 Al revés, en el datasource **Tempo** → *Trace to logs* → Loki, con la consulta
-`{service_name="utndrive-backend"} |= "${__span.traceId}"`.
+`{service_name="rumbo-backend"} |= "${__span.traceId}"`.
 
 ## 4. Verificar
 
@@ -263,69 +263,70 @@ Generar tráfico (por ejemplo, el ciclo de viaje desde el frontend o `npm run si
 
 ```promql
 # ¿Llegan las métricas? (1 = Alloy scrapea bien)
-up{job="utndrive-backend"}
+up{job="rumbo-backend"}
 
 # Pedidos por segundo por ruta
-sum by (route) (rate(http_requests_total{job="utndrive-backend"}[5m]))
+sum by (route) (rate(http_requests_total{job="rumbo-backend"}[5m]))
 
 # Latencia p95 por ruta
-histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{job="utndrive-backend"}[5m])))
+histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{job="rumbo-backend"}[5m])))
 
 # Errores por código de dominio
-sum by (code) (increase(http_errors_total{job="utndrive-backend"}[1h]))
+sum by (code) (increase(http_errors_total{job="rumbo-backend"}[1h]))
 
 # Viajes completados y sin chofer en la última hora
-sum by (status) (increase(utndrive_ride_status_changes_total{status=~"COMPLETED|NO_DRIVERS_AVAILABLE"}[1h]))
+sum by (status) (increase(rumbo_ride_status_changes_total{status=~"COMPLETED|NO_DRIVERS_AVAILABLE"}[1h]))
 
 # Tiempo hasta la asignación, p95
-histogram_quantile(0.95, sum by (le) (rate(utndrive_ride_time_to_assignment_seconds_bucket[15m])))
+histogram_quantile(0.95, sum by (le) (rate(rumbo_ride_time_to_assignment_seconds_bucket[15m])))
 ```
 
 **LogQL** (datasource Loki):
 
 ```logql
 # Todo el backend
-{service_name="utndrive-backend"}
+{service_name="rumbo-backend"}
 
 # Solo errores
-{service_name="utndrive-backend", level="error"}
+{service_name="rumbo-backend", level="error"}
 
 # Todas las líneas de UN pedido: el requestId sale del header X-Request-Id o del campo requestId de un error
-{service_name="utndrive-backend"} | requestId="2b169ea6-059e-405c-9533-713de82557f1"
+{service_name="rumbo-backend"} | requestId="2b169ea6-059e-405c-9533-713de82557f1"
 
 # Pedidos lentos (más de 500 ms) según la línea HTTP
-{service_name="utndrive-backend"} | json | context="HTTP" | data_durationMs > 500
+{service_name="rumbo-backend"} | json | context="HTTP" | data_durationMs > 500
 ```
 
 **TraceQL** (datasource Tempo):
 
 ```traceql
-{ resource.service.name = "utndrive-backend" && span.http.route = "/api/v1/rides/:rideId/accept" }
-{ resource.service.name = "utndrive-backend" && duration > 500ms }
+{ resource.service.name = "rumbo-backend" && span.http.route = "/api/v1/rides/:rideId/accept" }
+{ resource.service.name = "rumbo-backend" && duration > 500ms }
 ```
 
 Sin Grafana Cloud, lo local se puede verificar así:
 
 ```bash
-curl -s localhost:3000/metrics/prometheus | grep -E '^(utndrive_|http_requests_total)'
+curl -s localhost:3000/metrics/prometheus | grep -E '^(rumbo_|http_requests_total)'
 ```
 
 ## 5. Evidencia: funcionando contra Grafana Cloud
 
-**Verificado de punta a punta el 01/12/2026** con un stack gratuito de Grafana Cloud (región São Paulo): la app en
-Docker con `docker compose --profile app --profile observability up -d`, seis viajes completos manejados desde el
-frontend (pedir → aceptar → en camino → en curso → finalizar → cobro `CAPTURED`) y algunos pedidos con error a
-propósito (404, login inválido hasta disparar el límite de tasa).
+**Verificado de punta a punta el 01/12/2026** con un stack gratuito de Grafana Cloud (región São Paulo); las
+capturas se volvieron a sacar el 02/12, después de renombrar la app a Rumbo (servicio `rumbo-backend`, métricas
+`rumbo_*`). La app en Docker con `docker compose --profile app --profile observability up -d`, viajes completos
+manejados desde el frontend (pedir → aceptar → en camino → en curso → finalizar → cobro `CAPTURED`) y algunos
+pedidos con error a propósito (404, login inválido hasta disparar el límite de tasa).
 
 - **Alloy** arrancó con `config.alloy` tal cual: los 11 componentes en estado *healthy* en su UI
   (<http://localhost:12345>), sin errores de credenciales en `docker compose logs alloy`.
 - **Envío sin pérdidas** (contadores del propio Alloy en `localhost:12345/metrics`, a los pocos minutos):
   2.594 muestras de métricas enviadas con `prometheus_remote_storage_samples_failed_total` = 0; 138 líneas a Loki
   con `loki_write_dropped_entries_total` = 0; 626 spans a Tempo por OTLP.
-- El dashboard `observability/dashboards/utndrive-servicio.json` se importó sin cambios eligiendo los tres
+- El dashboard `observability/dashboards/rumbo-servicio.json` se importó sin cambios eligiendo los tres
   datasources del stack, y todos los paneles muestran datos. "Errores 5xx" dice *No data* porque no hubo ningún 5xx.
 
-### Dashboard "UTNDrive — Servicio": tráfico HTTP (método RED)
+### Dashboard "Rumbo — Servicio": tráfico HTTP (método RED)
 
 Pedidos/s, % de 5xx, p95 global, lag del event loop, tasa por ruta, errores por ruta y código de dominio
 (`ROUTE_NOT_FOUND`, `VALIDATION_ERROR`, `RATE_LIMIT_EXCEEDED`) y latencia p50/p95/p99 por ruta normalizada.
@@ -334,14 +335,14 @@ Pedidos/s, % de 5xx, p95 global, lag del event loop, tasa por ruta, errores por 
 
 ### Dashboard: proceso Node.js y negocio
 
-Lag del event loop, memoria/heap y GC; viajes por estado por minuto y en el período (6 `COMPLETED`), tiempo hasta
+Lag del event loop, memoria/heap y GC; viajes por estado por minuto y en el período, tiempo hasta
 la asignación, ofertas vencidas vs aceptadas y reportes de ubicación.
 
 ![Dashboard: proceso y negocio](img/grafana-dashboard-negocio.jpg)
 
 ### Logs en Loki filtrados por `requestId`
 
-Consulta `{service_name="utndrive-backend"} |= "<requestId>"`: la línea del `POST /api/v1/rides 201` con su
+Consulta `{service_name="rumbo-backend"} |= "<requestId>"`: la línea del `POST /api/v1/rides 201` con su
 `requestId`, `userId`, `traceId` y `spanId`. El `requestId` es el mismo que devuelve el header `X-Request-Id` y que
 muestra el aviso de error del frontend; el `traceId` lleva a la traza de abajo.
 
@@ -349,7 +350,7 @@ muestra el aviso de error del frontend; el `traceId` lleva a la traza de abajo.
 
 ### Traza en Tempo
 
-La traza de ese mismo pedido (`traceId` de la línea de log): `POST /api/v1/rides`, 167 ms, 22 spans: el router de
+La traza de ese mismo pedido (`traceId` de la línea de log): `POST /api/v1/rides`, 47 ms, 24 spans: el router de
 Express, el handler y cada consulta a PostgreSQL con su duración (`pg.query:INSERT`, `BEGIN` y los `INSERT` de la
 transacción que guarda el viaje).
 
@@ -367,7 +368,7 @@ transacción que guarda el viaje).
 - Trazas, contra un receptor OTLP/HTTP falso local (un script de Node que imprime los spans recibidos), tanto con
   `tsx --import` como con el código compilado (`node --import ./dist/instrumentation.js`, como en Docker): llegan
   spans de http, express y pg en `/v1/traces`, con el header `Authorization` configurado y `service.name`
-  `utndrive-backend`; el `traceId` de la línea de log de un `accept` coincide con una traza exportada de ese pedido
+  `rumbo-backend`; el `traceId` de la línea de log de un `accept` coincide con una traza exportada de ese pedido
   (que incluye las consultas de su transacción).
 - Trazas deshabilitadas (sin endpoint): 0 spans enviados, ninguna línea de log con `traceId`, ninguna línea fuera
   de JSON en la consola.

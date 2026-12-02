@@ -74,10 +74,10 @@ describe('MetricsRideEventPublisher (decorador del puerto de eventos)', () => {
     publisher.rideChanged(ride({ id: 'ride-2', status: 'CANCELLED_BY_PASSENGER' }));
     publisher.rideChanged(ride({ id: 'ride-3', status: 'NO_DRIVERS_AVAILABLE' }));
 
-    expect(await valueOf('utndrive_ride_status_changes_total', { status: 'REQUESTED' })).toBe(1);
-    expect(await valueOf('utndrive_ride_status_changes_total', { status: 'CANCELLED_BY_PASSENGER' })).toBe(1);
-    expect(await valueOf('utndrive_ride_status_changes_total', { status: 'NO_DRIVERS_AVAILABLE' })).toBe(1);
-    expect(await valueOf('utndrive_ride_status_changes_total', { status: 'COMPLETED' })).toBe(0);
+    expect(await valueOf('rumbo_ride_status_changes_total', { status: 'REQUESTED' })).toBe(1);
+    expect(await valueOf('rumbo_ride_status_changes_total', { status: 'CANCELLED_BY_PASSENGER' })).toBe(1);
+    expect(await valueOf('rumbo_ride_status_changes_total', { status: 'NO_DRIVERS_AVAILABLE' })).toBe(1);
+    expect(await valueOf('rumbo_ride_status_changes_total', { status: 'COMPLETED' })).toBe(0);
     expect(inner.events).toHaveLength(3);
     expect(inner.events[0]).toEqual({ type: 'ride:updated', payload: requested });
   });
@@ -85,17 +85,17 @@ describe('MetricsRideEventPublisher (decorador del puerto de eventos)', () => {
   it('al asignar registra el tiempo desde requestedAt hasta assignedAt y una oferta aceptada', async () => {
     publisher.rideChanged(ride({ status: 'ASSIGNED', assignedAt: '2026-11-26T10:00:12.500Z' }));
 
-    expect(await valueOf('utndrive_ride_time_to_assignment_seconds', {}, 'utndrive_ride_time_to_assignment_seconds_count')).toBe(1);
-    expect(await valueOf('utndrive_ride_time_to_assignment_seconds', {}, 'utndrive_ride_time_to_assignment_seconds_sum')).toBe(12.5);
+    expect(await valueOf('rumbo_ride_time_to_assignment_seconds', {}, 'rumbo_ride_time_to_assignment_seconds_count')).toBe(1);
+    expect(await valueOf('rumbo_ride_time_to_assignment_seconds', {}, 'rumbo_ride_time_to_assignment_seconds_sum')).toBe(12.5);
     // 12,5 s cae en el bucket le="15" y no en le="10".
-    expect(await valueOf('utndrive_ride_time_to_assignment_seconds', { le: '10' }, 'utndrive_ride_time_to_assignment_seconds_bucket')).toBe(0);
-    expect(await valueOf('utndrive_ride_time_to_assignment_seconds', { le: '15' }, 'utndrive_ride_time_to_assignment_seconds_bucket')).toBe(1);
-    expect(await valueOf('utndrive_ride_offers_closed_total', { outcome: 'ACCEPTED' })).toBe(1);
+    expect(await valueOf('rumbo_ride_time_to_assignment_seconds', { le: '10' }, 'rumbo_ride_time_to_assignment_seconds_bucket')).toBe(0);
+    expect(await valueOf('rumbo_ride_time_to_assignment_seconds', { le: '15' }, 'rumbo_ride_time_to_assignment_seconds_bucket')).toBe(1);
+    expect(await valueOf('rumbo_ride_offers_closed_total', { outcome: 'ACCEPTED' })).toBe(1);
   });
 
   it('un tiempo de asignación negativo (relojes desfasados) no se registra', async () => {
     publisher.rideChanged(ride({ status: 'ASSIGNED', assignedAt: '2026-11-26T09:59:00.000Z' }));
-    expect(await valueOf('utndrive_ride_time_to_assignment_seconds', {}, 'utndrive_ride_time_to_assignment_seconds_count')).toBe(0);
+    expect(await valueOf('rumbo_ride_time_to_assignment_seconds', {}, 'rumbo_ride_time_to_assignment_seconds_count')).toBe(0);
   });
 
   it('cuenta ofertas creadas y cerradas por motivo, y posiciones retransmitidas', async () => {
@@ -106,17 +106,17 @@ describe('MetricsRideEventPublisher (decorador del puerto de eventos)', () => {
     publisher.offerClosed('d-2', { offerId: 'o-2', rideId: 'ride-1', reason: 'TAKEN' });
     publisher.driverLocation({ rideId: 'ride-1', passengerId: 'p-1', driverId: 'd-1', point: { latitude: 0, longitude: 0, recordedAt: 'x' } });
 
-    expect(await valueOf('utndrive_ride_offers_created_total')).toBe(2);
-    expect(await valueOf('utndrive_ride_offers_closed_total', { outcome: 'EXPIRED' })).toBe(1);
-    expect(await valueOf('utndrive_ride_offers_closed_total', { outcome: 'TAKEN' })).toBe(1);
-    expect(await valueOf('utndrive_driver_locations_forwarded_total')).toBe(1);
+    expect(await valueOf('rumbo_ride_offers_created_total')).toBe(2);
+    expect(await valueOf('rumbo_ride_offers_closed_total', { outcome: 'EXPIRED' })).toBe(1);
+    expect(await valueOf('rumbo_ride_offers_closed_total', { outcome: 'TAKEN' })).toBe(1);
+    expect(await valueOf('rumbo_driver_locations_forwarded_total')).toBe(1);
     expect(inner.events.map(e => e.type)).toEqual(['offer:new', 'offer:new', 'offer:closed', 'offer:closed', 'ride:driver_location']);
   });
 
   it('las series de estados y motivos existen en 0 desde el arranque (el dashboard muestra 0, no "No data")', async () => {
     const text = await registry.metrics();
-    expect(text).toContain('utndrive_ride_status_changes_total{status="COMPLETED"} 0');
-    expect(text).toContain('utndrive_ride_offers_closed_total{outcome="REJECTED"} 0');
+    expect(text).toContain('rumbo_ride_status_changes_total{status="COMPLETED"} 0');
+    expect(text).toContain('rumbo_ride_offers_closed_total{outcome="REJECTED"} 0');
   });
 });
 
@@ -135,7 +135,7 @@ describe('countRejectedOffers (decorador del caso de uso, armado en la composici
     fail = true;
     await expect(decorated.execute({ rideId: 'ride-1', driverId: 'd-1' })).rejects.toThrow(DomainError);
 
-    expect(await valueOf('utndrive_ride_offers_closed_total', { outcome: 'REJECTED' })).toBe(1);
+    expect(await valueOf('rumbo_ride_offers_closed_total', { outcome: 'REJECTED' })).toBe(1);
   });
 });
 

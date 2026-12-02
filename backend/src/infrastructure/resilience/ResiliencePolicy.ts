@@ -41,26 +41,26 @@ export class ResilienceMetrics {
 
   constructor(registry: Registry) {
     this.calls = new Counter({
-      name: 'utndrive_dependency_calls_total',
+      name: 'rumbo_dependency_calls_total',
       help: 'Llamadas a dependencias externas por resultado: success, failure, timeout, short_circuited (circuito abierto), rejected (bulkhead lleno)',
       labelNames: ['dependency', 'outcome'] as const,
       registers: [registry]
     });
     this.duration = new Histogram({
-      name: 'utndrive_dependency_call_duration_seconds',
+      name: 'rumbo_dependency_call_duration_seconds',
       help: 'Duración de las llamadas a dependencias externas (incluye reintentos)',
       labelNames: ['dependency'] as const,
       buckets: [0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 15],
       registers: [registry]
     });
     this.circuitState = new Gauge({
-      name: 'utndrive_circuit_state',
+      name: 'rumbo_circuit_state',
       help: 'Estado del Circuit Breaker por dependencia: 0 cerrado, 1 semiabierto, 2 abierto',
       labelNames: ['dependency'] as const,
       registers: [registry]
     });
     this.retries = new Counter({
-      name: 'utndrive_dependency_retries_total',
+      name: 'rumbo_dependency_retries_total',
       help: 'Reintentos hechos a dependencias externas',
       labelNames: ['dependency'] as const,
       registers: [registry]

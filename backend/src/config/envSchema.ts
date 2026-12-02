@@ -53,9 +53,16 @@ const EnvSchema = z
 
     BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
     RATE_LIMIT_WINDOW_MS: positiveInt(900_000),
-    RATE_LIMIT_MAX: positiveInt(100),
-    // Intentos de login/registro/refresh por IP y ventana (antes estaba fijo en el código).
+    // Pedidos a /api por IP en la ventana. 3000 cada 15 min: una sola persona probando la app abre pasajero, chofer y
+    // admin en pestañas que salen de la MISMA IP, y la pantalla Sistema sola consulta cada 1,5 s (600 por ventana).
+    // Con 100 (el valor anterior) la app entera quedaba bloqueada 15 minutos a los pocos minutos de usarla.
+    RATE_LIMIT_MAX: positiveInt(3000),
+    // Intentos FALLIDOS de login/registro/refresh por IP y ventana (los exitosos no cuentan).
     AUTH_RATE_LIMIT_MAX: positiveInt(20),
+    // Detrás de un proxy (nginx del frontend en Docker): qué saltos son de confianza para tomar la IP real del cliente
+    // de X-Forwarded-For. Vacío = ninguno (el backend atendido directo). Valores de Express: un número de saltos,
+    // "loopback", "uniquelocal" (redes privadas, como la de Docker)...
+    TRUST_PROXY: optional(z.string().trim().max(100)),
     // Límites POR USUARIO en endpoints costosos (por minuto).
     LOCATION_RATE_LIMIT_PER_MINUTE: positiveInt(60),
     RIDE_RATE_LIMIT_PER_MINUTE: positiveInt(30),
@@ -65,7 +72,7 @@ const EnvSchema = z
     // son las ESTÁNDAR de OpenTelemetry: el exportador OTLP las lee él mismo; acá solo se validan al arrancar.
     OTEL_EXPORTER_OTLP_ENDPOINT: optional(z.string().trim().url('debe ser una URL, p. ej. https://otlp-gateway-prod-sa-east-1.grafana.net/otlp')),
     OTEL_EXPORTER_OTLP_HEADERS: optional(z.string().regex(OTLP_HEADERS, 'formato esperado: clave=valor[,clave=valor], p. ej. Authorization=Basic%20<base64>')),
-    OTEL_SERVICE_NAME: optional(z.string().trim().max(100)).transform(value => value ?? 'utndrive-backend'),
+    OTEL_SERVICE_NAME: optional(z.string().trim().max(100)).transform(value => value ?? 'rumbo-backend'),
     // Redis (Tema 4 del parcial, ADR 0016: caché, posiciones de choferes con TTL y colas de BullMQ). Opcional: sin
     // REDIS_URL se usan adaptadores en memoria (no se comparten entre réplicas). No es crítica: si se cae, la caché va
     // a la base, las búsquedas usan la grilla local y los mensajes esperan en el outbox de PostgreSQL.
@@ -171,6 +178,8 @@ export interface EnvironmentConfig {
   database: { url: string };
   security: { bcryptCost: number };
   rateLimit: { windowMs: number; max: number; authMax: number; locationPerMinute: number; ridePerMinute: number };
+  /** Valor para `app.set('trust proxy', ...)`; undefined = no confiar en ningún proxy. */
+  trustProxy: number | string | undefined;
   metrics: { token: string | undefined };
   /** Trazas OpenTelemetry: `enabled` solo si hay endpoint OTLP configurado. */
   tracing: { enabled: boolean; endpoint: string | undefined; serviceName: string };
@@ -247,6 +256,7 @@ export function parseEnvironment(env: Record<string, string | undefined>): Envir
       locationPerMinute: e.LOCATION_RATE_LIMIT_PER_MINUTE,
       ridePerMinute: e.RIDE_RATE_LIMIT_PER_MINUTE
     },
+    trustProxy: e.TRUST_PROXY === undefined ? undefined : /^\d+$/.test(e.TRUST_PROXY) ? Number(e.TRUST_PROXY) : e.TRUST_PROXY,
     metrics: { token: e.METRICS_TOKEN },
     redis: { url: e.REDIS_URL, fareCacheTtlSeconds: e.FARE_CACHE_TTL_SECONDS },
     messaging: {

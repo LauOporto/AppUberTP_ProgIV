@@ -1,4 +1,4 @@
-# Guía de pruebas de UTNDrive
+# Guía de pruebas de Rumbo
 
 Esta guía recorre **todo lo que hace la aplicación**, una prueba por función, para probarla a mano sin conocer el
 código. Cada prueba dice con qué usuario entrar, qué tocar y qué tiene que verse.
@@ -58,6 +58,7 @@ Tiempos a tener en cuenta:
 | 3.8 | Origen fuera de la zona de servicio | Pasajera 1 | 1 min |
 | 3.9 | Historial de viajes | Pasajera 1, Chofer 1 | 1 min |
 | 3.10 | Viaje en otra ciudad (Buenos Aires) | Pasajera 1 + Chofer 1 | 3 min |
+| 3.11 | Elegir la ubicación: GPS o a mano (pasajero y chofer) | Pasajero 2 + Chofer 2 | 2 min |
 | **4** | **Operador (soporte)** | | |
 | 4.1 | Ver los viajes en curso y cancelar uno con motivo | Operador + Pasajera 1 + Chofer 1 | 3 min |
 | **5** | **Administrador** | | |
@@ -147,17 +148,19 @@ la página).
 
 **Pestaña A: Chofer 1**
 
-1. Entrá como **Chofer 1**. El auto aparece en el mapa, en la UTN (posición inicial).
+1. Entrá como **Chofer 1**. El auto aparece en el mapa, en la UTN (posición inicial), y abajo, en **Ubicación**, dice
+   **"Estás en: UTN FRRe - French 414"**.
 2. Tocá **Conectarme**. El estado pasa a **"Estado: disponible"** y el título a "Buscando viajes".
 3. Abajo, en **Ubicación**, tildá **"Reportar cada 3 s (simula movimiento)"**. Debajo aparece "Último reporte … ✓".
 
 **Pestaña B: Pasajera 1**
 
 4. Entrá como **Pasajera 1** y elegí **Auto**.
-5. **Origen:** si el navegador pide permiso de ubicación y estás en Resistencia, aceptá y el origen queda en tu
-   ubicación actual. Si no (o estás en otra ciudad), escribí `UTN` en **Origen** y elegí **"UTN FRRe - French 414"**:
-   los choferes de prueba arrancan en Resistencia, y la oferta solo les llega si están a menos de 5 km del origen.
-   También podés usar el botón **Dev** (abajo a la derecha) para simular la ubicación.
+5. **Origen:** la app pregunta **"¿Desde dónde salís?"** y ofrece **Usar mi ubicación** (el GPS del navegador, pide
+   permiso) o marcarlo **a mano**. Si estás en Resistencia podés usar tu ubicación. Si no (o estás en otra ciudad),
+   escribí `UTN` en **Origen** y elegí **"UTN FRRe - French 414"**: los choferes de prueba arrancan en Resistencia, y
+   la oferta solo les llega si están a menos de 5 km del origen. También podés usar el botón **Dev** (abajo a la
+   derecha) para simular la ubicación.
 6. **Destino:** escribí `Terminal` y elegí **"Terminal de Ómnibus"**.
 
 **Resultado esperado de la cotización:** en menos de un segundo aparece una tarjeta con el **precio**, la distancia,
@@ -177,11 +180,13 @@ app sigue funcionando).
 8. En la pestaña del chofer, tocá **Aceptar**.
 
 **Resultado esperado:** el chofer pasa a **"Estado: en un viaje"**; la pasajera, sin recargar, ve **"Tu chofer aceptó
-el viaje"** con el nombre del chofer, el vehículo y la patente, y el auto moviéndose en el mapa hacia ella.
+el viaje"** con el nombre del chofer, el vehículo y la patente, y el auto en el mapa, **quieto** hasta que el chofer
+salga.
 
 9. El chofer avanza el viaje con el botón de abajo del panel. Se confirma **deslizando la perilla hacia la derecha**
    (un clic o Enter también confirman):
-   - **"Voy en camino"** → la pasajera ve **"Tu chofer está en camino"**.
+   - **"Voy en camino"** → la pasajera ve **"Tu chofer está en camino"** y recién ahí el auto empieza a moverse hacia
+     ella por las calles.
    - **"Pasajero a bordo: iniciar"** → la pasajera ve el viaje **"En curso"** (ya no puede cancelarlo: con el pasajero
      a bordo solo cancela soporte).
    - **"Finalizar viaje"** → la pasajera ve **"Llegaste"** / **"Finalizado"**.
@@ -194,7 +199,10 @@ el viaje"** con el nombre del chofer, el vehículo y la patente, y el auto movi�
 - Tocá **Ver comprobante**: aparece el comprobante con número, recorrido, distancia y duración, importe y referencia
   de pago.
 - En http://localhost:4010 la retención pasa a **CAPTURED** con el importe final.
-- El chofer vuelve a **"Estado: disponible"**, listo para otro viaje.
+- El chofer vuelve a **"Estado: disponible"**, listo para otro viaje, **parado en el destino**: en **Ubicación** dice
+  **"Estás en: Terminal de Ómnibus"**.
+- La pasajera también quedó en el destino: en **Nuevo viaje**, el **Origen** ya es **"Terminal de Ómnibus"**, con la
+  nota "Es donde terminó tu último viaje. Podés cambiarlo."
 
 ---
 
@@ -269,7 +277,8 @@ muestra el status, el código y el `requestId` para buscarlo en los logs. Cancel
 
 La zona de servicio es la Argentina (`SERVICE_AREA_BBOX`).
 
-1. Como **Pasajera 1**, tocá el botón **Dev** (abajo a la derecha) y elegí **"San Pablo (Brasil, fuera de zona)"**.
+1. Como **Pasajera 1**, elegí **Auto**, tocá el botón **Dev** (abajo a la derecha) y elegí **"San Pablo (Brasil,
+   fuera de zona)"**: simular una ubicación equivale a usar tu ubicación como origen.
 2. Alejá el mapa y tocá un punto fuera del país (por ejemplo, en el océano Atlántico).
 
 **Resultado esperado:** la app avisa que la ubicación está **fuera de Argentina** y pide elegir el origen en el mapa;
@@ -300,6 +309,27 @@ El mapa abarca todo el país: se puede pedir un viaje en cualquier ciudad, siemp
 oferta le llega al Chofer 1 y el viaje termina igual que en Resistencia. Un viaje de más de 100 km en auto (40 km en
 moto), por ejemplo de Buenos Aires a Rosario, no se cotiza: la tarifa tiene una distancia máxima (`422`, el aviso dice
 el máximo). Al terminar, devolvé al chofer a Resistencia con **Moverme a… → UTN FRRe - French 414**.
+
+### 3.11 Elegir la ubicación: GPS o a mano (pasajero y chofer)
+
+Los dos pueden elegir si usan la ubicación del dispositivo o se ubican a mano. Conviene usar **Pasajero 2** y
+**Chofer 2**, que no se usaron antes en la misma pestaña (la app recuerda la elección).
+
+1. Como **Pasajero 2**, elegí **Auto**. El **Origen** está vacío y aparece **"¿Desde dónde salís?"** con **Usar mi
+   ubicación** y **Elegir en el mapa**: sin elegir, la app no pide permiso de ubicación.
+2. **A mano:** escribí `Plaza 25` en **Origen** y elegí **"Plaza 25 de Mayo"** (o tocá **Elegir en el mapa** y marcá
+   un punto).
+3. **Con tu ubicación:** abrí el buscador del **Origen** y elegí **"Mi ubicación actual"** (o, con el origen vacío, el
+   botón **Usar mi ubicación**). El navegador pide permiso.
+4. Como **Chofer 2**, en **Ubicación**, elegí **Moverme a… → Hospital Perrando** (a mano) y después tocá **Usar mi
+   ubicación**.
+
+**Resultado esperado:**
+- Pasajero, paso 3: el origen pasa a tu ubicación con su dirección y debajo dice **"Tu ubicación actual · GPS ±… m"**.
+  Si no das permiso o estás fuera de la Argentina, lo avisa y ofrece elegir en el mapa.
+- Chofer, paso 4: con **Moverme a…** dice **"Estás en: Hospital Perrando"**; con **Usar mi ubicación** el auto se
+  mueve a tu ubicación, dice **"Usando tu ubicación · GPS ±… m"** y "Estás en:" muestra la dirección. Si no das
+  permiso, lo avisa y el auto queda donde estaba. Tocar el mapa o **Moverme a…** vuelve a ubicarlo a mano.
 
 ---
 

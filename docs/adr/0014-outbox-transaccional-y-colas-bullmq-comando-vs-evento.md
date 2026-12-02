@@ -129,5 +129,5 @@ respuestas de pocos milisegundos, la autorización podría volver a ser síncron
   `payments`; `RideRequested` lo reciben `saga` y `activity`; el `causationId` encadena los mensajes.
 - `backend/tests/integration/redis.test.ts` (con `TEST_REDIS_URL`): BullMQ real, fan-out, reintentos y mensaje muerto.
 - `backend/tests/concurrency/idempotency.test.ts`: finalizar diez veces a la vez genera un solo `RideCompleted`.
-- Métrica `utndrive_outbox_pending_messages` (si crece, la cola no está recibiendo).
+- Métrica `rumbo_outbox_pending_messages` (si crece, la cola no está recibiendo).
 - Demo: `npm run demo:recuperatorio -- 1`, `-- 6` (Redis caído: el outbox acumula y se vacía al volver) y `-- 7`.

@@ -836,13 +836,85 @@ la misma instancia, mientras la máquina seguía cargada.
   cada salto suma latencia y depende de Redis. Por eso el objetivo de 3 s de §3 (pensado para el despacho sincrónico)
   ya no se cumple bajo carga (load: p95 4,1 s), aunque sí sin carga extra (smoke: p95 2,2 s). Es el precio de no
   buscar chofer para un viaje que no se puede cobrar.
-- **Spike no es concluyente sobre la recuperación** en este hardware: el sistema no llegó a asignar ni en la fase
-  previa. Para un dato limpio hay que correrlo con una instancia nueva, sin otra carga en la máquina (ver §3.5).
+- **Spike no fue concluyente sobre la recuperación** en esta corrida: el sistema no llegó a asignar ni en la fase
+  previa. Se repitió con una instancia nueva y sin carga previa en §4.8: absorbe el pico sin errores, asigna el 100 % y
+  se recupera por completo.
 
 ### 4.7 Conclusión
 
 Con uso normal el sistema responde sin errores y asigna todos los viajes; bajo estrés se degrada de forma ordenada
 (latencia, no errores) y el primer componente en ceder es el camino del cobro por colas, no el servidor HTTP. La
 medición encontró y corrigió un cuello de botella real (la pasarela de prueba, ×21 de throughput) y dos defectos de
-los propios scripts de k6. Queda pendiente repetir spike en una máquina con más núcleos o con el generador de carga en
-otra máquina.
+los propios scripts de k6. El spike, repetido con una instancia nueva en una máquina de 4 núcleos (§4.8), muestra que el
+sistema absorbe un pico ×15 sin errores y vuelve a los tiempos previos en cuanto termina.
+
+### 4.8 Spike repetido sin carga previa (02/12/2026)
+
+**Por qué se repitió.** La corrida de §4.5 se hizo justo después de stress, sobre la misma instancia y con la máquina
+todavía cargada, y no asignó ni en la fase previa al pico: no servía para responder si el sistema se recupera.
+**Expectativa** (la de §4.6, anterior a esta corrida): si la causa era la máquina saturada, con una instancia nueva el
+sistema tendría que asignar en las tres fases y volver, después del pico, a los tiempos de antes.
+
+**Entorno.** Distinto del de §4.2, así que estos números no se comparan con los de stress:
+
+| Ítem | Valor |
+|---|---|
+| Máquina | Intel Core i3-12100 (**4 núcleos, 8 hilos**), 16 GB RAM, Windows 11 Pro |
+| Node.js | v26.12.1 (el proyecto declara 22) |
+| Base | PostgreSQL 18.6 local, base aparte `uber_db_carga_test` (migrada y con los datos de prueba) |
+| Redis y pasarela | Redis 7.4 (base lógica 1, vaciada antes de cada corrida) y la pasarela de pagos de prueba, en Docker Desktop |
+| Generador | k6 v2.4.0 en la misma máquina |
+| Otros procesos | Contenedores de la app (backend, frontend, Alloy) **apagados**; PostgreSQL de Docker sin uso; Chrome abierto |
+
+**Comandos exactos** (servidor desde `backend/`, k6 desde la raíz; cada corrida con una instancia **nueva** del
+servidor, que se apaga al terminar):
+
+```bash
+docker compose stop backend frontend alloy
+docker exec uber_redis redis-cli -n 1 FLUSHDB
+DATABASE_URL=postgresql://uber_user:<password>@localhost:5432/uber_db_carga_test PORT=3301 LOCATION_MODE=optimized REDIS_URL=redis://localhost:6379/1 ROUTING_PROVIDER=straight-line PLACES_SEARCH_PROVIDER=none METRICS_TOKEN= PAYMENT_PROVIDER_URL=http://localhost:4010 RATE_LIMIT_MAX=100000000 AUTH_RATE_LIMIT_MAX=1000000 LOCATION_RATE_LIMIT_PER_MINUTE=1000000 RIDE_RATE_LIMIT_PER_MINUTE=1000000 JWT_ACCESS_EXPIRES_IN=2h node --import tsx src/server.ts > server.log 2>&1 &
+BASE_URL=http://localhost:3301 k6 run load/k6/spike.js
+```
+
+Perfil: 2 viajes/s durante 30 s → sube a 30 viajes/s en 5 s → 30 s en el pico → baja en 5 s → 30 s a 2 viajes/s,
+más 40 choferes reportando ubicación cada 2 s. Cada viaje es el ciclo completo (pedir → saga de cobro → oferta →
+aceptar → en camino → en curso → finalizar).
+
+**Resultados** (tres corridas; tiempos en ms, p50 / p95):
+
+| Métrica | Corrida 1 | Corrida 2 | Corrida 3 |
+|---|---|---|---|
+| `POST /rides` antes del pico | 7,5 / 19,8 | 7,7 / 17,3 | 7,1 / 18,3 |
+| `POST /rides` en el pico | 25,5 / 60,1 | 28,6 / 67,5 | 25,4 / 55,5 |
+| `POST /rides` después del pico | 6,7 / 13,0 | 6,9 / 25,4 | 6,6 / 15,8 |
+| Tiempo hasta la asignación, antes | 1029 / 1142 | 1027 / 1141 | 1026 / 1138 |
+| Tiempo hasta la asignación, en el pico | 2576 / 3146 | 2749 / 3240 | 2469 / 3117 |
+| Tiempo hasta la asignación, después | 1025 / 1136 | 1027 / 1145 | 1027 / 1137 |
+| Viajes asignados | 1036/1036 (100 %) | 1018/1018 (100 %) | 1047/1047 (100 %) |
+| Errores HTTP | 0 de 31 851 | 0 de 32 020 | 0 de 32 093 |
+| Respuestas 5xx del servidor | 0 | 0 | 0 |
+| Iteraciones descartadas por k6 | 144 | 161 | 132 |
+| Utilización del event loop (máx.) | 0,50 | 0,51 | 0,51 |
+| Lag del event loop p99 / máx. (ms) | 23 / 26 | 23 / 59 | 23 / 26 |
+| Memoria RSS máx. (MB) | 291 | 288 | 290 |
+
+Resúmenes de k6: [`docs/mediciones/k6/spike-limpio-1.json`](mediciones/k6/spike-limpio-1.json),
+[`-2`](mediciones/k6/spike-limpio-2.json) y [`-3`](mediciones/k6/spike-limpio-3.json).
+
+**Conclusión.**
+
+- **La expectativa se cumplió: se recupera por completo.** Después del pico, el tiempo hasta la asignación vuelve a
+  p95 ≈ 1,14 s, el mismo valor que antes del pico, en las tres corridas. No queda una cola arrastrándose. La corrida
+  de §4.5 no asignaba por la máquina saturada, no por un defecto del sistema.
+- **Absorbe un pico ×15 sin perder viajes:** 100 % asignados y 0 errores en unos 32 000 pedidos por corrida.
+  `POST /rides` sube de p95 ~18 ms a ~60 ms en el pico, muy lejos del objetivo de 1 s.
+- **Umbral no cumplido, y se informa igual:** en el pico, el tiempo hasta la asignación tiene p95 de 3,1 a 3,2 s,
+  apenas por encima del objetivo de 3 s de §3.2. k6 termina con código 99 en las tres corridas por ese umbral. El
+  costo está en el camino asincrónico del cobro (outbox → cola → pasarela → saga → despacho, §4.6), no en el servidor
+  HTTP.
+- **Node.js no fue el límite:** la utilización del event loop no pasó de 0,51 y el lag p99 se quedó en ~23 ms. El
+  único pico de lag (59 ms, corrida 2) fue aislado.
+- **Las iteraciones descartadas** (132 a 161) son de k6, que se quedó sin VUs (máximo 80) mientras cada viaje esperaba
+  su asignación unos 2,5 s. No son pedidos rechazados por el servidor.
+- **Las tres corridas dan prácticamente lo mismo** (diferencias de ±0,1 s en el p95 de asignación del pico): el
+  resultado no es casualidad.

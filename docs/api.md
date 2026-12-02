@@ -143,7 +143,7 @@ El dominio lanza `DomainError` con un código y nunca sabe de HTTP.
 | `UNSUPPORTED_ENCODING`, `UNSUPPORTED_CHARSET` | 415 | Codificación o juego de caracteres del cuerpo no soportados. |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | La misma `Idempotency-Key` con otro cuerpo. |
 | `RATE_LIMIT_EXCEEDED` | 429 | Límite global de `/api` por IP. |
-| `AUTH_RATE_LIMIT_EXCEEDED` | 429 | Límite de `register/*`, `login` y `refresh` por IP. |
+| `AUTH_RATE_LIMIT_EXCEEDED` | 429 | Límite de intentos fallidos de `register/*`, `login` y `refresh` por IP (20 cada 15 min; los exitosos no cuentan). |
 | `USER_RATE_LIMIT_EXCEEDED` | 429 | Límite por usuario en `/driver/location`, `/rides/estimate`, `POST /rides`, `/routes` y `/places/search`. |
 | `INTERNAL_SERVER_ERROR` | 500 | Cualquier error no previsto. |
 

@@ -30,6 +30,11 @@ export const JSON_BODY_LIMIT = '10kb';
 // silencio en lugar de rechazarse.
 app.set('query parser', 'simple');
 
+// Detrás del nginx del frontend (Docker), todos los pedidos llegan desde la IP del contenedor de nginx: sin esto, el
+// límite por IP los contaba a todos juntos y express-rate-limit avisaba ERR_ERL_UNEXPECTED_X_FORWARDED_FOR. Con
+// TRUST_PROXY, Express toma la IP del cliente de X-Forwarded-For, pero solo si el pedido viene de un proxy de confianza.
+if (config.trustProxy !== undefined) app.set('trust proxy', config.trustProxy);
+
 // Contexto del pedido (requestId en AsyncLocalStorage): PRIMERO, para que todo lo que sigue —incluidos el parser
 // de JSON y el manejador de errores— lo herede (Bloque 4).
 app.use(requestContext);

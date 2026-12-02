@@ -14,7 +14,7 @@ Plataforma de viajes.
 - [Probar la app](#probar-la-app): levantarla con Docker, usuarios y un recorrido de 5 minutos.
 - [**Guía de pruebas**](docs/guia-de-pruebas.md): todo lo que hace la app, prueba por prueba, con qué tocar y qué tiene
   que verse.
-- [Dónde está cada punto de la rúbrica](#dónde-está-cada-punto-de-la-rúbrica): qué se implementó, dónde y cómo verificarlo.
+- [Cómo verificar cada requisito](#cómo-verificar-cada-requisito): qué se implementó, dónde y cómo verificarlo.
 - [Qué hace](#qué-hace) · [Stack](#stack) · [Correrla sin Docker y correr los tests](#correrla-sin-docker-y-correr-los-tests)
   · [Roles y permisos](#roles-y-permisos) · [Documentación y decisiones](#documentación)
 
@@ -108,14 +108,16 @@ docker compose --profile app up -d       # volver a levantarla (sin --build, si 
 > irían apagados: los botones de **inyección de fallas** de la pantalla Sistema (`CHAOS_ENABLED`) y el botón **Dev** del
 > frontend, que simula la ubicación del pasajero sin GPS (`VITE_DEV_TOOLS`).
 
+## Cómo verificar cada requisito
+
 | Punto de la rúbrica | Qué se implementó | Cómo verificarlo | Evidencia en el repo |
 |---|---|---|---|
-| **1. Temas de las presentaciones (3)** | **Docker y Docker Compose** (toda la app en contenedores), **colas de mensajes** (outbox transaccional + BullMQ, comando vs evento) y **caché con Redis** (tarifa con TTL e invalidación, posiciones con TTL). Detalle en [Temas de las presentaciones grupales](#temas-de-las-presentaciones-grupales-tema-1-del-tp) | Docker: [Probar la app](#probar-la-app). Colas y caché: pantalla **Sistema** del admin ([guía de pruebas §6](docs/guia-de-pruebas.md#6-pantalla-sistema-mensajería-saga-de-cobro-y-fallas)) | `docker-compose.yml`, Dockerfiles, `tests/integration/outbox.test.ts`, `tests/integration/redis.test.ts`, `tests/unit/fareCache.test.ts`, [ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md), [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
+| **1. Temas de las presentaciones (3)** | **Docker y Docker Compose** (toda la app en contenedores), **colas de mensajes** (outbox transaccional + BullMQ, comando vs evento) y **caché con Redis** (tarifa con TTL e invalidación, posiciones con TTL). Detalle en [Temas de las presentaciones grupales](#temas-de-las-presentaciones-grupales) | Docker: [Probar la app](#probar-la-app). Colas y caché: pantalla **Sistema** del admin ([guía de pruebas §6](docs/guia-de-pruebas.md#6-pantalla-sistema-mensajería-saga-de-cobro-y-fallas)) | `docker-compose.yml`, Dockerfiles, `tests/integration/outbox.test.ts`, `tests/integration/redis.test.ts`, `tests/unit/fareCache.test.ts`, [ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md), [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
 | **2. Framework frontend** | React + Vite: pantallas de pasajero, chofer, operador, administrador y sistema; consume la API REST y Socket.IO; los errores del backend (RFC 7807) se muestran con status, código, campo inválido y `requestId` | http://localhost:8080 con la [guía de pruebas](docs/guia-de-pruebas.md) (errores visibles: pruebas 1.2, 1.6, 3.7 y 4.1) | `frontend/src` ([`frontend/README.md`](frontend/README.md)) |
 | **3. Pruebas End-to-End (Playwright)** | 16 pruebas en 8 archivos sobre los flujos principales con un navegador real: login y roles, ciclo completo con pasajero y chofer a la vez, oferta que vence, errores visibles, habilitación de chofer, cancelación del operador, viaje en moto y saga con tarjeta rechazada | `npm run test:e2e` (ver [`e2e/README.md`](e2e/README.md)); en CI corren en cada push | `e2e/*.spec.ts`; reporte HTML y traces como artefacto `playwright-report` de cada corrida de CI |
 | **4. Integración continua (CI y SAST)** | GitHub Actions en cada push y pull request: lint, build y tests del backend contra PostgreSQL real; lint y build del frontend; **E2E con Playwright**; **SAST con Semgrep** (reglas JS/TS y OWASP Top 10, falla ante cualquier hallazgo); **CodeQL**; `npm audit` | Pestaña **Actions** del repositorio (badges de arriba) | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml) |
 | **5. Pruebas de carga y estrés (k6)** | Escenarios smoke, load, stress y spike, más la medición de la tarea pesada (500 choferes) y de resiliencia, con análisis de latencias (p50/p95/p99), rendimiento, errores y concurrencia | `npm run load:smoke`, `load:test`, `load:stress`, `load:spike` (ver [`load/README.md`](load/README.md)) | [`docs/mediciones.md` §4](docs/mediciones.md#4-carga-estrés-y-pico-con-k6-tema-5) (comandos, resultados, análisis y conclusión) y los JSON de cada corrida en `docs/mediciones/k6/` |
-| **6. Observabilidad (Grafana Cloud)** | Métricas Prometheus (HTTP, Node y de negocio), logs JSON con `requestId` y trazas OpenTelemetry, llevados a Grafana Cloud por Grafana Alloy; dashboard "UTNDrive — Servicio" | Paso a paso en [`docs/observabilidad.md`](docs/observabilidad.md): `docker compose --profile app --profile observability up -d` con las credenciales del stack. **Evidencia** (capturas del dashboard con datos, logs en Loki por `requestId` y una traza en Tempo): [§5](docs/observabilidad.md#5-evidencia-funcionando-contra-grafana-cloud) | `observability/alloy/config.alloy`, `observability/dashboards/utndrive-servicio.json`, `backend/src/infrastructure/observability` |
+| **6. Observabilidad (Grafana Cloud)** | Métricas Prometheus (HTTP, Node y de negocio), logs JSON con `requestId` y trazas OpenTelemetry, llevados a Grafana Cloud por Grafana Alloy; dashboard "Rumbo — Servicio" | Paso a paso en [`docs/observabilidad.md`](docs/observabilidad.md): `docker compose --profile app --profile observability up -d` con las credenciales del stack. **Evidencia** (capturas del dashboard con datos, logs en Loki por `requestId` y una traza en Tempo): [§5](docs/observabilidad.md#5-evidencia-funcionando-contra-grafana-cloud) | `observability/alloy/config.alloy`, `observability/dashboards/rumbo-servicio.json`, `backend/src/infrastructure/observability` |
 
 ## Qué hace
 
@@ -127,19 +129,33 @@ docker compose --profile app up -d       # volver a levantarla (sin --build, si 
 
 ## Stack
 
+### Backend
+
+| Capa | Tecnología |
+|---|---|
+| Lenguaje y runtime | **Node.js 22** + **TypeScript** con módulos ESM ([ADR 0001](docs/adr/0001-usamos-esm-como-sistema-de-modulos.md)) |
+| API HTTP | **Express 5**, con helmet (cabeceras de seguridad), CORS restringido a `CORS_ORIGIN` y express-rate-limit |
+| Validación | **zod**, con esquemas estrictos: los campos no declarados se rechazan |
+| Base de datos | **PostgreSQL 16** con `pg`, SQL escrito a mano y migraciones propias ([ADR 0002](docs/adr/0002-usamos-postgresql-con-sql-directo-y-migraciones-propias.md)) |
+| Autenticación | **JWT** de acceso + refresh (`jsonwebtoken`), contraseñas con **bcrypt** costo 12 (`bcryptjs`) ([ADR 0003](docs/adr/0003-autenticamos-con-jwt-de-acceso-corto-y-refresh-y-verificamos-el-acceso-por-recurso-en-el-servicio.md)) |
+| Tiempo real | **Socket.IO**, solo servidor → cliente ([ADR 0006](docs/adr/0006-usamos-socketio-solo-servidor-a-cliente-con-estado-completo-al-resuscribirse.md)) |
+| Caché y colas | **Redis 7** (`ioredis`): caché de la tarifa y posiciones de los choferes con TTL; colas **BullMQ** con outbox transaccional ([ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md), [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md)). Sin Redis, el backend usa adaptadores en memoria y sigue funcionando |
+| Cobros | Saga orquestada (autorizar → capturar / anular) contra una pasarela de pagos de prueba en su propio contenedor ([ADR 0013](docs/adr/0013-saga-orquestada-para-el-cobro-autorizar-capturar-anular.md)) |
+| Resiliencia | Timeout, reintentos, circuit breaker y bulkhead propios para OSRM, Photon y la pasarela ([ADR 0015](docs/adr/0015-resiliencia-timeout-reintentos-circuit-breaker-y-bulkhead.md)) |
+| Servicios externos | **OSRM** (rutas por calles) y **Photon** (buscador de direcciones), los dos sobre OpenStreetMap |
+| Observabilidad | Logs JSON con `requestId`, métricas Prometheus (`prom-client`), trazas **OpenTelemetry**; Grafana Alloy las lleva a **Grafana Cloud** ([docs/observabilidad.md](docs/observabilidad.md)) |
+| Documentación de la API | OpenAPI 3 (`backend/openapi.yaml`), interactiva con Scalar en `/docs` |
+| Arquitectura | Monolito modular con arquitectura hexagonal: `domain/` sin dependencias de infraestructura, puertos con adaptador real y en memoria, y una sola composición en `backend/src/infrastructure/di/container.ts` ([ADR 0012](docs/adr/0012-monolito-modular-extraemos-cobros-y-notificaciones-como-modulos.md)) |
+| Tests | **Vitest** + supertest: dominio, integración contra PostgreSQL real, seguridad y concurrencia |
+
+### Frontend y herramientas
+
 | | |
 |---|---|
-| Runtime | Node.js 22 (`engines` en `package.json`), TypeScript, ESM ([ADR 0001](docs/adr/0001-usamos-esm-como-sistema-de-modulos.md)) |
-| HTTP | Express 5, helmet, CORS restringido a `CORS_ORIGIN`, express-rate-limit |
-| Validación | zod, esquemas estrictos (los campos no declarados se rechazan) |
-| Base de datos | PostgreSQL 16 con `pg` y SQL escrito a mano, migraciones SQL propias ([ADR 0002](docs/adr/0002-usamos-postgresql-con-sql-directo-y-migraciones-propias.md)) |
-| Autenticación | JWT de acceso + refresh, contraseñas con bcrypt costo 12 ([ADR 0003](docs/adr/0003-autenticamos-con-jwt-de-acceso-corto-y-refresh-y-verificamos-el-acceso-por-recurso-en-el-servicio.md)) |
-| Tiempo real | Socket.IO, solo servidor → cliente ([ADR 0006](docs/adr/0006-usamos-socketio-solo-servidor-a-cliente-con-estado-completo-al-resuscribirse.md)) |
-| Caché y colas | Redis 7: caché de la tarifa, posiciones de los choferes con TTL y colas BullMQ ([ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md), que reemplaza en parte al [ADR 0008](docs/adr/0008-quitamos-redis-postgresql-para-lo-persistente-y-memoria-para-lo-efimero.md)). Si Redis no está, el backend usa adaptadores en memoria y sigue funcionando |
-| Arquitectura | Hexagonal: `domain/` sin dependencias de infraestructura, puertos con adaptador real y en memoria, composición única en `backend/src/infrastructure/di/container.ts` (también para los módulos de cobros y notificaciones, que reciben sus adaptadores ya armados). `tests/domain/rideFlowInMemory.test.ts` recorre el ciclo completo de un viaje solo con los adaptadores en memoria |
-| Tests | Vitest + supertest (dominio, integración contra PostgreSQL real, seguridad y concurrencia), Playwright (E2E), k6 (carga) |
-| Contenedores | Docker Compose (`docker-compose.yml`), imágenes multi-etapa sin root |
-| Frontend | React + Vite + Tailwind, mapa con Leaflet y OpenStreetMap |
+| Frontend | **React** + **Vite** + **Tailwind**, mapa con **Leaflet** y OpenStreetMap |
+| E2E y carga | **Playwright** (E2E en Chromium) y **k6** (smoke, load, stress y spike) |
+| Contenedores | **Docker Compose** (`docker-compose.yml`), imágenes multi-etapa sin root; nginx sirve el frontend |
+| CI y SAST | GitHub Actions: lint, build, tests, E2E, `npm audit`, **Semgrep** y **CodeQL** |
 
 ## Correrla sin Docker y correr los tests
 
@@ -320,8 +336,10 @@ validación de entrada sirvieron de red para el cambio de API de los mensajes de
   lugares conocidos en otras ciudades (Buenos Aires, Córdoba, Rosario, Mendoza, Salta, Bariloche, Corrientes) para
   ubicar a un chofer con "Moverme a…" y probar un viaje ahí (prueba 3.10 de la guía). Para acotarla a una ciudad
   basta con cambiar la variable (el valor de Gran Resistencia está en `.env.example`).
-- **Pasajero, en pasos:** (1) elige **auto o moto**; (2) el **origen** es su ubicación actual (GPS del navegador, pide
-  permiso), un lugar buscado o un punto del mapa; (3) el **destino** se elige con el buscador o en el mapa.
+- **Pasajero, en pasos:** (1) elige **auto o moto**; (2) el **origen**: elige entre **usar su ubicación** (GPS del
+  navegador; se pide permiso recién cuando la elige y la app lo recuerda en la pestaña) o marcarlo **a mano** (un
+  lugar buscado o un punto del mapa); (3) el **destino** se elige con el buscador o en el mapa. Al terminar un viaje,
+  el origen del próximo pasa a ser el destino donde lo dejaron, con su dirección.
 - **Buscador "¿A dónde vas?":** al abrirlo muestra tus destinos recientes; mientras escribís filtra unos 50 lugares
   conocidos (al instante, sin internet) y suma direcciones de OpenStreetMap con Photon, a través
   del backend (`GET /api/v1/places/search`, con caché y límite por usuario). Se maneja con el teclado. Si Photon no
@@ -335,9 +353,10 @@ validación de entrada sirvieron de red para el cambio de API de los mensajes de
   ubicación (un lugar conocido, un punto del mapa, coordenadas, fuera de zona o permiso denegado) y volver al GPS real.
   En un build se habilita con `VITE_DEV_TOOLS=true`. Si el GPS real está fuera de la Argentina, la app lo avisa y
   ofrece elegir el origen en el mapa.
-- **Chofer:** tocá el mapa para ubicar el auto. Las ofertas aparecen como puntos naranjas (solo de pasajeros cercanos:
-  `DRIVER_SEARCH_RADIUS_METERS`, 5 km). Con "Reportar cada 3 s", el auto sigue las calles hasta el pasajero y después
-  hasta el destino (150 m por reporte: acelerado para la demo).
+- **Chofer:** elige entre **usar su ubicación** (GPS) o ubicar el auto **a mano** (tocando el mapa o con "Moverme
+  a…"); el panel muestra la dirección donde está ("Estás en: …"). Al finalizar un viaje queda parado en el destino. Las ofertas aparecen como puntos naranjas (solo de pasajeros cercanos:
+  `DRIVER_SEARCH_RADIUS_METERS`, 5 km). Con "Reportar cada 3 s", el auto espera quieto al aceptar, sigue las calles hasta el pasajero desde
+  "Voy en camino" y hasta el destino desde "Pasajero a bordo" (150 m por reporte: acelerado para la demo).
 - **Rutas:** `ROUTING_PROVIDER=osrm` (por defecto) usa el servidor público de OSRM; si no responde en
   `ROUTING_TIMEOUT_MS`, se cotiza en línea recta y el viaje sigue. Sin internet: `ROUTING_PROVIDER=straight-line`. Los
   tests y los E2E usan línea recta. Detalle en el [ADR 0009](docs/adr/0009-calculamos-rutas-por-calles-con-osrm-y-mostramos-un-mapa-de-gran-resistencia.md).

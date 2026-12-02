@@ -9,7 +9,7 @@ export class RedisCache implements KeyValueCache {
   constructor(
     private readonly redis: Redis,
     private readonly guard: CallGuard,
-    private readonly prefix = 'utndrive:cache:'
+    private readonly prefix = 'rumbo:cache:'
   ) {}
 
   get(key: string): Promise<string | null> {

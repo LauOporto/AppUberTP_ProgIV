@@ -24,8 +24,8 @@ function Logo() {
   return (
     <svg viewBox="0 0 32 32" className="w-8 h-8" aria-hidden>
       <rect width="32" height="32" rx="10" fill="var(--color-lapacho-600)" />
-      <path d="M10 9v7.5a6 6 0 0 0 12 0V9" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" />
-      <circle cx="16" cy="16.5" r="2.2" fill="#fff" />
+      {/* Flecha de navegación: el "rumbo" del viaje. */}
+      <path d="M16 6.5 23.5 24.5 16 20.3 8.5 24.5Z" fill="#fff" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -39,7 +39,7 @@ export function Navbar() {
       <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
         <NavLink to="/" className="flex items-center gap-2 shrink-0">
           <Logo />
-          <span className="font-display text-xl font-extrabold tracking-tight">UTNDrive</span>
+          <span className="font-display text-xl font-extrabold tracking-tight">Rumbo</span>
         </NavLink>
 
         <nav className="flex items-center gap-1 overflow-x-auto">

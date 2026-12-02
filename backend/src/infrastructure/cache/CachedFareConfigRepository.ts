@@ -17,7 +17,7 @@ export class CacheMetrics {
 
   constructor(registry: Registry) {
     this.requests = new Counter({
-      name: 'utndrive_cache_requests_total',
+      name: 'rumbo_cache_requests_total',
       help: 'Lecturas de caché por resultado: hit (estaba), miss (se fue a la base), error (la caché no respondió: se fue a la base)',
       labelNames: ['cache', 'result'] as const,
       registers: [registry]

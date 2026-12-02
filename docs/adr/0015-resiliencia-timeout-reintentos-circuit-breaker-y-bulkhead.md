@@ -145,6 +145,6 @@ caído, lo que le da margen para recuperarse.
 - `backend/tests/unit/resilience.test.ts`: transiciones del breaker (con reloj falso), proporción de fallas, rechazo de
   negocio que no abre, bulkhead que rechaza y que encola, reintentos con espera, timeout que aborta, política completa
   frente a un proveedor de 12 s.
-- Métricas Prometheus: `utndrive_circuit_state{dependency}` (0/1/2), `utndrive_dependency_calls_total{dependency,outcome}`
-  (`success`, `failure`, `timeout`, `short_circuited`, `rejected`), `utndrive_dependency_call_duration_seconds`,
-  `utndrive_dependency_retries_total`.
+- Métricas Prometheus: `rumbo_circuit_state{dependency}` (0/1/2), `rumbo_dependency_calls_total{dependency,outcome}`
+  (`success`, `failure`, `timeout`, `short_circuited`, `rejected`), `rumbo_dependency_call_duration_seconds`,
+  `rumbo_dependency_retries_total`.
