@@ -6,7 +6,9 @@ import type { Coordinates } from '../types';
  * Está disponible en `npm run dev` y, en un build, solo con VITE_DEV_TOOLS=true. Con ella apagada, la app usa
  * siempre el GPS real del navegador.
  *
- * Se guarda en sessionStorage: cada pestaña es un usuario distinto (como la sesión) y sobrevive a una recarga.
+ * Vive solo en memoria de la pestaña (cada pestaña es un usuario distinto): al recargar se vuelve al GPS real. Antes se
+ * guardaba en sessionStorage y CodeQL lo marcaba (js/clear-text-storage-of-sensitive-data: coordenadas en claro); no
+ * hace falta persistirla para probar.
  */
 export const DEV_TOOLS_ENABLED = import.meta.env.DEV || import.meta.env.VITE_DEV_TOOLS === 'true';
 
@@ -21,20 +23,9 @@ interface DevLocationState {
   pickingOnMap: boolean;
 }
 
-const STORAGE_KEY = 'dev.simulatedLocation';
 const listeners = new Set<() => void>();
 
-function load(): SimulatedLocation | null {
-  if (!DEV_TOOLS_ENABLED) return null;
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as SimulatedLocation) : null;
-  } catch {
-    return null;
-  }
-}
-
-let state: DevLocationState = { simulated: load(), pickingOnMap: false };
+let state: DevLocationState = { simulated: null, pickingOnMap: false };
 
 function update(next: Partial<DevLocationState>) {
   state = { ...state, ...next };
@@ -43,12 +34,7 @@ function update(next: Partial<DevLocationState>) {
 
 export const devLocation = {
   setSimulated(simulated: SimulatedLocation | null) {
-    try {
-      if (simulated) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(simulated));
-      else sessionStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Sin almacenamiento (ventana privada, permisos): vale igual hasta recargar.
-    }
+    if (!DEV_TOOLS_ENABLED) return;
     update({ simulated, pickingOnMap: false });
   },
   setPickingOnMap(pickingOnMap: boolean) {
