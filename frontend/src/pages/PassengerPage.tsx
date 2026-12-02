@@ -40,6 +40,20 @@ function loadVehicle(userId: string | undefined): VehicleType | null {
   }
 }
 
+/**
+ * Si el pasajero eligió usar su ubicación (GPS), se recuerda en la pestaña: la próxima vez no se le vuelve a
+ * preguntar. Sin elegir, la app no pide permiso de ubicación: el punto de partida se marca a mano.
+ */
+const gpsStorageKey = (userId: string) => `passenger.gps.${userId}`;
+function loadGpsChoice(userId: string | undefined): boolean {
+  if (!userId) return false;
+  try {
+    return sessionStorage.getItem(gpsStorageKey(userId)) === '1';
+  } catch {
+    return false;
+  }
+}
+
 const pointKey = (c: Coordinates) => `${c.latitude},${c.longitude}`;
 
 /**
@@ -53,7 +67,9 @@ const pointKey = (c: Coordinates) => `${c.latitude},${c.longitude}`;
 export function PassengerPage() {
   const { user } = useAuth();
   const [vehicle, setVehicle] = useState<VehicleType | null>(() => loadVehicle(user?.id));
-  const [originMode, setOriginMode] = useState<OriginMode>('current');
+  // ¿Usa su ubicación (GPS) o marca la partida a mano? Lo elige el pasajero; sin elegir, a mano.
+  const [gpsAllowed, setGpsAllowed] = useState(() => loadGpsChoice(user?.id));
+  const [originMode, setOriginMode] = useState<OriginMode>(() => (loadGpsChoice(user?.id) ? 'current' : 'map'));
   const [mapOrigin, setMapOrigin] = useState<Place | null>(null);
   const [destination, setDestination] = useState<Place | null>(null);
   const [destinationCustom, setDestinationCustom] = useState(false);
@@ -113,7 +129,7 @@ export function PassengerPage() {
   };
 
   // ───────── Punto de partida ─────────
-  const { current, refresh } = useCurrentLocation(!active && vehicle !== null);
+  const { current, refresh } = useCurrentLocation(!active && vehicle !== null && gpsAllowed);
   const gpsLocation = current.status === 'ok' ? current.location : null;
   const gpsInside = gpsLocation !== null && isInServiceArea(gpsLocation);
   const gpsKey = gpsLocation && gpsInside ? pointKey(gpsLocation) : null;
@@ -163,6 +179,42 @@ export function PassengerPage() {
       setDestinationHint(false);
     }
   };
+
+  /** "Usar mi ubicación": desde ahora la partida es la ubicación actual del dispositivo (pide permiso la primera vez). */
+  const chooseMyLocation = () => {
+    setGpsAllowed(true);
+    try {
+      if (user) sessionStorage.setItem(gpsStorageKey(user.id), '1');
+    } catch {
+      // Sin almacenamiento: vale hasta recargar.
+    }
+    setOriginMode('current');
+    setMapNotice(null);
+    if (gpsAllowed && current.status !== 'ok') refresh();
+  };
+
+  // Con la herramienta Dev: elegir una ubicación simulada equivale a "usar mi ubicación"; volver al GPS real sin haber
+  // elegido el GPS deja la partida a mano. (Se ajusta el estado durante el render, cuando cambia la simulación.)
+  const [seenSimulated, setSeenSimulated] = useState(dev.simulated);
+  if (dev.simulated !== seenSimulated) {
+    setSeenSimulated(dev.simulated);
+    if (dev.simulated) setOriginMode('current');
+    else if (!gpsAllowed) setOriginMode('map');
+  }
+
+  // Al terminar un viaje, el pasajero quedó en el destino: ese pasa a ser el punto de partida del próximo, con su
+  // dirección (en un teléfono lo diría el GPS; en la demo el dispositivo no se mueve). Se puede cambiar como siempre.
+  const [arrival, setArrival] = useState<{ rideId: string; place: Place } | null>(null);
+  if (ride?.status === 'COMPLETED' && ride.id !== arrival?.rideId) {
+    const place: Place = { name: ride.destination.address, location: { latitude: ride.destination.latitude, longitude: ride.destination.longitude } };
+    setArrival({ rideId: ride.id, place });
+    setMapOrigin(place);
+    setOriginMode('map');
+    setPicking('destination');
+    setDestination(null);
+    setDestinationCustom(false);
+  }
+  const atArrival = originMode === 'map' && arrival !== null && mapOrigin === arrival.place;
 
   const chooseOriginOnMap = () => {
     setOriginMode('map');
@@ -482,10 +534,7 @@ export function PassengerPage() {
                       label: 'Mi ubicación actual',
                       hint: current.status === 'ok' && gpsInside ? (gpsOrigin?.name ?? undefined) : 'Usa el GPS del dispositivo',
                       icon: <LocateFixed className="w-4 h-4 text-rio-600" />,
-                      onSelect: () => {
-                        setOriginMode('current');
-                        if (current.status !== 'ok') refresh();
-                      }
+                      onSelect: chooseMyLocation
                     }
                   ]}
                   footerActions={[
@@ -495,6 +544,22 @@ export function PassengerPage() {
                 />
                 {originMode === 'current' ? (
                   <CurrentLocationStatus current={current} inside={gpsInside} onRefresh={refresh} onUseMap={chooseOriginOnMap} />
+                ) : !mapOrigin ? (
+                  <div className="space-y-2" data-testid="origin-choice">
+                    <p className="text-xs text-monte-700">¿Desde dónde salís? Usá tu ubicación o marcala a mano (buscala arriba o tocá el mapa).</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="secondary" onClick={chooseMyLocation} className="py-1.5">
+                        <LocateFixed className="w-3.5 h-3.5" /> Usar mi ubicación
+                      </Button>
+                      <Button variant="secondary" onClick={chooseOriginOnMap} className="py-1.5">
+                        <MapIcon className="w-3.5 h-3.5" /> Elegir en el mapa
+                      </Button>
+                    </div>
+                  </div>
+                ) : atArrival ? (
+                  <p className="text-xs text-monte-700 flex items-center gap-1.5">
+                    <Flag className="w-3.5 h-3.5 text-monte-900" /> Es donde terminó tu último viaje. Podés cambiarlo.
+                  </p>
                 ) : (
                   picking === 'origin' && (
                     <p className="text-xs text-monte-700">
