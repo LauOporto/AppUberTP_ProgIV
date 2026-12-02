@@ -1,11 +1,11 @@
-# UTNDrive: plataforma de viajes (TP Final Programación IV, UTN FRRe)
+# RUMBO: plataforma de viajes (TP Final Programación IV, UTN FRRe)
 
 [![CI](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/ci.yml/badge.svg)](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/codeql.yml/badge.svg)](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/codeql.yml)
 
-Plataforma de viajes tipo Uber para toda la Argentina (los datos de prueba están en Resistencia, Chaco): pasajeros que piden viajes en auto o moto, choferes que
-los aceptan desde su panel, seguimiento en tiempo real, cobro con saga, panel de soporte y de administración.
-Comisión de la plataforma de viajes (§6 del enunciado). Backend en Node.js + TypeScript + PostgreSQL, frontend en React.
+Plataforma de viajes tipo Uber para toda la Argentina: pasajeros que piden viajes en auto o moto, choferes que
+los aceptan desde su panel, seguimiento en tiempo real, soporte y administración.
+Plataforma de viajes.
 
 | Pasajera: cotización con el recorrido | Chofer: llega un viaje nuevo |
 |---|---|
@@ -104,11 +104,9 @@ docker compose --profile app up -d       # volver a levantarla (sin --build, si 
 | La pasajera ve su viaje anterior y no puede pedir otro | Cada pasajero tiene un solo viaje activo: terminarlo o cancelarlo ("Cancelar el viaje…"), o entrar con otro pasajero. |
 | La cotización dice "ruta en línea recta" | El servidor público de rutas (OSRM) no respondió a tiempo; la app sigue funcionando con la distancia en línea recta. |
 
-> **Para la evaluación**, el `docker-compose.yml` deja habilitados dos controles de prueba que en un despliegue real
+> El `docker-compose.yml` deja habilitados dos controles de prueba que en un despliegue real
 > irían apagados: los botones de **inyección de fallas** de la pantalla Sistema (`CHAOS_ENABLED`) y el botón **Dev** del
 > frontend, que simula la ubicación del pasajero sin GPS (`VITE_DEV_TOOLS`).
-
-## Dónde está cada punto de la rúbrica
 
 | Punto de la rúbrica | Qué se implementó | Cómo verificarlo | Evidencia en el repo |
 |---|---|---|---|
@@ -145,8 +143,8 @@ docker compose --profile app up -d       # volver a levantarla (sin --build, si 
 
 ## Correrla sin Docker y correr los tests
 
-Secuencia de §2.4 del enunciado, para correr el backend y el frontend con Node en la máquina (con recarga al editar) y
-correr los tests. Requisitos: **Node.js 22**, npm y Docker con Docker Compose (para PostgreSQL, Redis y la pasarela).
+Para correr el backend y el frontend con Node en la máquina (con recarga al editar) y
+correr los tests. Requisitos: Node.js 22, npm y Docker con Docker Compose (para PostgreSQL, Redis y la pasarela).
 
 ```bash
 # 1. Variables de entorno (los valores de ejemplo sirven tal cual para correr en local)
@@ -261,7 +259,6 @@ Más demostraciones de los requisitos comunes: `npm run demo:shutdown` (apagado 
 | [`backend/openapi.yaml`](backend/openapi.yaml) | Especificación OpenAPI 3.0 completa (también en `/docs`, `/openapi.yaml` y `/openapi.json`) |
 | [`docs/demo.http`](docs/demo.http) | Colección de requests de la demo |
 | [`docs/mediciones.md`](docs/mediciones.md) | Informe de medición: tarea pesada (500 choferes) y carrera principal |
-| [`docs/ataque.md`](docs/ataque.md) | Fase de ataque cruzado: superficie publicada, bitácora y respuestas |
 | [`docs/observabilidad.md`](docs/observabilidad.md) | Ver: logs, métricas y `/metrics/prometheus` |
 | [`e2e/README.md`](e2e/README.md) | Ver: tests de punta a punta (Playwright) |
 | [`load/README.md`](load/README.md) | Ver: pruebas de carga (k6) |
@@ -288,7 +285,7 @@ Decisiones de arquitectura (`docs/adr/`):
 | [0015](docs/adr/0015-resiliencia-timeout-reintentos-circuit-breaker-y-bulkhead.md) | Resiliencia: timeout, reintentos limitados, Circuit Breaker y Bulkhead |
 | [0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) | Volvemos a Redis: caché de tarifa, posiciones con TTL y colas (reemplaza parcialmente al 0008) |
 
-## Temas de las presentaciones grupales (Tema 1 del TP)
+## Temas de las presentaciones grupales
 
 En las exposiciones de la cursada se presentaron Docker y Kubernetes, colas de mensajes, caché, y GraphQL/gRPC.
 Implementé tres: **Docker, colas de mensajes y caché**. Los tres funcionan en la app y tienen tests o comandos que los
@@ -300,44 +297,17 @@ demuestran.
 | 2 | **Colas de mensajes: comando vs evento, outbox e inbox** | Antes, finalizar el viaje cobraba en la misma transacción: si fallaba el cobro, el viaje no cerraba. Ahora el módulo de viajes publica mensajes y el de cobros los consume desde su cola, sin acoplarse. | `backend/src/shared/messaging` (contratos y ruteo), `backend/src/infrastructure/messaging` (`PgOutbox`, `PgInbox`, `BullMqMessageBus`) | `tests/integration/outbox.test.ts` (el mensaje se confirma o se deshace con su transacción, y el inbox procesa una sola vez), `tests/integration/redis.test.ts` (BullMQ real: fan-out, reintentos, mensajes muertos). En la app: **Sistema → Últimas entregas** y Actos 1, 6 y 7 de la demo | [ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md) |
 | 3 | **Caché con Redis (TTL e invalidación)** | La tarifa vigente se lee en cada cotización y casi nunca cambia: se guarda en caché (cache-aside, TTL de 60 s, invalidada al crear una versión nueva). La última posición de cada chofer vive en Redis GEO con TTL de 30 s, así un chofer que deja de reportar desaparece solo. Si Redis se cae, se lee de la base y de la grilla en memoria. | `backend/src/infrastructure/cache` (`CachedFareConfigRepository`, `RedisCache`), `backend/src/infrastructure/location/RedisGeoLocationIndex.ts` | `tests/unit/fareCache.test.ts` (hit, miss, TTL, invalidación, caché caída), `tests/integration/redis.test.ts` (GEO ordenado y TTL contra Redis real). En la app: **Sistema → Redis y caché** y Actos 2 y 6 de la demo | [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
 
-Guion de la demostración: [`docs/recuperatorio/demo.md`](docs/recuperatorio/demo.md) (o por consola,
-`npm run demo:recuperatorio --workspace=backend -- --docker`).
+### Reducción por grupo de dos (uno) (§2.1)
 
-## Recuperatorio del parcial (temas 1, 3, 4, 6 y 7)
-
-> La numeración de esta tabla es la de las preguntas del parcial, no la de los temas del TP.
-
-Guion de la demo como una sola historia (los mismos pasos están en la sección 6 de la [guía de pruebas](docs/guia-de-pruebas.md#6-pantalla-sistema-mensajería-saga-de-cobro-y-fallas)):
-[`docs/recuperatorio/demo.md`](docs/recuperatorio/demo.md). Resultados medidos: [`docs/recuperatorio/evidencias.md`](docs/recuperatorio/evidencias.md).
-
-| Tema | Dónde se ve | Prueba |
-|---|---|---|
-| 1 · Monolito modular | `backend/src/modules/payments`, `backend/src/modules/notifications` | `tests/architecture/modules.test.ts` |
-| 3 · Colas, comando vs evento | `backend/src/shared/messaging`, `infrastructure/messaging` (outbox, inbox, BullMQ) | `tests/integration/outbox.test.ts`, `paymentSaga.test.ts` |
-| 4 · Redis y TTL | `infrastructure/cache`, `infrastructure/location/RedisGeoLocationIndex.ts` | `tests/unit/fareCache.test.ts`, `tests/integration/redis.test.ts` |
-| 6 · Saga y laboratorio | `application/sagas/ridePaymentSaga.ts`, pasarela `scripts/payment-sandbox.ts` (contenedor `payment-sandbox`) | `tests/integration/paymentSaga.test.ts`, `tests/unit/ridePaymentSaga.test.ts` |
-| 7 · Resiliencia | `infrastructure/resilience` | `tests/unit/resilience.test.ts`, `load/k6/resilience.js` |
-
-- **Consola de la demo:** pantalla **Sistema** del admin (`/sistema`). Muestra colas, outbox, mensajes muertos,
-  sagas, circuitos, caché e inyección de fallas.
-- **Demo por consola:** `npm run demo:recuperatorio --workspace=backend -- --docker` recorre los 7 actos de la historia.
-
-## Alcance del grupo
-
-### Reducción por grupo de dos (§2.1)
-
-El grupo figura como grupo de dos y se exime de **la política de retención o agregación de las ubicaciones históricas
-(§6.4)**. Justificación: el recorrido de cada viaje se guarda completo en `ride_locations` (solo mientras el chofer tiene
+El grupo figura como grupo de dos (actualmente uno solo) y se exime de **la política de retención o agregación de las ubicaciones históricas**. 
+Justificación: el recorrido de cada viaje se guarda completo en `ride_locations` (solo mientras el chofer tiene
 un viaje activo) y no tiene política de borrado ni de agregación; las posiciones de los choferes sin viaje no se guardan en
 la base (solo la última, en memoria). El resto de §6.4 y §6.5 se cumple.
 
 ## Dependencias
 
 `npm audit` se verifica en CI. El enunciado exige que no haya vulnerabilidades altas ni críticas, o que estén
-justificadas acá (§4.5).
-
-Resultado al 29/11/2026 (`npm audit`, dependencias de producción y de desarrollo): **0 vulnerabilidades**. No queda
-nada que justificar.
+justificadas acá.
 
 La única alta que hubo, [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) en `zod` 3.25 (podía
 agotar la memoria al validar colecciones muy grandes), se cerró migrando a zod 4 (commit `1054364`). Los tests de
