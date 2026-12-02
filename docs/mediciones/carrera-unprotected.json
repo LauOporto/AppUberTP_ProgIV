@@ -1,0 +1,118 @@
+{
+  "measuredAt": "2026-11-29T23:56:04.688Z",
+  "environment": {
+    "node": "v26.12.1",
+    "platform": "Windows_NT 10.0.26300",
+    "cpus": "12th Gen Intel(R) Core(TM) i3-12100",
+    "cores": 8,
+    "database": "uber_db_carga_test"
+  },
+  "settings": {
+    "mode": "unprotected",
+    "contenders": 50,
+    "runs": 3,
+    "durationSeconds": 30,
+    "poolSize": 20
+  },
+  "results": [
+    {
+      "run": 1,
+      "mode": "unprotected",
+      "durationSeconds": 30,
+      "rounds": 886,
+      "accepts": 44300,
+      "acceptsPerSecond": 1711,
+      "latencyMs": {
+        "p50": 12.62,
+        "p95": 26.49,
+        "p99": 34.47,
+        "max": 259.39
+      },
+      "eventLoopLagMs": {
+        "p99": 11.79,
+        "max": 24.23
+      },
+      "memoryMb": {
+        "rssMax": 171.1,
+        "heapUsedMax": 72.2
+      },
+      "consistency": {
+        "roundsWithExactlyOneWinner": 1,
+        "roundsWithMoreThanOneWinner": 885,
+        "totalWinners": 17651,
+        "maxWinnersInARound": 20,
+        "busyDriversWithoutTheRide": 16765,
+        "rejectionsByCode": {
+          "RIDE_NOT_AVAILABLE": 26613,
+          "OFFER_EXPIRED": 36
+        }
+      }
+    },
+    {
+      "run": 2,
+      "mode": "unprotected",
+      "durationSeconds": 30,
+      "rounds": 954,
+      "accepts": 47700,
+      "acceptsPerSecond": 1857,
+      "latencyMs": {
+        "p50": 11.95,
+        "p95": 24.74,
+        "p99": 29.49,
+        "max": 89.59
+      },
+      "eventLoopLagMs": {
+        "p99": 11.76,
+        "max": 23.07
+      },
+      "memoryMb": {
+        "rssMax": 170.8,
+        "heapUsedMax": 68.1
+      },
+      "consistency": {
+        "roundsWithExactlyOneWinner": 0,
+        "roundsWithMoreThanOneWinner": 954,
+        "totalWinners": 19076,
+        "maxWinnersInARound": 20,
+        "busyDriversWithoutTheRide": 18122,
+        "rejectionsByCode": {
+          "OFFER_EXPIRED": 4,
+          "RIDE_NOT_AVAILABLE": 28620
+        }
+      }
+    },
+    {
+      "run": 3,
+      "mode": "unprotected",
+      "durationSeconds": 30,
+      "rounds": 945,
+      "accepts": 47250,
+      "acceptsPerSecond": 1827,
+      "latencyMs": {
+        "p50": 11.99,
+        "p95": 25.13,
+        "p99": 30.64,
+        "max": 70.19
+      },
+      "eventLoopLagMs": {
+        "p99": 11.47,
+        "max": 24.69
+      },
+      "memoryMb": {
+        "rssMax": 155,
+        "heapUsedMax": 40.8
+      },
+      "consistency": {
+        "roundsWithExactlyOneWinner": 0,
+        "roundsWithMoreThanOneWinner": 945,
+        "totalWinners": 18838,
+        "maxWinnersInARound": 20,
+        "busyDriversWithoutTheRide": 17893,
+        "rejectionsByCode": {
+          "OFFER_EXPIRED": 45,
+          "RIDE_NOT_AVAILABLE": 28367
+        }
+      }
+    }
+  ]
+}

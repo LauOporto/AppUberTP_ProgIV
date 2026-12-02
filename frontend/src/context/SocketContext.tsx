@@ -1,67 +1,59 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { io, type Socket } from 'socket.io-client';
 import { useAuth } from './AuthContext';
+import { session } from '../services/session';
+import { apiClient } from '../services/api';
 
-interface SocketContextType {
+/**
+ * Conexión de tiempo real (Socket.IO). El servidor solo AVISA: lo que cambia datos va por la API HTTP.
+ * - Se autentica con el access token en el handshake.
+ * - Si el token venció, se pide uno nuevo con una llamada cualquiera a la API (el interceptor de axios lo renueva)
+ *   y se reintenta.
+ * - Socket.IO reconecta solo; cada pantalla vuelve a suscribirse a su viaje al reconectar (useRideChannel).
+ */
+interface SocketState {
   socket: Socket | null;
-  isConnected: boolean;
+  connected: boolean;
 }
 
-const SocketContext = createContext<SocketContextType>({
-  socket: null,
-  isConnected: false
-});
+const SocketContext = createContext<SocketState>({ socket: null, connected: false });
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
 
-export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { token, isAuthenticated } = useAuth();
-  const [socket, setSocket] = useState<Socket | null>(null);
-  const [isConnected, setIsConnected] = useState<boolean>(false);
+export function SocketProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const [state, setState] = useState<SocketState>({ socket: null, connected: false });
 
   useEffect(() => {
-    if (!isAuthenticated || !token) {
-      if (socket) {
-        socket.disconnect();
-        setSocket(null);
-        setIsConnected(false);
+    if (!user) return;
+    const socket = io(SOCKET_URL, {
+      // Se lee en cada intento de conexión: después de un refresh usa el token nuevo.
+      auth: cb => cb({ token: session.getAccessToken() }),
+      transports: ['websocket']
+    });
+    const update = () => setState({ socket, connected: socket.connected });
+    socket.on('connect', update);
+    socket.on('disconnect', update);
+    socket.on('connect_error', async err => {
+      update();
+      if (/token/i.test(err.message)) {
+        // Fuerza la renovación del access token (si el refresh también venció, la sesión se cierra).
+        await apiClient.get('/auth/me').catch(() => {});
+        socket.connect();
       }
-      return;
-    }
-
-    // Inicializar socket con autenticación en handshake (RT-04)
-    const newSocket = io(SOCKET_URL, {
-      auth: { token },
-      transports: ['websocket', 'polling']
     });
-
-    newSocket.on('connect', () => {
-      setIsConnected(true);
-    });
-
-    newSocket.on('disconnect', () => {
-      setIsConnected(false);
-    });
-
-    newSocket.on('connect_error', (err) => {
-      console.warn('[Socket Connection Error]:', err.message);
-      setIsConnected(false);
-    });
-
-    setSocket(newSocket);
-
+    setState({ socket, connected: false });
     return () => {
-      newSocket.disconnect();
+      socket.removeAllListeners();
+      socket.disconnect();
+      setState({ socket: null, connected: false });
     };
-  }, [isAuthenticated, token]);
+  }, [user]);
 
-  return (
-    <SocketContext.Provider value={{ socket, isConnected }}>
-      {children}
-    </SocketContext.Provider>
-  );
-};
+  return <SocketContext.Provider value={state}>{children}</SocketContext.Provider>;
+}
 
-export const useSocket = () => {
+// eslint-disable-next-line react-refresh/only-export-components
+export function useSocket() {
   return useContext(SocketContext);
-};
+}

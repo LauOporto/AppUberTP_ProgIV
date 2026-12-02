@@ -1,114 +1,87 @@
-import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useSocket } from '../../context/SocketContext';
-import { Car, LogOut, History, Wifi, WifiOff } from 'lucide-react';
 
-export const Navbar: React.FC = () => {
-  const { user, role, logout, isAuthenticated } = useAuth();
-  const { isConnected } = useSocket();
+const ROLE_LABEL = { PASSENGER: 'Pasajero', DRIVER: 'Chofer', OPERATOR: 'Operador', ADMIN: 'Admin' } as const;
+
+function Item({ to, children }: { to: string; children: string }) {
+  return (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        `press whitespace-nowrap px-3 py-1.5 rounded-full text-sm font-semibold ${
+          isActive ? 'bg-white text-monte-900' : 'text-monte-100 hover:bg-white/10 hover:text-white'
+        }`
+      }
+    >
+      {children}
+    </NavLink>
+  );
+}
+
+/** Marca: una "U" que es a la vez un pin de mapa. */
+function Logo() {
+  return (
+    <svg viewBox="0 0 32 32" className="w-8 h-8" aria-hidden>
+      <rect width="32" height="32" rx="10" fill="var(--color-lapacho-600)" />
+      <path d="M10 9v7.5a6 6 0 0 0 12 0V9" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" />
+      <circle cx="16" cy="16.5" r="2.2" fill="#fff" />
+    </svg>
+  );
+}
+
+export function Navbar() {
+  const { user, role, logout } = useAuth();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
-
   return (
-    <header className="bg-slate-900 text-white shadow-md sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        {/* Logo / Brand */}
-        <Link to="/" className="flex items-center gap-2 text-xl font-bold tracking-tight hover:opacity-90">
-          <div className="bg-amber-400 p-1.5 rounded-lg text-slate-900">
-            <Car className="w-6 h-6" />
-          </div>
-          <span>UTN<span className="text-amber-400">Drive</span></span>
-        </Link>
+    <header className="bg-monte-900 text-white sticky top-0 z-[1200]">
+      <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+        <NavLink to="/" className="flex items-center gap-2 shrink-0">
+          <Logo />
+          <span className="font-display text-xl font-extrabold tracking-tight">UTNDrive</span>
+        </NavLink>
 
-        {/* Status & Navigation */}
-        <div className="flex items-center gap-4">
-          {/* WebSocket Live Indicator */}
-          <div
-            className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium ${
-              isConnected ? 'bg-emerald-950 text-emerald-300 border border-emerald-700' : 'bg-rose-950 text-rose-300 border border-rose-700'
-            }`}
-            title={isConnected ? 'Conectado a WebSockets en tiempo real' : 'Desconectado del servidor de eventos'}
-          >
-            {isConnected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{isConnected ? 'En Línea' : 'Sin Conexión'}</span>
-          </div>
+        <nav className="flex items-center gap-1 overflow-x-auto">
+          {role === 'PASSENGER' && <Item to="/pasajero">Pedir viaje</Item>}
+          {role === 'DRIVER' && <Item to="/chofer">Panel chofer</Item>}
+          {(role === 'OPERATOR' || role === 'ADMIN') && <Item to="/operador">Viajes en curso</Item>}
+          {role === 'ADMIN' && <Item to="/admin">Admin</Item>}
+          {role === 'ADMIN' && <Item to="/sistema">Sistema</Item>}
+          {(role === 'PASSENGER' || role === 'DRIVER') && <Item to="/historial">Historial</Item>}
+          <Item to="/estado">Estado</Item>
+        </nav>
 
-          {isAuthenticated && user ? (
-            <div className="flex items-center gap-3">
-              {/* Role-specific Nav Links */}
-              {role === 'PASSENGER' && (
-                <>
-                  <Link
-                    to="/passenger/request"
-                    className="text-sm font-medium hover:text-amber-400 transition"
-                  >
-                    Pedir Viaje
-                  </Link>
-                  <Link
-                    to="/passenger/history"
-                    className="flex items-center gap-1 text-sm font-medium hover:text-amber-400 transition"
-                  >
-                    <History className="w-4 h-4" />
-                    <span className="hidden sm:inline">Historial</span>
-                  </Link>
-                </>
-              )}
-
-              {role === 'DRIVER' && (
-                <>
-                  <Link
-                    to="/driver/dashboard"
-                    className="text-sm font-medium hover:text-amber-400 transition"
-                  >
-                    Panel Conductor
-                  </Link>
-                  <Link
-                    to="/driver/active-trip"
-                    className="text-sm font-medium hover:text-amber-400 transition"
-                  >
-                    Viaje Actual
-                  </Link>
-                </>
-              )}
-
-              {/* User badge */}
-              <div className="flex items-center gap-2 pl-3 border-l border-slate-700">
-                <div className="flex flex-col text-right">
-                  <span className="text-sm font-semibold leading-tight">{user.name}</span>
-                  <span className="text-xs text-amber-400 font-medium">{role === 'DRIVER' ? '🚗 Conductor' : '👤 Pasajero'}</span>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 transition"
-                  title="Cerrar sesión"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
+        {user ? (
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden sm:flex flex-col text-right leading-tight">
+              <span className="text-sm font-semibold">{user.name}</span>
+              <span className="text-xs text-lapacho-200">{ROLE_LABEL[user.role] ?? user.role}</span>
             </div>
-          ) : (
-            <div className="flex items-center gap-3">
-              <Link
-                to="/login"
-                className="text-sm font-medium hover:text-amber-400 transition"
-              >
-                Iniciar Sesión
-              </Link>
-              <Link
-                to="/register/passenger"
-                className="bg-amber-400 text-slate-900 font-medium text-sm px-3.5 py-1.5 rounded-lg hover:bg-amber-300 transition"
-              >
-                Registrarse
-              </Link>
-            </div>
-          )}
-        </div>
+            <span
+              className="hidden sm:grid w-9 h-9 place-items-center rounded-full bg-monte-700 font-display font-bold"
+              aria-hidden
+            >
+              {user.name.charAt(0).toUpperCase()}
+            </span>
+            <button
+              onClick={() => {
+                logout();
+                navigate('/login');
+              }}
+              className="press p-2 rounded-full text-monte-100 hover:bg-white/10 hover:text-white"
+              title="Cerrar sesión"
+              aria-label="Cerrar sesión"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <NavLink to="/login" className="press text-sm font-semibold bg-white text-monte-900 rounded-full px-3.5 py-1.5 shrink-0">
+            Ingresar
+          </NavLink>
+        )}
       </div>
     </header>
   );
-};
+}

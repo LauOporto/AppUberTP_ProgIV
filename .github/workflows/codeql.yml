@@ -1,0 +1,47 @@
+# SAST con CodeQL (Tema 4): análisis de flujo de datos del código JavaScript/TypeScript (backend, frontend, e2e).
+# Busca, por ejemplo, entradas del usuario que llegan sin sanitizar a SQL, a comandos del sistema o al HTML.
+# Los hallazgos aparecen en la pestaña Security → Code scanning del repositorio.
+name: CodeQL
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  schedule:
+    # Semanal (lunes 06:00 UTC): las consultas de CodeQL se actualizan y pueden encontrar algo nuevo en código viejo.
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: CodeQL · javascript-typescript
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      # Necesario para publicar los resultados en Code scanning.
+      security-events: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Inicializar CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+          # JS/TS no se compila para analizarse.
+          build-mode: none
+          # Además de las consultas por defecto, las de seguridad ampliadas.
+          queries: security-extended
+      - name: Analizar
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: '/language:javascript-typescript'

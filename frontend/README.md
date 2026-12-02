@@ -1,32 +1,49 @@
-# React + TypeScript + Vite
+# Frontend de prueba (React + Vite)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Interfaz mínima para **probar y mostrar el backend** (el enunciado la permite para la demo, §1.4; no suma nota).
+No tiene lógica de negocio ni valida permisos: todo lo decide el backend. Los errores que muestra son los
+`problem+json` del backend, con su `code` y `requestId`.
 
-Currently, two official plugins are available:
+## Levantarlo
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm run setup          # desde la raíz, una vez: migraciones + usuarios de prueba
+npm run dev            # backend (3000) + frontend (5173)
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Abrir http://localhost:5173. Vite reenvía `/api`, `/health`, `/ready` e `/info` al backend. El tiempo real
+(Socket.IO) se conecta directo a `http://localhost:3000` (`VITE_SOCKET_URL`).
+
+## Probar un viaje completo
+
+La sesión se guarda en `sessionStorage`: **cada pestaña tiene su propia sesión**. Usuarios de `npm run seed`,
+todos con contraseña `Demo1234!`.
+
+1. Pestaña A → **Chofer 1** → queda disponible y reportando ubicación.
+2. Pestaña B → **Pasajera 1** → Cotizar → **Pedir viaje**.
+3. En la pestaña A aparece la **oferta en vivo** con cuenta regresiva → Aceptar → Voy en camino → Iniciar → Finalizar.
+   La pestaña B ve cada cambio y la posición del chofer en tiempo real. Al final: tarifa final (contra la estimada)
+   y cobro simulado.
+
+## Qué más se puede mostrar
+
+| Caso | Cómo |
+|---|---|
+| Oferta que vence y pasa al siguiente (§6.8) | Dos choferes conectados cerca del origen. El más cercano no responde (o cierra la pestaña): a los 20 s la oferta vence en el servidor y le llega al otro. |
+| Sin choferes disponibles | Pedir un viaje sin choferes conectados: a los 60 s pasa a `NO_DRIVERS_AVAILABLE`. |
+| Cancelación por soporte | **Operador** → Viajes en curso → elegir un viaje → cancelar (el motivo es obligatorio). |
+| Habilitar choferes | Registrar un chofer nuevo (queda pendiente y no puede conectarse) → **Admin** → Habilitar. |
+| Nueva tarifa | **Admin** → cambiar valores → se crea una versión nueva; los viajes ya cotizados conservan la suya. |
+| Reglas del backend | Pedir un segundo viaje (409), coordenadas fuera de rango con "Otra" (400 con el campo). |
+| Estado | `/health`, `/ready` (pestaña "Estado"). |
+
+## Tiempo real y reconexión
+
+Cada pantalla se suscribe a su viaje (`ride:subscribe`) y recibe el estado completo en la respuesta. Si se corta la
+conexión, Socket.IO reconecta solo y la pantalla vuelve a suscribirse: recupera el estado actual aunque se hayan
+perdido eventos. Además hay un respaldo por polling cada 10–15 s en las listas (ofertas, panel del operador).
+
+## Limitaciones
+
+- Sin mapa: los lugares son una lista fija de puntos de Resistencia.
+- Los tokens se guardan en `sessionStorage` (vulnerable a XSS; aceptable para una interfaz de prueba).

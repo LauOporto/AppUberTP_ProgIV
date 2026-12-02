@@ -1,67 +1,28 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response } from 'express';
 import { container } from '../../infrastructure/di/container.js';
 
-export class AuthController {
-  public async registerPassenger(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const result = await container.authService.registerPassenger(req.body);
-      res.status(201).json({
-        success: true,
-        data: result
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+/**
+ * Sin try/catch: con Express 5, si un handler async rechaza su promesa, el error va solo al errorHandler
+ * (Bloque 4). Es el único mecanismo del proyecto; no mezclar con wrappers ni try/catch + next().
+ */
+export const authController = {
+  async registerPassenger(req: Request, res: Response): Promise<void> {
+    res.status(201).json({ success: true, data: await container.authService.registerPassenger(req.body) });
+  },
 
-  public async registerDriver(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const result = await container.authService.registerDriver(req.body);
-      res.status(201).json({
-        success: true,
-        data: result
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+  async registerDriver(req: Request, res: Response): Promise<void> {
+    res.status(201).json({ success: true, data: await container.authService.registerDriver(req.body) });
+  },
 
-  public async login(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const result = await container.authService.login(req.body);
-      res.status(200).json({
-        success: true,
-        data: result
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+  async login(req: Request, res: Response): Promise<void> {
+    res.status(200).json({ success: true, data: await container.authService.login(req.body) });
+  },
 
-  public async refreshToken(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const tokens = await container.authService.refreshToken(req.body);
-      res.status(200).json({
-        success: true,
-        data: tokens
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+  async refreshToken(req: Request, res: Response): Promise<void> {
+    res.status(200).json({ success: true, data: await container.authService.refresh(req.body) });
+  },
 
-  public async getProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const userId = req.user!.userId;
-      const profile = await container.authService.getProfile(userId);
-      res.status(200).json({
-        success: true,
-        data: profile
-      });
-    } catch (error) {
-      next(error);
-    }
+  async getProfile(req: Request, res: Response): Promise<void> {
+    res.status(200).json({ success: true, data: await container.authService.profile(req.user!.userId) });
   }
-}
-
-export const authController = new AuthController();
+};

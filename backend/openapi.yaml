@@ -1,403 +1,1987 @@
-openapi: 3.1.0
+openapi: 3.0.3
 info:
-  title: API Uber-like Programación IV (UTN FRRe)
-  description: >
-    Especificación de la API REST para el Trabajo Práctico Integrador de Programación IV.
-    Soporta operaciones de autenticación JWT (access y refresh tokens), gestión de viajes
-    para pasajeros y conductores, chat en tiempo real y observabilidad.
+  title: Plataforma de viajes — API (TP Final Programación IV, UTN FRRe)
   version: 1.0.0
-  contact:
-    name: Cátedra Programación IV - TUP 2026
-    email: tup@frre.utn.edu.ar
+  description: |
+    API REST y canal en tiempo real de la plataforma de viajes: pasajeros piden viajes, el sistema se los ofrece
+    a choferes cercanos con un tiempo límite, el primero que acepta lo toma y el viaje avanza por estados hasta
+    finalizar con la tarifa calculada en el servidor y un cobro simulado.
+
+    Resumen de reglas en `docs/api.md`. Modelo de dominio y máquina de estados en `docs/modelo.md`.
+
+    ## Convenciones
+
+    - **Base:** la API de negocio vive bajo `/api/v1`. Los endpoints de operación (`/health`, `/ready`, `/info`,
+      `/metrics`) están en la raíz, fuera del límite de tasa global.
+    - **Autenticación:** `Authorization: Bearer <accessToken>` (JWT de acceso, vence según `JWT_ACCESS_EXPIRES_IN`,
+      15 min por defecto). Se renueva con `POST /api/v1/auth/refresh`.
+    - **Autorización:** primero por rol (lista en cada endpoint) y después por recurso, en el servicio. Un viaje que
+      no es tuyo responde **404 `RIDE_NOT_FOUND`**, igual que uno que no existe.
+    - **Respuestas exitosas:** `{ "success": true, "data": ... }` (el historial agrega `total`, `page`, `limit` y
+      `totalPages` al mismo nivel que `data`).
+    - **Errores:** siempre RFC 7807 (`application/json`) con el esquema `Problem`. Nunca incluyen stack trace ni
+      mensajes de la base. El `requestId` del error es el mismo de la línea de log del servidor.
+    - **Validación estricta:** cuerpo, parámetros de ruta y query se validan con esquema. Todo campo no declarado
+      es un **400 `VALIDATION_ERROR`** con `invalidParams` (`reason: "campo no permitido"`); por eso los esquemas de
+      entrada son `additionalProperties: false`. Una ruta sin cuerpo declarado rechaza cualquier cuerpo, y una
+      sin query declarada rechaza cualquier parámetro de query. El JSON admite hasta 10 KB (más → 413).
+    - **Montos** en centavos enteros, **distancias** en metros, **duraciones** en segundos, fechas ISO 8601 UTC.
+    - **Correlación:** cada respuesta trae `X-Request-Id`. Si el cliente manda uno válido
+      (8–128 caracteres `[A-Za-z0-9._:-]`) se respeta; si no, se genera un UUID.
+
+    ## Idempotencia (`Idempotency-Key`)
+
+    Valor único por intención, 8 a 128 caracteres `[A-Za-z0-9_-]`.
+
+    | Endpoint | Encabezado |
+    |---|---|
+    | `POST /api/v1/rides` | obligatorio |
+    | `POST /api/v1/rides/{rideId}/accept` | obligatorio |
+    | `POST /api/v1/rides/{rideId}/complete` | obligatorio |
+    | `POST /api/v1/admin/fare-config` | obligatorio |
+    | `POST /api/v1/auth/register/passenger` y `/register/driver` | opcional |
+
+    - Falta en un endpoint obligatorio → **400 `IDEMPOTENCY_KEY_REQUIRED`**.
+    - Misma clave y mismo cuerpo → se devuelve **la misma respuesta guardada** (mismo status y cuerpo) con
+      `Idempotency-Replayed: true`, sin volver a ejecutar nada.
+    - Misma clave con otro cuerpo → **422 `IDEMPOTENCY_KEY_REUSED`**.
+    - Misma clave mientras la primera todavía se está procesando → **409 `IDEMPOTENCY_REQUEST_IN_PROGRESS`**.
+    - Las respuestas 5xx no se guardan (se puede reintentar con la misma clave). Las claves vencen a las 24 h.
+
+    ## Límites de tasa (429)
+
+    | Límite | Alcance | Código |
+    |---|---|---|
+    | Global de `/api` | por IP, `RATE_LIMIT_MAX` (100) cada `RATE_LIMIT_WINDOW_MS` (15 min). No cuenta `/api/v1/driver/location` | `RATE_LIMIT_EXCEEDED` |
+    | Autenticación (`register/*`, `login`, `refresh`) | por IP, `AUTH_RATE_LIMIT_MAX` (20) por ventana | `AUTH_RATE_LIMIT_EXCEEDED` |
+    | Ubicación del chofer | por chofer, `LOCATION_RATE_LIMIT_PER_MINUTE` (60/min) | `USER_RATE_LIMIT_EXCEEDED` |
+    | Cotizar y pedir viaje | por usuario, `RIDE_RATE_LIMIT_PER_MINUTE` (30/min cada uno) | `USER_RATE_LIMIT_EXCEEDED` |
+
+    Todas las respuestas limitadas llevan `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` y, en el
+    429, `Retry-After`.
+
+    ## Tiempo real (Socket.IO)
+
+    Canal **solo servidor → cliente** en la misma URL base (`http://localhost:3000`, ruta por defecto
+    `/socket.io`). Todo lo que modifica estado entra por HTTP.
+
+    **Handshake:** `io(URL, { auth: { token: "<accessToken>" } })`. Sin token, con un token de más de 4096
+    caracteres, inválido o vencido, la conexión se rechaza (`connect_error` con mensaje `Autenticación requerida` o
+    `Token inválido o vencido`). Al conectarse, cada usuario entra a su sala personal; operadores y
+    administradores entran además a la sala de soporte.
+
+    | Evento | Dirección | Contenido | Quién lo recibe |
+    |---|---|---|---|
+    | `ride:subscribe` | cliente → servidor, con ack | `{ rideId }` (UUID) | — |
+    | `ride:unsubscribe` | cliente → servidor | `{ rideId }` | — |
+    | `ride:updated` | servidor → cliente | `RideView` completo | sala del viaje, pasajero, chofer asignado y soporte |
+    | `ride:driver_location` | servidor → cliente | `{ rideId, latitude, longitude, recordedAt }` | sala del viaje, pasajero y chofer de ESE viaje |
+    | `offer:new` | servidor → cliente | `OfferView` | el chofer al que se le ofrece |
+    | `offer:closed` | servidor → cliente | `{ offerId, rideId, reason }` con `reason` = `EXPIRED`, `TAKEN` o `RIDE_CANCELLED` | el chofer de esa oferta |
+
+    **`ride:subscribe`** aplica la misma regla que `GET /api/v1/rides/{rideId}`: pasajero dueño, chofer asignado,
+    operador o admin. Si puede, lo une a la sala del viaje y responde en el ack
+    `{ ok: true, data: { ride: RideView, driverLocation: TrackPoint | null } }`. Si no, `{ ok: false, error: { code,
+    message } }` con `VALIDATION_ERROR` (rideId no es UUID) o `RIDE_NOT_FOUND` (no existe o no es suyo).
+
+    **Reconexión:** Socket.IO reintenta solo. Al reconectar, el cliente vuelve a emitir `ride:subscribe` y recibe el
+    **estado completo actual** en el ack: los eventos perdidos mientras estuvo desconectado no se reenvían ni hacen
+    falta, porque el estado de verdad está en la base y se manda entero (nunca deltas). Si el token venció, el
+    reintento falla con `connect_error`: el cliente renueva el token con `/auth/refresh` y reconecta con el nuevo
+    `auth.token`. Los eventos se emiten siempre **después** del commit de la transacción.
+
+    ## Otros recursos
+
+    `/docs` (esta referencia interactiva), `/openapi.yaml` y `/openapi.json` (esta especificación).
+  license:
+    name: Uso académico
 servers:
-  - url: http://localhost:3000/api/v1
-    description: Servidor de Desarrollo Local
+  - url: http://localhost:3000
+    description: Desarrollo local (`npm run dev`)
+tags:
+  - name: Operación
+    description: Salud, disponibilidad, información y métricas del proceso. Fuera de `/api`, sin límite de tasa global.
+  - name: Autenticación
+  - name: Viajes
+  - name: Chofer
+  - name: Operador
+  - name: Administración
+  - name: Sistema
+    description: Panel de la demo del recuperatorio (solo ADMIN). No hace falta para operar la plataforma.
+
 paths:
-  /auth/register/passenger:
-    post:
-      summary: Registro de Pasajero (REQ-01)
-      tags: [Autenticación]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegisterPassengerRequest'
-      responses:
-        '201':
-          description: Pasajero registrado exitosamente
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthSuccessResponse'
-        '400':
-          $ref: '#/components/responses/ValidationError'
-        '409':
-          $ref: '#/components/responses/ConflictError'
-
-  /auth/register/driver:
-    post:
-      summary: Registro de Conductor (REQ-01)
-      tags: [Autenticación]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegisterDriverRequest'
-      responses:
-        '201':
-          description: Conductor registrado exitosamente
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthSuccessResponse'
-        '400':
-          $ref: '#/components/responses/ValidationError'
-        '409':
-          $ref: '#/components/responses/ConflictError'
-
-  /auth/login:
-    post:
-      summary: Iniciar Sesión (REQ-01, RT-04)
-      tags: [Autenticación]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LoginRequest'
-      responses:
-        '200':
-          description: Login exitoso, entrega de access y refresh token
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthSuccessResponse'
-        '401':
-          $ref: '#/components/responses/UnauthorizedError'
-
-  /auth/refresh:
-    post:
-      summary: Renovación de Token JWT (RT-04)
-      tags: [Autenticación]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshTokenRequest'
-      responses:
-        '200':
-          description: Tokens renovados
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TokensResponse'
-        '401':
-          $ref: '#/components/responses/UnauthorizedError'
-
-  /auth/me:
-    get:
-      summary: Perfil del usuario autenticado (REQ-01)
-      tags: [Autenticación]
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: Perfil de usuario
-        '401':
-          $ref: '#/components/responses/UnauthorizedError'
-
-  /rides/estimate:
-    post:
-      summary: Estimar tarifa y distancia de un viaje
-      tags: [Viajes]
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EstimateFareRequest'
-      responses:
-        '200':
-          description: Estimación de tarifa calculada
-
-  /rides:
-    post:
-      summary: Solicitar un viaje como Pasajero (REQ-03)
-      tags: [Viajes]
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateRideRequest'
-      responses:
-        '201':
-          description: Viaje solicitado con éxito
-        '409':
-          $ref: '#/components/responses/ConflictError'
-
-  /rides/pending:
-    get:
-      summary: Listar viajes solicitados pendientes de conductor (REQ-04)
-      tags: [Viajes]
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: Lista de viajes disponibles
-
-  /rides/active:
-    get:
-      summary: Obtener viaje activo en curso del usuario
-      tags: [Viajes]
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: Viaje activo o null
-
-  /rides/history:
-    get:
-      summary: Historial de viajes paginado (RNF-06, RT-01)
-      tags: [Viajes]
-      security:
-        - BearerAuth: []
-      parameters:
-        - in: query
-          name: page
-          schema:
-            type: integer
-            default: 1
-        - in: query
-          name: limit
-          schema:
-            type: integer
-            default: 10
-      responses:
-        '200':
-          description: Historial paginado
-
-  /rides/{rideId}/accept:
-    post:
-      summary: Conductor acepta un viaje
-      tags: [Viajes]
-      security:
-        - BearerAuth: []
-      parameters:
-        - in: path
-          name: rideId
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Viaje asignado y aceptado
-
+  # ───────────────────────────── Operación ─────────────────────────────
   /health:
     get:
-      summary: Health check y diagnóstico del sistema (RT-10)
-      tags: [Observabilidad]
+      tags: [Operación]
+      summary: Liveness — el proceso está vivo
+      description: No consulta ninguna dependencia. Si la base se cae, sigue respondiendo 200.
+      operationId: getHealth
+      security: []
       responses:
         '200':
-          description: Estado de salud de los servicios y proveedores
-
+          description: Proceso vivo.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+  /ready:
+    get:
+      tags: [Operación]
+      summary: Readiness — puede atender pedidos (base conectada y migraciones aplicadas)
+      operationId: getReady
+      security: []
+      responses:
+        '200':
+          description: Listo para atender.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+              example:
+                status: READY
+                timestamp: '2026-11-26T12:00:00.000Z'
+                checks: { database: { status: UP, durationMs: 3 } }
+        '503':
+          description: No listo (base caída, migraciones pendientes o apagándose). El motivo detallado va al log, no a la respuesta.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+              example:
+                status: NOT_READY
+                timestamp: '2026-11-26T12:00:00.000Z'
+                reason: SHUTTING_DOWN
+                checks: {}
   /info:
     get:
-      summary: Metadatos y versiones de la API
-      tags: [Observabilidad]
+      tags: [Operación]
+      summary: Información de la API y enlaces a la documentación
+      operationId: getInfo
+      security: []
       responses:
         '200':
-          description: Información técnica del servicio
+          description: Información estática.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Info' }
+  /metrics:
+    get:
+      tags: [Operación]
+      summary: Métricas del proceso (lag del event loop, utilización, memoria, pedidos/s)
+      description: |
+        Ventana de medición actual. Acceso: si `METRICS_TOKEN` está definido hace falta
+        `Authorization: Bearer <METRICS_TOKEN>`; si no, solo desde la propia máquina (loopback).
+        Cualquier otro pedido recibe 404 (no se confirma que el endpoint exista).
+      operationId: getMetrics
+      security:
+        - {}
+        - metricsToken: []
+      responses:
+        '200':
+          description: Instantánea de la ventana actual.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RuntimeSnapshot' }
+        '404':
+          $ref: '#/components/responses/MetricsHidden'
+  /metrics/reset:
+    post:
+      tags: [Operación]
+      summary: Cierra la ventana de medición actual y empieza una nueva
+      description: Mismo control de acceso que `GET /metrics`. Lo usa `npm run bench` al inicio de cada corrida.
+      operationId: resetMetrics
+      security:
+        - {}
+        - metricsToken: []
+      responses:
+        '200':
+          description: Ventana reiniciada; devuelve los números de la ventana que se cerró.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reset: { type: boolean, enum: [true] }
+                  previousWindow: { $ref: '#/components/schemas/RuntimeSnapshot' }
+        '404':
+          $ref: '#/components/responses/MetricsHidden'
+  /metrics/prometheus:
+    get:
+      tags: [Operación]
+      summary: Métricas en formato de exposición de Prometheus
+      description: Formato de texto de Prometheus. Qué métricas expone y cómo se protege, en `docs/observabilidad.md`.
+      operationId: getPrometheusMetrics
+      security:
+        - {}
+        - metricsToken: []
+      responses:
+        '200':
+          description: Métricas en texto plano.
+          content:
+            text/plain:
+              schema: { type: string }
+
+  # ───────────────────────────── Autenticación ─────────────────────────────
+  /api/v1/auth/register/passenger:
+    post:
+      tags: [Autenticación]
+      summary: Registrar un pasajero
+      description: Crea el usuario con rol `PASSENGER` y devuelve sus tokens. Contraseña guardada con bcrypt (`BCRYPT_COST`, 12 por defecto).
+      operationId: registerPassenger
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterPassengerRequest' }
+            example: { name: Ana Pérez, email: ana@example.com, password: UnaClave123!, phone: '+54 362 4000000' }
+      responses:
+        '201':
+          description: Pasajero registrado.
+          headers:
+            Idempotency-Replayed: { $ref: '#/components/headers/Idempotency-Replayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResultResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: '`EMAIL_ALREADY_REGISTERED` o `IDEMPOTENCY_REQUEST_IN_PROGRESS`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/auth/register/driver:
+    post:
+      tags: [Autenticación]
+      summary: Registrar un chofer (queda PENDING hasta que un admin lo habilite)
+      operationId: registerDriver
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterDriverRequest' }
+            example:
+              name: Juan Gómez
+              email: juan@example.com
+              password: UnaClave123!
+              phone: '+54 362 4111111'
+              vehicleModel: Toyota Etios
+              vehiclePlate: AB123CD
+              vehicleColor: Blanco
+              licenseNumber: LIC-12345
+      responses:
+        '201':
+          description: Chofer registrado (`approvalStatus` = `PENDING`).
+          headers:
+            Idempotency-Replayed: { $ref: '#/components/headers/Idempotency-Replayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResultResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: '`EMAIL_ALREADY_REGISTERED`, `VEHICLE_PLATE_ALREADY_REGISTERED` o `IDEMPOTENCY_REQUEST_IN_PROGRESS`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/auth/login:
+    post:
+      tags: [Autenticación]
+      summary: Iniciar sesión
+      description: |
+        Responde lo mismo (401 `INVALID_CREDENTIALS`) si el email no existe o si la contraseña está mal, y en los dos
+        casos compara un hash bcrypt, para no revelar qué emails están registrados.
+      operationId: login
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            example: { email: pasajero1@demo.local, password: Demo1234! }
+      responses:
+        '200':
+          description: Credenciales válidas.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResultResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: '`INVALID_CREDENTIALS`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '403':
+          description: '`USER_BLOCKED`: la cuenta está bloqueada.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/auth/refresh:
+    post:
+      tags: [Autenticación]
+      summary: Renovar los tokens con el refresh token
+      description: Vuelve a leer el usuario, así un bloqueo o cambio de rol se refleja en el token nuevo.
+      operationId: refreshToken
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: Tokens nuevos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: '#/components/schemas/Tokens' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: '`INVALID_CREDENTIALS`: refresh token inválido, vencido o de un usuario que ya no existe.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '403':
+          description: '`USER_BLOCKED`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/auth/me:
+    get:
+      tags: [Autenticación]
+      summary: Perfil del usuario autenticado
+      description: 'Roles: todos.'
+      operationId: getProfile
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Perfil (nunca incluye el hash de la contraseña).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: '#/components/schemas/UserProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`USER_NOT_FOUND`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ───────────────────────────── Viajes ─────────────────────────────
+  /api/v1/rides/estimate:
+    post:
+      tags: [Viajes]
+      summary: Cotizar un viaje (precio y tiempo estimados, antes de confirmar)
+      description: |
+        Rol: `PASSENGER`. La tarifa se calcula en el servidor con la versión de tarifa vigente y la misma función que la
+        tarifa final. Distancia del recorrido por calles (OSRM, ADR 0009; línea recta si el servidor de rutas no responde o
+        con `ROUTING_PROVIDER=straight-line`); duración según `averageSpeedKmh` de la tarifa. Devuelve el trazado en `route`. Informa además cuántos
+        choferes hay cerca del origen. Límite por usuario: `RIDE_RATE_LIMIT_PER_MINUTE`.
+      operationId: estimateRide
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EstimateRequest' }
+            example:
+              originLocation: { latitude: -27.4514, longitude: -58.9866 }
+              destinationLocation: { latitude: -27.4606, longitude: -58.9839 }
+      responses:
+        '200':
+          description: Cotización.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: '#/components/schemas/Quote' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '422':
+          description: '`OUT_OF_SERVICE_AREA` (origen o destino fuera de `SERVICE_AREA_BBOX`), `DISTANCE_EXCEEDED` (supera `maxDistanceMeters` de la tarifa) o `INVALID_FARE_INPUT`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/FareConfigMissing' }
+  /api/v1/routes:
+    get:
+      tags: [Viajes]
+      summary: Recorrido por calles entre dos puntos (para el mapa)
+      description: |
+        Roles: `PASSENGER`, `DRIVER`. Devuelve el recorrido en auto entre dos puntos, calculado con OSRM (ADR 0009). Si
+        el servidor de rutas no responde, la línea recta. Solo sirve para dibujar: los precios salen siempre de
+        `/rides/estimate` y `/rides`. Límite por usuario: `RIDE_RATE_LIMIT_PER_MINUTE`.
+      operationId: planRoute
+      parameters:
+        - { name: fromLat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: fromLng, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: toLat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: toLng, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Recorrido.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: '#/components/schemas/PlannedRoute' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/places/search:
+    get:
+      tags: [Viajes]
+      summary: Buscar direcciones y lugares (para elegir origen o destino)
+      description: |
+        Rol: `PASSENGER`. Sugerencias dentro de la zona de servicio (`SERVICE_AREA_BBOX`), de Photon / OpenStreetMap
+        (ADR 0011). Si el buscador externo no responde, o con `PLACES_SEARCH_PROVIDER=none`, devuelve una lista vacía.
+        Límite por usuario: el doble de `RIDE_RATE_LIMIT_PER_MINUTE`.
+      operationId: searchPlaces
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 3, maxLength: 100 } }
+        - { name: lat, in: query, required: false, description: Con lng, prioriza lo cercano., schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: lng, in: query, required: false, schema: { type: number, minimum: -180, maximum: 180 } }
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Sugerencias (puede ser una lista vacía).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, detail, location]
+                      properties:
+                        name: { type: string }
+                        detail: { type: string, nullable: true }
+                        location: { $ref: '#/components/schemas/Coordinates' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/places/recent:
+    get:
+      tags: [Viajes]
+      summary: Destinos recientes del pasajero
+      description: 'Rol: `PASSENGER`. Los últimos 5 destinos distintos (por dirección) del pasajero del token.'
+      operationId: recentPlaces
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Destinos recientes, del más nuevo al más viejo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { type: array, items: { $ref: '#/components/schemas/Place' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/rides:
+    post:
+      tags: [Viajes]
+      summary: Pedir un viaje
+      description: |
+        Rol: `PASSENGER`. **`Idempotency-Key` obligatorio.** El pasajero sale del token y la tarifa estimada se
+        recalcula en el servidor: el cuerpo no acepta precio, pasajero ni estado (un campo así es 400). El viaje queda
+        `REQUESTED` y se ofrece de inmediato al candidato más cercano (evento `offer:new`). Un pasajero tiene como
+        máximo un viaje activo (índice único `rides_one_active_per_passenger`). Límite por usuario:
+        `RIDE_RATE_LIMIT_PER_MINUTE`.
+      operationId: requestRide
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateRideRequest' }
+            example:
+              originAddress: UTN FRRe, French 414
+              originLocation: { latitude: -27.4514, longitude: -58.9866 }
+              destinationAddress: Plaza 25 de Mayo
+              destinationLocation: { latitude: -27.4606, longitude: -58.9839 }
+      responses:
+        '201':
+          description: Viaje creado (`REQUESTED`).
+          headers:
+            Idempotency-Replayed: { $ref: '#/components/headers/Idempotency-Replayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RideResponse' }
+        '400': { $ref: '#/components/responses/BadRequestIdempotent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '409':
+          description: '`PASSENGER_HAS_ACTIVE_RIDE` o `IDEMPOTENCY_REQUEST_IN_PROGRESS`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422':
+          description: '`OUT_OF_SERVICE_AREA`, `DISTANCE_EXCEEDED`, `INVALID_FARE_INPUT` o `IDEMPOTENCY_KEY_REUSED`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/FareConfigMissing' }
+  /api/v1/rides/active:
+    get:
+      tags: [Viajes]
+      summary: Viaje activo del usuario (o null)
+      description: 'Roles: `PASSENGER`, `DRIVER`. Para el chofer, activo es `ASSIGNED`, `DRIVER_EN_ROUTE` o `IN_PROGRESS`; para el pasajero también `REQUESTED`.'
+      operationId: getActiveRide
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: 'Viaje activo o `data: null`.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    allOf: [{ $ref: '#/components/schemas/RideView' }]
+                    nullable: true
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/rides/history:
+    get:
+      tags: [Viajes]
+      summary: Historial de viajes del usuario, paginado
+      description: 'Roles: `PASSENGER` (sus viajes pedidos), `DRIVER` (los viajes que atendió). Más recientes primero.'
+      operationId: getRideHistory
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Página del historial.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RidePageResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/rides/{rideId}:
+    get:
+      tags: [Viajes]
+      summary: Ver un viaje
+      description: |
+        Roles: todos, con autorización por recurso. Lo ven el pasajero dueño, el chofer **asignado**, el operador y el
+        admin. Para cualquier otro (incluido un chofer que solo tiene una oferta pendiente) responde 404
+        `RIDE_NOT_FOUND`, igual que si no existiera.
+      operationId: getRide
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: El viaje.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RideResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/RideNotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/rides/{rideId}/tracking:
+    get:
+      tags: [Viajes]
+      summary: Seguimiento — estado y última posición del chofer
+      description: |
+        Misma autorización que `GET /rides/{rideId}`: solo el pasajero de ESE viaje, su chofer asignado, operador y
+        admin. Cualquier otro recibe 404 (no se expone la ubicación a terceros, §6.4). `driverLocation` es la última
+        posición registrada del recorrido y solo se informa en `ASSIGNED`, `DRIVER_EN_ROUTE` e `IN_PROGRESS`; en otro
+        estado es `null`.
+      operationId: getRideTracking
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Estado y posición.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: '#/components/schemas/Tracking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/RideNotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/rides/{rideId}/receipt:
+    get:
+      tags: [Viajes]
+      summary: Comprobante del viaje (módulo de notificaciones)
+      description: |
+        Misma autorización por recurso que `GET /rides/{rideId}` (pasajero dueño, chofer asignado, operador y admin;
+        cualquier otro recibe 404). El comprobante lo emite el módulo de notificaciones cuando tiene el recorrido
+        (`RideCompleted`) y el cobro confirmado (`PaymentCaptured`); mientras tanto responde 404 con
+        "El comprobante todavía no se emitió (el cobro está pendiente)". Al emitirse, el pasajero recibe el evento de
+        tiempo real `receipt:issued` (ADR 0012-0014).
+      operationId: getRideReceipt
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Comprobante emitido.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: '#/components/schemas/Receipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`RIDE_NOT_FOUND` (el viaje no existe o no es tuyo) o `NOT_FOUND` (el comprobante todavía no se emitió).'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/rides/{rideId}/accept:
+    post:
+      tags: [Viajes]
+      summary: Aceptar la oferta de un viaje (problema central §6.3)
+      description: |
+        Rol: `DRIVER`. **`Idempotency-Key` obligatorio.** Sin cuerpo: el chofer sale del token. Bloquea en orden
+        viaje → chofer → oferta (ADR 0004). Exige chofer habilitado y disponible, viaje `REQUESTED` y una oferta
+        `PENDING` para este chofer que no haya vencido según el reloj del servidor. Con 50 aceptaciones simultáneas,
+        exactamente una gana y las demás reciben 409 `RIDE_NOT_AVAILABLE`. Al ganar se cierran las demás ofertas
+        (`offer:closed` con `TAKEN`) y se emite `ride:updated`.
+      operationId: acceptRide
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Viaje asignado a este chofer (`ASSIGNED`); el chofer queda `BUSY`.
+          headers:
+            Idempotency-Replayed: { $ref: '#/components/headers/Idempotency-Replayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RideResponse' }
+        '400': { $ref: '#/components/responses/BadRequestIdempotent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`FORBIDDEN` (no es chofer) o `DRIVER_NOT_APPROVED`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '404':
+          description: '`RIDE_NOT_FOUND` o `DRIVER_NOT_FOUND`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '409':
+          description: |
+            `RIDE_NOT_AVAILABLE` (ya lo tomó otro o no está `REQUESTED`), `DRIVER_NOT_AVAILABLE` (no está `AVAILABLE`,
+            p. ej. ya tiene un viaje activo), `OFFER_EXPIRED`, `CONCURRENT_UPDATE_CONFLICT` (se agotaron los reintentos
+            ante un interbloqueo) o `IDEMPOTENCY_REQUEST_IN_PROGRESS`.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/rides/{rideId}/reject:
+    post:
+      tags: [Viajes]
+      summary: Rechazar la oferta de un viaje
+      description: |
+        Rol: `DRIVER`. Sin cuerpo. Marca la oferta `REJECTED` y, si era la última pendiente, el viaje se ofrece de
+        inmediato al siguiente candidato (sin esperar el vencimiento).
+      operationId: rejectRide
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Oferta rechazada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: object
+                    required: [rideId, status]
+                    properties:
+                      rideId: { type: string, format: uuid }
+                      status: { type: string, enum: [REJECTED] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`FORBIDDEN` (no es chofer).'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '409':
+          description: '`OFFER_EXPIRED` (venció o ya estaba cerrada) o `CONCURRENT_UPDATE_CONFLICT`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/rides/{rideId}/en-route:
+    post:
+      tags: [Viajes]
+      summary: El chofer asignado sale hacia el origen (ASSIGNED → DRIVER_EN_ROUTE)
+      operationId: rideEnRoute
+      description: 'Rol: `DRIVER` asignado. Sin cuerpo. Otro chofer recibe 404.'
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/RideOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404': { $ref: '#/components/responses/RideNotFound' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/rides/{rideId}/start:
+    post:
+      tags: [Viajes]
+      summary: Pasajero a bordo (DRIVER_EN_ROUTE → IN_PROGRESS)
+      operationId: rideStart
+      description: 'Rol: `DRIVER` asignado. Sin cuerpo. Otro chofer recibe 404.'
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/RideOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404': { $ref: '#/components/responses/RideNotFound' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/rides/{rideId}/complete:
+    post:
+      tags: [Viajes]
+      summary: Finalizar el viaje (IN_PROGRESS → COMPLETED), con tarifa final y cobro simulado
+      description: |
+        Rol: `DRIVER` asignado. **`Idempotency-Key` obligatorio.** Sin cuerpo. Calcula la tarifa final con la MISMA
+        función y la MISMA versión de tarifa que la estimación; cambian los insumos: distancia del recorrido registrado
+        (si hay al menos dos puntos; si no, la estimada, con tope en `maxDistanceMeters`) y duración real entre inicio y
+        fin. Registra el cobro simulado (`CAPTURED` o `FAILED`, uno por viaje por `UNIQUE(payments.ride_id)`) y libera
+        al chofer. Repetir con la misma clave devuelve la misma respuesta con `Idempotency-Replayed: true`.
+      operationId: rideComplete
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Viaje finalizado.
+          headers:
+            Idempotency-Replayed: { $ref: '#/components/headers/Idempotency-Replayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RideResponse' }
+        '400': { $ref: '#/components/responses/BadRequestIdempotent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404': { $ref: '#/components/responses/RideNotFound' }
+        '409':
+          description: '`INVALID_RIDE_TRANSITION` (p. ej. finalizar un viaje que no empezó), `CONCURRENT_UPDATE_CONFLICT` o `IDEMPOTENCY_REQUEST_IN_PROGRESS`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/FareConfigMissing' }
+  /api/v1/rides/{rideId}/cancel:
+    post:
+      tags: [Viajes]
+      summary: Cancelar un viaje
+      description: |
+        Roles: `PASSENGER` dueño, `DRIVER` asignado u `OPERATOR` (el `ADMIN` no cancela por esta ruta). El estado final
+        depende de quién cancela: `CANCELLED_BY_PASSENGER`, `CANCELLED_BY_DRIVER` o `CANCELLED_BY_OPERATOR`
+        (`CANCELLED_BY_SYSTEM` lo pone solo la saga de cobro). Si el pago estaba autorizado, la saga libera la retención.
+        El **operador tiene que indicar `reason`** (400 si falta); para pasajero y chofer es opcional. Con el pasajero a
+        bordo (`IN_PROGRESS`) solo el operador puede cancelar. Si había chofer, vuelve a `AVAILABLE`; las ofertas
+        pendientes se cierran (`offer:closed` con `RIDE_CANCELLED`).
+      operationId: cancelRide
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelRideRequest' }
+            example: { reason: El pasajero reportó un incidente }
+      responses:
+        '200': { $ref: '#/components/responses/RideOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404': { $ref: '#/components/responses/RideNotFound' }
+        '409':
+          description: '`INVALID_RIDE_TRANSITION` (viaje terminado, o el pasajero intenta cancelar en curso) o `CONCURRENT_UPDATE_CONFLICT`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ───────────────────────────── Chofer ─────────────────────────────
+  /api/v1/driver/me:
+    get:
+      tags: [Chofer]
+      summary: Perfil de chofer del usuario autenticado
+      description: 'Rol: `DRIVER`.'
+      operationId: getDriverMe
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Perfil, vehículo, habilitación y disponibilidad.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: '#/components/schemas/DriverSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404':
+          description: '`DRIVER_NOT_FOUND`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/driver/offers:
+    get:
+      tags: [Chofer]
+      summary: Ofertas pendientes y vigentes del chofer
+      description: 'Rol: `DRIVER`. Sirve para recuperar las ofertas si se perdió el evento `offer:new` (p. ej. al reconectar).'
+      operationId: getDriverOffers
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Ofertas `PENDING` que todavía no vencieron, de la más vieja a la más nueva.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/OfferView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/driver/online:
+    post:
+      tags: [Chofer]
+      summary: Declararse disponible o no disponible
+      description: |
+        Rol: `DRIVER`. `isOnline` tiene que ser un booleano JSON (el texto `"false"` es 400). Solo un chofer `APPROVED`
+        puede ponerse disponible. Con un viaje activo (`BUSY`) no puede desconectarse; pedir `true` estando `BUSY`
+        devuelve `BUSY` sin cambios.
+      operationId: setDriverOnline
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ToggleOnlineRequest' }
+            example: { isOnline: true }
+      responses:
+        '200':
+          description: Disponibilidad resultante.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: object
+                    required: [availability]
+                    properties:
+                      availability: { $ref: '#/components/schemas/DriverAvailability' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`FORBIDDEN` (no es chofer) o `DRIVER_NOT_APPROVED`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '404':
+          description: '`DRIVER_NOT_FOUND`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '409':
+          description: '`DRIVER_HAS_ACTIVE_RIDE` (intenta desconectarse con un viaje en curso) o `CONCURRENT_UPDATE_CONFLICT`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/driver/location:
+    post:
+      tags: [Chofer]
+      summary: Reportar la ubicación actual (cada 2 a 5 s mientras está disponible)
+      description: |
+        Rol: `DRIVER`. El chofer sale del token (mandar un id en el cuerpo es 400). Guarda la última posición en el
+        índice en memoria (ADR 0005). Si el chofer tiene un viaje activo, además agrega el punto al recorrido
+        (`ride_locations`) y emite `ride:driver_location` al pasajero de ese viaje. Límite **por chofer**
+        (`LOCATION_RATE_LIMIT_PER_MINUTE`, 60/min); no cuenta para el límite global por IP.
+      operationId: reportDriverLocation
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Coordinates' }
+            example: { latitude: -27.4520, longitude: -58.9870 }
+      responses:
+        '200':
+          description: Ubicación registrada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: object
+                    required: [recorded, activeRideId]
+                    properties:
+                      recorded: { type: boolean, enum: [true] }
+                      activeRideId: { type: string, format: uuid, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404':
+          description: '`DRIVER_NOT_FOUND`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '409':
+          description: '`DRIVER_NOT_AVAILABLE`: el chofer está `OFFLINE` (tiene que declararse disponible antes).'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ───────────────────────────── Operador ─────────────────────────────
+  /api/v1/operator/rides:
+    get:
+      tags: [Operador]
+      summary: Panel del operador — viajes en curso y búsqueda
+      description: |
+        Roles: `OPERATOR`, `ADMIN`. Sin `q` lista los viajes en curso (`REQUESTED`, `ASSIGNED`, `DRIVER_EN_ROUTE`,
+        `IN_PROGRESS`), los más recientes primero. `q` busca por nombre o email del pasajero o del chofer, o por
+        dirección; `status` filtra por estado. Los valores van siempre como parámetros de la consulta SQL: una carga de
+        inyección se trata como texto a buscar.
+      operationId: listOperatorRides
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Texto a buscar (nombre/email de pasajero o chofer, o dirección).
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/RideStatus' }
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Viajes que cumplen el filtro.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/RideView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ───────────────────────────── Administración ─────────────────────────────
+  /api/v1/admin/drivers:
+    get:
+      tags: [Administración]
+      summary: Listar choferes (opcionalmente por estado de habilitación)
+      description: 'Rol: `ADMIN`.'
+      operationId: listDrivers
+      parameters:
+        - name: approvalStatus
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/DriverApprovalStatus' }
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Choferes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/DriverSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/admin/drivers/{userId}/approval:
+    patch:
+      tags: [Administración]
+      summary: Habilitar, dejar pendiente o suspender a un chofer
+      description: 'Rol: `ADMIN`.'
+      operationId: setDriverApproval
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DriverApprovalRequest' }
+            example: { approvalStatus: APPROVED }
+      responses:
+        '200':
+          description: Chofer actualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  data: { $ref: '#/components/schemas/DriverSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404':
+          description: '`DRIVER_NOT_FOUND`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/admin/fare-config:
+    get:
+      tags: [Administración]
+      summary: Tarifa vigente
+      description: 'Rol: `ADMIN`. Una tarifa activa por tipo de vehículo; sin `vehicleType`, la del auto.'
+      operationId: getFareConfig
+      parameters:
+        - { name: vehicleType, in: query, required: false, schema: { $ref: '#/components/schemas/VehicleType' } }
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Versión activa de la tarifa.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FareConfigResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/FareConfigMissing' }
+    post:
+      tags: [Administración]
+      summary: Publicar una versión nueva de la tarifa
+      description: |
+        Rol: `ADMIN`. **`Idempotency-Key` obligatorio.** Nunca se edita una tarifa: se crea una versión nueva y se
+        activa (como máximo una activa POR TIPO DE VEHÍCULO, índice `fare_config_single_active_per_type`). Los viajes ya cotizados conservan la suya.
+      operationId: setFareConfig
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyRequired'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FareConfigRequest' }
+            example:
+              baseCents: 120000
+              perKmCents: 35000
+              perMinuteCents: 8000
+              minimumFareCents: 200000
+              maxDistanceMeters: 100000
+              averageSpeedKmh: 30
+      responses:
+        '201':
+          description: Versión nueva, ya activa.
+          headers:
+            Idempotency-Replayed: { $ref: '#/components/headers/Idempotency-Replayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FareConfigResponse' }
+        '400': { $ref: '#/components/responses/BadRequestIdempotent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '409':
+          description: '`IDEMPOTENCY_REQUEST_IN_PROGRESS`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '422': { $ref: '#/components/responses/IdempotencyKeyReused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/admin/system:
+    get:
+      tags: [Sistema]
+      summary: Estado del sistema (panel de la demo del recuperatorio)
+      description: |
+        Rol: `ADMIN`. Estado en vivo de lo que implementan los temas del recuperatorio: colas por consumidor, outbox,
+        mensajes muertos y últimas entregas (ADR 0014); Circuit Breakers, Bulkheads y fallas inyectadas (ADR 0015);
+        caché y Redis (ADR 0016); pasarela y cobros recientes; sagas recientes (ADR 0013); tablero de actividad. Si una
+        dependencia no responde, su sección trae `{ error }` en lugar de fallar todo el pedido.
+      operationId: getSystemOverview
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/admin/system/rides/{rideId}:
+    get:
+      tags: [Sistema]
+      summary: Línea de tiempo de un viaje en todos los módulos
+      description: 'Rol: `ADMIN`. Pasos de la saga, mensajes del outbox (con `causationId`), entregas por consumidor, cobro y comprobante.'
+      operationId: getSystemRideTimeline
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404':
+          description: '`RIDE_NOT_FOUND`: no hay mensajes para ese viaje.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  /api/v1/admin/system/chaos:
+    post:
+      tags: [Sistema]
+      summary: Inyectar una falla en una dependencia
+      description: 'Rol: `ADMIN`. Solo con `CHAOS_ENABLED` (por defecto, fuera de producción). La falla se aplica dentro de la llamada protegida: el timeout, el breaker y las métricas la ven como real. `delayMs: 0` y `failRate: 0` la quitan.'
+      operationId: setChaos
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target]
+              properties:
+                target: { type: string, enum: [routing, places, payments, redis, notifications] }
+                delayMs: { type: integer, minimum: 0, maximum: 20000, default: 0 }
+                failRate: { type: number, minimum: 0, maximum: 1, default: 0 }
+            example: { target: routing, delayMs: 12000, failRate: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+    delete:
+      tags: [Sistema]
+      summary: Quitar todas las fallas inyectadas
+      description: 'Rol: `ADMIN`.'
+      operationId: clearChaos
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/admin/system/resilience/protection:
+    post:
+      tags: [Sistema]
+      summary: Activar o desactivar las protecciones de resiliencia
+      description: 'Rol: `ADMIN`. `{ enabled }`. Desactivadas, las llamadas a dependencias van sin timeout, reintentos, breaker ni bulkhead: existe solo para comparar en la demo.'
+      operationId: setResilienceProtection
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnabledFlag' }
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/admin/system/resilience/reset:
+    post:
+      tags: [Sistema]
+      summary: Cerrar todos los circuitos
+      description: 'Rol: `ADMIN`.'
+      operationId: resetCircuits
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/admin/system/payments/decline:
+    post:
+      tags: [Sistema]
+      summary: Hacer que la pasarela rechace las autorizaciones
+      description: 'Rol: `ADMIN`. `{ enabled }`. Simula "tarjeta rechazada" (402) para demostrar la compensación de la saga.'
+      operationId: setPaymentDeclineMode
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnabledFlag' }
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+  /api/v1/admin/system/dead-letters/{consumer}/{jobId}/retry:
+    post:
+      tags: [Sistema]
+      summary: Reintentar un mensaje muerto
+      description: 'Rol: `ADMIN`. Vuelve a encolar un mensaje que agotó sus reintentos.'
+      operationId: retryDeadLetter
+      parameters:
+        - { name: consumer, in: path, required: true, schema: { type: string, enum: [payments, rides, saga, receipts, activity] } }
+        - { name: jobId, in: path, required: true, schema: { type: string, pattern: '^[\w-]+$', maxLength: 200 } }
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '404':
+          description: 'El mensaje no está en la cola de mensajes muertos.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  /api/v1/admin/system/sagas/{rideId}/retry-capture:
+    post:
+      tags: [Sistema]
+      summary: Reintentar un cobro en CAPTURE_FAILED
+      description: 'Rol: `ADMIN` (soporte). Vuelve a pedir la captura con la MISMA clave de idempotencia: nunca cobra dos veces.'
+      operationId: retrySagaCapture
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200': { $ref: '#/components/responses/SystemOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ForbiddenRole' }
+        '409':
+          description: '`INVALID_RIDE_TRANSITION`: el cobro de ese viaje no está pendiente de reintento.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
 
 components:
   securitySchemes:
-    BearerAuth:
+    bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: Access token obtenido en `/api/v1/auth/login`, `/register/*` o `/refresh`.
+    metricsToken:
+      type: http
+      scheme: bearer
+      description: '`METRICS_TOKEN` del servidor. Sin esa variable, las métricas solo se leen desde loopback.'
 
-  schemas:
-    RegisterPassengerRequest:
-      type: object
-      required: [name, email, password]
-      properties:
-        name:
-          type: string
-          example: Carlos Gomez
-        email:
-          type: string
-          example: pasajero@utn.edu.ar
-        password:
-          type: string
-          example: Password123!
-        phone:
-          type: string
-          example: "+54 362 4001122"
+  parameters:
+    RideId:
+      name: rideId
+      in: path
+      required: true
+      description: UUID del viaje. Un valor que no es UUID es 400 antes de buscar nada.
+      schema: { type: string, format: uuid }
+    IdempotencyKeyRequired:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Valor único por intención. Ver "Idempotencia" en la descripción general.
+      schema: { type: string, minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9_-]{8,128}$' }
+      example: demo-pedir-viaje-0001
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Opcional. Si se manda, aplica la misma semántica que en los endpoints obligatorios.
+      schema: { type: string, minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9_-]{8,128}$' }
+    XRequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: Identificador de correlación propio. Si no cumple el formato, se reemplaza por un UUID nuevo (no es error).
+      schema: { type: string, pattern: '^[A-Za-z0-9._:-]{8,128}$' }
 
-    RegisterDriverRequest:
-      type: object
-      required: [name, email, password, phone, vehicleModel, vehiclePlate, vehicleColor, licenseNumber]
-      properties:
-        name:
-          type: string
-          example: Laura Mendez
-        email:
-          type: string
-          example: conductor@utn.edu.ar
-        password:
-          type: string
-          example: Password123!
-        phone:
-          type: string
-          example: "+54 362 4998877"
-        vehicleModel:
-          type: string
-          example: Toyota Corolla
-        vehiclePlate:
-          type: string
-          example: AF 123 CD
-        vehicleColor:
-          type: string
-          example: Gris Plata
-        licenseNumber:
-          type: string
-          example: B1-99887766
-
-    LoginRequest:
-      type: object
-      required: [email, password]
-      properties:
-        email:
-          type: string
-          example: pasajero@utn.edu.ar
-        password:
-          type: string
-          example: Password123!
-
-    RefreshTokenRequest:
-      type: object
-      required: [refreshToken]
-      properties:
-        refreshToken:
-          type: string
-
-    Coordinates:
-      type: object
-      required: [latitude, longitude]
-      properties:
-        latitude:
-          type: number
-          example: -27.4514
-        longitude:
-          type: number
-          example: -58.9866
-
-    EstimateFareRequest:
-      type: object
-      required: [originLocation, destinationLocation]
-      properties:
-        originLocation:
-          $ref: '#/components/schemas/Coordinates'
-        destinationLocation:
-          $ref: '#/components/schemas/Coordinates'
-
-    CreateRideRequest:
-      type: object
-      required: [originAddress, originLocation, destinationAddress, destinationLocation]
-      properties:
-        originAddress:
-          type: string
-          example: "Av. French 414, Resistencia"
-        originLocation:
-          $ref: '#/components/schemas/Coordinates'
-        destinationAddress:
-          type: string
-          example: "Plaza 25 de Mayo, Resistencia"
-        destinationLocation:
-          $ref: '#/components/schemas/Coordinates'
-
-    TokensResponse:
-      type: object
-      properties:
-        accessToken:
-          type: string
-        refreshToken:
-          type: string
-        expiresIn:
-          type: string
-
-    AuthSuccessResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
-          example: true
-        data:
-          type: object
-          properties:
-            user:
-              type: object
-            tokens:
-              $ref: '#/components/schemas/TokensResponse'
-
-    ProblemDetails:
-      type: object
-      required: [type, title, status, detail, instance, code, timestamp]
-      properties:
-        type:
-          type: string
-          example: "https://api.uber-tpi.utn.edu.ar/errors/unauthorized"
-        title:
-          type: string
-          example: "Unauthorized"
-        status:
-          type: integer
-          example: 401
-        detail:
-          type: string
-          example: "Credenciales inválidas"
-        instance:
-          type: string
-          example: "/api/v1/auth/login"
-        code:
-          type: string
-          example: "UNAUTHORIZED"
-        timestamp:
-          type: string
-          example: "2026-10-28T14:30:00.000Z"
-        invalidParams:
-          type: array
-          items:
-            type: object
-            properties:
-              name:
-                type: string
-              reason:
-                type: string
+  headers:
+    X-Request-Id:
+      description: Identificador de correlación del pedido; el mismo que el `requestId` de los errores y de los logs.
+      schema: { type: string }
+    Idempotency-Replayed:
+      description: '`true` cuando la respuesta es la guardada de un pedido anterior con la misma `Idempotency-Key`.'
+      schema: { type: string, enum: ['true'] }
+    RateLimit-Limit:
+      description: Pedidos permitidos en la ventana.
+      schema: { type: integer }
+    RateLimit-Remaining:
+      description: Pedidos que quedan en la ventana.
+      schema: { type: integer }
+    RateLimit-Reset:
+      description: Segundos hasta que se reinicia la ventana.
+      schema: { type: integer }
+    Retry-After:
+      description: Segundos a esperar antes de reintentar.
+      schema: { type: integer }
 
   responses:
-    ValidationError:
-      description: Error de validación en la petición (RFC 7807)
+    SystemOk:
+      description: Estado actual (estructura libre, ver docs/api.md).
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ProblemDetails'
-    UnauthorizedError:
-      description: No autenticado o credenciales incorrectas
+            type: object
+            required: [success, data]
+            properties:
+              success: { type: boolean, enum: [true] }
+              data: { type: object, additionalProperties: true }
+    BadRequest:
+      description: |
+        Entrada inválida. `VALIDATION_ERROR` (con `invalidParams`: campo no declarado, tipo, rango o formato),
+        `MALFORMED_JSON` (el cuerpo no es JSON), `REQUEST_ABORTED` o `BAD_REQUEST`.
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://api.uber-tpi.utn.edu.ar/errors/validation-error
+            title: Validation
+            status: 400
+            detail: Datos de la petición inválidos
+            instance: /api/v1/rides
+            code: VALIDATION_ERROR
+            timestamp: '2026-11-26T12:00:00.000Z'
+            requestId: 4b0f7a52-2a3c-4f4e-9d0b-0f5f6f0c9a11
+            invalidParams:
+              - { name: body.estimatedFareCents, reason: campo no permitido }
+    BadRequestIdempotent:
+      description: |
+        Entrada inválida (ver `BadRequest`) o **`IDEMPOTENCY_KEY_REQUIRED`**: falta el encabezado `Idempotency-Key`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: '`UNAUTHORIZED`: falta `Authorization: Bearer`, o el token es inválido o venció.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ForbiddenRole:
+      description: '`FORBIDDEN`: el rol del token no está entre los permitidos para este endpoint.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RideNotFound:
+      description: '`RIDE_NOT_FOUND`: el viaje no existe **o no es tuyo** (misma respuesta en los dos casos).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    InvalidTransition:
+      description: |
+        `INVALID_RIDE_TRANSITION`: la máquina de estados no tiene esa transición desde el estado actual (p. ej. de
+        `ASSIGNED` no se pasa directo a `IN_PROGRESS`). También `CONCURRENT_UPDATE_CONFLICT`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    IdempotencyKeyReused:
+      description: '`IDEMPOTENCY_KEY_REUSED`: la misma `Idempotency-Key` ya se usó con otro cuerpo.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PayloadTooLarge:
+      description: '`PAYLOAD_TOO_LARGE`: el cuerpo supera los 10 KB.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    FareConfigMissing:
+      description: '`FARE_CONFIG_MISSING`: no hay tarifa activa (falta `npm run seed`). El servicio no puede cotizar.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: |
+        Límite de tasa superado: `RATE_LIMIT_EXCEEDED` (global por IP), `AUTH_RATE_LIMIT_EXCEEDED` (autenticación por
+        IP) o `USER_RATE_LIMIT_EXCEEDED` (por usuario en ubicación, cotización y pedido de viaje).
+      headers:
+        RateLimit-Limit: { $ref: '#/components/headers/RateLimit-Limit' }
+        RateLimit-Remaining: { $ref: '#/components/headers/RateLimit-Remaining' }
+        RateLimit-Reset: { $ref: '#/components/headers/RateLimit-Reset' }
+        Retry-After: { $ref: '#/components/headers/Retry-After' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://api.uber-tpi.utn.edu.ar/errors/auth-rate-limit-exceeded
+            title: Too Many Auth Requests
+            status: 429
+            detail: Demasiados intentos de autenticación. Esperá antes de volver a intentar.
+            instance: /api/v1/auth/login
+            code: AUTH_RATE_LIMIT_EXCEEDED
+            timestamp: '2026-11-26T12:00:00.000Z'
+            requestId: 0d6b1c55-6a0e-4a43-8f4b-6c1d1d2a7e10
+    InternalError:
+      description: '`INTERNAL_SERVER_ERROR`: mensaje genérico; el detalle y el stack quedan solo en el log, con el mismo `requestId`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    MetricsHidden:
+      description: |
+        Pedido sin acceso a métricas. Responde un 404 corto (`{ status, title, code: "ROUTE_NOT_FOUND" }`) para no
+        confirmar que el endpoint existe.
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ProblemDetails'
-    ConflictError:
-      description: Conflicto con el recurso actual
+            type: object
+            properties:
+              status: { type: integer, enum: [404] }
+              title: { type: string }
+              code: { type: string, enum: [ROUTE_NOT_FOUND] }
+    RideOk:
+      description: Viaje actualizado.
       content:
         application/json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetails'
+          schema: { $ref: '#/components/schemas/RideResponse' }
+
+  schemas:
+    # ── Errores ──
+    Problem:
+      type: object
+      description: Formato único de error (RFC 7807). `code` es el que el cliente usa para decidir; `detail` es para personas.
+      required: [type, title, status, detail, instance, code, timestamp]
+      properties:
+        type: { type: string, format: uri, example: 'https://api.uber-tpi.utn.edu.ar/errors/ride-not-available' }
+        title: { type: string, example: Domain Rule Violation }
+        status: { type: integer, example: 409 }
+        detail: { type: string, example: El viaje ya no está disponible }
+        instance: { type: string, description: Ruta del pedido, example: /api/v1/rides/0b0e.../accept }
+        code: { type: string, description: 'Código estable (ver docs/api.md).', example: RIDE_NOT_AVAILABLE }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, description: Igual al encabezado `X-Request-Id` y al de la línea de log. }
+        invalidParams:
+          type: array
+          description: Solo en `VALIDATION_ERROR`. Un renglón por problema; `name` es `body.`, `query.` o `params.` + ruta del campo.
+          items: { $ref: '#/components/schemas/InvalidParam' }
+    InvalidParam:
+      type: object
+      required: [name, reason]
+      properties:
+        name: { type: string, example: body.originLocation.latitude }
+        reason: { type: string, example: Number must be less than or equal to 90 }
+
+    # ── Comunes ──
+    Coordinates:
+      type: object
+      additionalProperties: false
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+    Place:
+      type: object
+      required: [address, latitude, longitude]
+      properties:
+        address: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+    RideStatus:
+      type: string
+      description: 'Ver la máquina de estados en docs/modelo.md.'
+      enum:
+        - REQUESTED
+        - ASSIGNED
+        - DRIVER_EN_ROUTE
+        - IN_PROGRESS
+        - COMPLETED
+        - CANCELLED_BY_PASSENGER
+        - CANCELLED_BY_DRIVER
+        - CANCELLED_BY_OPERATOR
+        - CANCELLED_BY_SYSTEM
+        - NO_DRIVERS_AVAILABLE
+    UserRole:
+      type: string
+      enum: [PASSENGER, DRIVER, OPERATOR, ADMIN]
+    RidePaymentStatus:
+      type: string
+      description: |
+        Estado del cobro según la saga (ADR 0013). `AUTHORIZING`: se retiene el estimado y todavía no se busca chofer.
+        `AUTHORIZED`: retenido. `AUTHORIZATION_FAILED`: rechazado o pasarela caída (el viaje queda `CANCELLED_BY_SYSTEM`).
+        `CAPTURE_PENDING`: el viaje terminó y se está cobrando. `CAPTURED`: cobrado. `CAPTURE_FAILED`: en revisión, nunca
+        "pagado". `VOIDED`: retención liberada.
+      enum: [AUTHORIZING, AUTHORIZED, AUTHORIZATION_FAILED, CAPTURE_PENDING, CAPTURED, CAPTURE_FAILED, VOIDED]
+    Receipt:
+      type: object
+      required: [rideId, number, passengerId, amountCents, paymentReference, issuedAt]
+      properties:
+        rideId: { type: string, format: uuid }
+        number: { type: integer, description: Número correlativo del comprobante }
+        passengerId: { type: string, format: uuid }
+        originAddress: { type: string, nullable: true }
+        destinationAddress: { type: string, nullable: true }
+        distanceMeters: { type: integer, nullable: true }
+        durationSeconds: { type: integer, nullable: true }
+        amountCents: { type: integer, nullable: true, description: Importe COBRADO (puede diferir del estimado) }
+        paymentReference: { type: string, nullable: true }
+        issuedAt: { type: string, format: date-time, nullable: true }
+        notifiedAt: { type: string, format: date-time, nullable: true }
+    EnabledFlag:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    DriverApprovalStatus:
+      type: string
+      enum: [PENDING, APPROVED, SUSPENDED]
+    DriverAvailability:
+      type: string
+      description: '`OFFLINE` no recibe ofertas · `AVAILABLE` puede recibir y aceptar · `BUSY` tiene un viaje activo.'
+      enum: [OFFLINE, AVAILABLE, BUSY]
+
+    # ── Autenticación ──
+    RegisterPassengerRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 254, description: 'Se normaliza (sin espacios, minúsculas).' }
+        password: { type: string, minLength: 8, description: '8 caracteres como mínimo y 72 bytes UTF-8 como máximo (límite de bcrypt).' }
+        phone: { type: string, pattern: '^\+?[0-9 ()-]{6,30}$' }
+    RegisterDriverRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password, phone, vehicleModel, vehiclePlate, vehicleColor, licenseNumber]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, description: Máximo 72 bytes UTF-8. }
+        phone: { type: string, pattern: '^\+?[0-9 ()-]{6,30}$' }
+        vehicleType: { allOf: [{ $ref: '#/components/schemas/VehicleType' }], default: CAR, description: Define qué viajes le llegan (ADR 0010). }
+        vehicleModel: { type: string, minLength: 2, maxLength: 60 }
+        vehiclePlate: { type: string, minLength: 4, maxLength: 10, pattern: '^[A-Za-z0-9 -]+$' }
+        vehicleColor: { type: string, minLength: 3, maxLength: 30 }
+        licenseNumber: { type: string, minLength: 5, maxLength: 30 }
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, description: Máximo 72 bytes UTF-8. }
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string, minLength: 1, maxLength: 2048 }
+    Tokens:
+      type: object
+      required: [accessToken, refreshToken, expiresIn]
+      properties:
+        accessToken: { type: string, description: 'JWT de acceso (claims `sub`, `email`, `role`).' }
+        refreshToken: { type: string, description: 'JWT de refresco, firmado con otro secreto.' }
+        expiresIn: { type: string, description: 'Vigencia del access token (`JWT_ACCESS_EXPIRES_IN`).', example: 15m }
+    UserProfile:
+      type: object
+      required: [id, email, role, name, phone, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+        name: { type: string }
+        phone: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    AuthResultResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [user, tokens]
+          properties:
+            user: { $ref: '#/components/schemas/UserProfile' }
+            tokens: { $ref: '#/components/schemas/Tokens' }
+
+    # ── Viajes ──
+    EstimateRequest:
+      type: object
+      additionalProperties: false
+      required: [originLocation, destinationLocation]
+      properties:
+        originLocation: { $ref: '#/components/schemas/Coordinates' }
+        destinationLocation: { $ref: '#/components/schemas/Coordinates' }
+        vehicleType: { allOf: [{ $ref: '#/components/schemas/VehicleType' }], default: CAR, description: Cada tipo cotiza con su tarifa. }
+    CreateRideRequest:
+      type: object
+      additionalProperties: false
+      required: [originAddress, originLocation, destinationAddress, destinationLocation]
+      properties:
+        originAddress: { type: string, minLength: 3, maxLength: 200 }
+        originLocation: { $ref: '#/components/schemas/Coordinates' }
+        destinationAddress: { type: string, minLength: 3, maxLength: 200 }
+        destinationLocation: { $ref: '#/components/schemas/Coordinates' }
+        vehicleType: { allOf: [{ $ref: '#/components/schemas/VehicleType' }], default: CAR, description: Solo se le ofrece a choferes con ese vehículo. }
+    CancelRideRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 500, description: Obligatorio si cancela un operador. }
+    FareBreakdown:
+      type: object
+      required: [baseCents, distanceCents, timeCents, subtotalCents, minimumApplied, totalCents]
+      properties:
+        baseCents: { type: integer }
+        distanceCents: { type: integer }
+        timeCents: { type: integer }
+        subtotalCents: { type: integer }
+        minimumApplied: { type: boolean, description: true si se cobró la tarifa mínima. }
+        totalCents: { type: integer }
+    RouteSource:
+      type: string
+      enum: [osrm, straight-line]
+      description: '`osrm`: por calles (OpenStreetMap). `straight-line`: línea recta (plan B o configuración).'
+    PlannedRoute:
+      type: object
+      required: [distanceMeters, durationSeconds, geometry, source]
+      properties:
+        distanceMeters: { type: integer }
+        durationSeconds: { type: integer, nullable: true, description: La del proveedor de rutas (informativa). }
+        geometry: { type: array, items: { $ref: '#/components/schemas/Coordinates' } }
+        source: { $ref: '#/components/schemas/RouteSource' }
+    Quote:
+      type: object
+      required: [distanceMeters, durationSeconds, fare, fareConfigId, vehicleType, pickup, route]
+      properties:
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
+        distanceMeters: { type: integer }
+        durationSeconds: { type: integer }
+        fare: { $ref: '#/components/schemas/FareBreakdown' }
+        fareConfigId: { type: integer, description: Versión de tarifa usada. }
+        route:
+          type: object
+          description: Recorrido sobre el que se cotizó, para dibujarlo en el mapa.
+          required: [source, geometry]
+          properties:
+            source: { $ref: '#/components/schemas/RouteSource' }
+            geometry: { type: array, items: { $ref: '#/components/schemas/Coordinates' } }
+        pickup:
+          type: object
+          required: [nearbyDrivers, nearestDriverMeters]
+          properties:
+            nearbyDrivers: { type: integer, description: Choferes con posición reciente dentro del radio de búsqueda (hasta 10). }
+            nearestDriverMeters: { type: integer, nullable: true }
+    VehicleType:
+      type: string
+      enum: [CAR, MOTORCYCLE]
+      description: Auto o moto (ADR 0010).
+    RideView:
+      type: object
+      description: Vista completa de un viaje (respuestas HTTP y evento `ride:updated`).
+      required: [id, status, vehicleType, passenger, driver, origin, destination, estimatedDistanceMeters, estimatedDurationSeconds,
+                 estimatedFareCents, finalFareCents, finalDistanceMeters, finalDurationSeconds, fareConfigId, payment,
+                 cancellationReason, requestedAt, assignedAt, enRouteAt, startedAt, completedAt, cancelledAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/RideStatus' }
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
+        passenger:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        driver:
+          type: object
+          nullable: true
+          required: [id, name, vehicleType, vehicleModel, vehiclePlate, vehicleColor]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            vehicleType: { $ref: '#/components/schemas/VehicleType' }
+            vehicleModel: { type: string }
+            vehiclePlate: { type: string }
+            vehicleColor: { type: string }
+        origin: { $ref: '#/components/schemas/Place' }
+        destination: { $ref: '#/components/schemas/Place' }
+        estimatedDistanceMeters: { type: integer }
+        estimatedDurationSeconds: { type: integer }
+        estimatedFareCents: { type: integer }
+        finalFareCents: { type: integer, nullable: true }
+        finalDistanceMeters: { type: integer, nullable: true }
+        finalDurationSeconds: { type: integer, nullable: true }
+        fareConfigId: { type: integer }
+        payment:
+          type: object
+          nullable: true
+          description: 'null en viajes anteriores a la saga de cobro. Cambia DESPUÉS de la respuesta (mensajes asíncronos): llega por `ride:updated`.'
+          required: [status, amountCents]
+          properties:
+            status: { $ref: '#/components/schemas/RidePaymentStatus' }
+            amountCents: { type: integer, nullable: true, description: 'Retenido (AUTHORIZED) o cobrado (CAPTURED).' }
+        cancellationReason: { type: string, nullable: true }
+        requestedAt: { type: string, format: date-time }
+        assignedAt: { type: string, format: date-time, nullable: true }
+        enRouteAt: { type: string, format: date-time, nullable: true }
+        startedAt: { type: string, format: date-time, nullable: true }
+        completedAt: { type: string, format: date-time, nullable: true }
+        cancelledAt: { type: string, format: date-time, nullable: true }
+    RideResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: '#/components/schemas/RideView' }
+    RidePageResponse:
+      type: object
+      required: [success, data, total, page, limit, totalPages]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/RideView' }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+        totalPages: { type: integer }
+    TrackPoint:
+      type: object
+      required: [latitude, longitude, recordedAt]
+      properties:
+        latitude: { type: number }
+        longitude: { type: number }
+        recordedAt: { type: string, format: date-time }
+    Tracking:
+      type: object
+      required: [rideId, status, driverLocation]
+      properties:
+        rideId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/RideStatus' }
+        driverLocation:
+          allOf: [{ $ref: '#/components/schemas/TrackPoint' }]
+          nullable: true
+    OfferView:
+      type: object
+      description: Oferta de un viaje a un chofer (respuesta de `/driver/offers` y evento `offer:new`).
+      required: [id, rideId, wave, distanceMeters, offeredAt, expiresAt, ride]
+      properties:
+        id: { type: string, format: uuid }
+        rideId: { type: string, format: uuid }
+        wave: { type: integer, minimum: 1, description: Tanda de ofertas a la que pertenece. }
+        distanceMeters: { type: integer, nullable: true, description: Distancia del chofer al origen al momento de ofrecer. }
+        offeredAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: 'offeredAt + OFFER_TIMEOUT_SECONDS (20 s por defecto).' }
+        ride:
+          type: object
+          required: [origin, destination, estimatedDistanceMeters, estimatedDurationSeconds, estimatedFareCents]
+          properties:
+            origin: { $ref: '#/components/schemas/Place' }
+            destination: { $ref: '#/components/schemas/Place' }
+            estimatedDistanceMeters: { type: integer }
+            estimatedDurationSeconds: { type: integer }
+            estimatedFareCents: { type: integer }
+
+    # ── Chofer ──
+    ToggleOnlineRequest:
+      type: object
+      additionalProperties: false
+      required: [isOnline]
+      properties:
+        isOnline: { type: boolean }
+    DriverSummary:
+      type: object
+      required: [userId, name, email, phone, vehicleModel, vehiclePlate, vehicleColor, licenseNumber, approvalStatus, availability, createdAt]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        phone: { type: string, nullable: true }
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
+        vehicleModel: { type: string }
+        vehiclePlate: { type: string }
+        vehicleColor: { type: string }
+        licenseNumber: { type: string }
+        approvalStatus: { $ref: '#/components/schemas/DriverApprovalStatus' }
+        availability: { $ref: '#/components/schemas/DriverAvailability' }
+        createdAt: { type: string, format: date-time }
+
+    # ── Administración ──
+    DriverApprovalRequest:
+      type: object
+      additionalProperties: false
+      required: [approvalStatus]
+      properties:
+        approvalStatus: { $ref: '#/components/schemas/DriverApprovalStatus' }
+    FareConfigRequest:
+      type: object
+      additionalProperties: false
+      required: [baseCents, perKmCents, perMinuteCents, minimumFareCents, maxDistanceMeters, averageSpeedKmh]
+      properties:
+        vehicleType: { allOf: [{ $ref: '#/components/schemas/VehicleType' }], default: CAR }
+        baseCents: { type: integer, minimum: 0, maximum: 100000000 }
+        perKmCents: { type: integer, minimum: 0, maximum: 100000000 }
+        perMinuteCents: { type: integer, minimum: 0, maximum: 100000000 }
+        minimumFareCents: { type: integer, minimum: 0, maximum: 100000000 }
+        maxDistanceMeters: { type: integer, minimum: 1000, maximum: 1000000 }
+        averageSpeedKmh: { type: integer, minimum: 5, maximum: 120 }
+    FareConfig:
+      type: object
+      required: [id, vehicleType, baseCents, perKmCents, perMinuteCents, minimumFareCents, maxDistanceMeters, averageSpeedKmh, createdAt]
+      properties:
+        id: { type: integer }
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
+        baseCents: { type: integer }
+        perKmCents: { type: integer }
+        perMinuteCents: { type: integer }
+        minimumFareCents: { type: integer }
+        maxDistanceMeters: { type: integer }
+        averageSpeedKmh: { type: integer }
+        createdAt: { type: string, format: date-time }
+    FareConfigResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: '#/components/schemas/FareConfig' }
+
+    # ── Operación ──
+    Health:
+      type: object
+      required: [status, timestamp, uptimeSeconds, environment, system]
+      properties:
+        status: { type: string, enum: [UP] }
+        timestamp: { type: string, format: date-time }
+        uptimeSeconds: { type: integer }
+        environment: { type: string, enum: [development, test, production] }
+        system:
+          type: object
+          properties:
+            nodeVersion: { type: string }
+            rssMemoryMb: { type: integer }
+            heapUsedMb: { type: integer }
+    Readiness:
+      type: object
+      required: [status, timestamp, checks]
+      properties:
+        status: { type: string, enum: [READY, NOT_READY] }
+        timestamp: { type: string, format: date-time }
+        reason: { type: string, enum: [SHUTTING_DOWN], description: Solo durante el apagado ordenado. }
+        checks:
+          type: object
+          description: 'Un chequeo por dependencia (hoy: `database`, conexión y migraciones aplicadas).'
+          additionalProperties:
+            type: object
+            properties:
+              status: { type: string, enum: [UP, DOWN] }
+              durationMs: { type: number }
+    Info:
+      type: object
+      properties:
+        name: { type: string }
+        description: { type: string }
+        version: { type: string }
+        docsUrl: { type: string, example: /docs }
+        openapiJson: { type: string, example: /openapi.json }
+        openapiYaml: { type: string, example: /openapi.yaml }
+        supportRoles:
+          type: array
+          items: { $ref: '#/components/schemas/UserRole' }
+    RuntimeSnapshot:
+      type: object
+      properties:
+        windowSeconds: { type: number }
+        eventLoop:
+          type: object
+          properties:
+            samples: { type: integer }
+            lagMs:
+              type: object
+              properties:
+                min: { type: number }
+                mean: { type: number }
+                p50: { type: number }
+                p90: { type: number }
+                p99: { type: number }
+                max: { type: number }
+            utilization: { type: number }
+        http:
+          type: object
+          properties:
+            requests: { type: integer }
+            requestsPerSecond: { type: number }
+            byStatus: { type: object, additionalProperties: { type: integer } }
+            rateLimited: { type: integer }
+        memoryMb:
+          type: object
+          properties:
+            rss: { type: number }
+            heapUsed: { type: number }
+            heapTotal: { type: number }
+            external: { type: number }
+        gauges:
+          type: object
+          description: Medidores propios (p. ej. tamaño del índice de ubicaciones, reportes recibidos).
+          additionalProperties: { type: number }
+        uptimeSeconds: { type: integer }
+
+security:
+  - bearerAuth: []

@@ -1,0 +1,4 @@
+# Las migraciones se identifican por el hash de su contenido (backend/src/infrastructure/db/postgres/migrations.ts):
+# si git las convirtiera a CRLF en un clon de Windows, el hash cambiaría y el ejecutor las rechazaría.
+*.sql text eol=lf
+*.sh  text eol=lf

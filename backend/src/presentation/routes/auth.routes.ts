@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { authController } from '../controllers/AuthController.js';
 import { authenticateJwt } from '../middlewares/authMiddleware.js';
-import { validateBody } from '../middlewares/requestValidator.js';
+import { validateRequest } from '../middlewares/requestValidator.js';
 import { authRateLimiter } from '../middlewares/rateLimiter.js';
+import { optionalIdempotencyKey } from '../middlewares/idempotency.js';
 import {
   RegisterPassengerSchema,
   RegisterDriverSchema,
@@ -12,31 +13,36 @@ import {
 
 const router = Router();
 
-// Endpoints públicos de autenticación con rate limiting
+// Endpoints públicos de autenticación con rate limiting.
+// El registro acepta Idempotency-Key opcional (alcance: IP + ruta): si el cliente reintenta tras un corte, recibe la
+// misma cuenta creada en vez de un 409 "email ya registrado".
 router.post(
   '/register/passenger',
   authRateLimiter,
-  validateBody(RegisterPassengerSchema),
+  validateRequest({ body: RegisterPassengerSchema }),
+  optionalIdempotencyKey,
   authController.registerPassenger
 );
 
 router.post(
   '/register/driver',
   authRateLimiter,
-  validateBody(RegisterDriverSchema),
+  validateRequest({ body: RegisterDriverSchema }),
+  optionalIdempotencyKey,
   authController.registerDriver
 );
 
 router.post(
   '/login',
   authRateLimiter,
-  validateBody(LoginSchema),
+  validateRequest({ body: LoginSchema }),
   authController.login
 );
 
 router.post(
   '/refresh',
-  validateBody(RefreshTokenSchema),
+  authRateLimiter,
+  validateRequest({ body: RefreshTokenSchema }),
   authController.refreshToken
 );
 
@@ -44,6 +50,7 @@ router.post(
 router.get(
   '/me',
   authenticateJwt,
+  validateRequest(),
   authController.getProfile
 );
 

@@ -1,5 +1,5 @@
 import { apiClient } from './api';
-import type { AuthResponse, User, AuthTokens } from '../types';
+import type { AuthResponse, User, AuthTokens, VehicleType } from '../types';
 
 export interface LoginCredentials {
   email: string;
@@ -18,6 +18,7 @@ export interface RegisterDriverData {
   email: string;
   password: string;
   phone: string;
+  vehicleType: VehicleType;
   vehicleModel: string;
   vehiclePlate: string;
   vehicleColor: string;

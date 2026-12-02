@@ -1,108 +1,75 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { User, UserRole } from '../types';
 import { authService } from '../services/authService';
-import type {
-  LoginCredentials,
-  RegisterPassengerData,
-  RegisterDriverData
-} from '../services/authService';
+import type { LoginCredentials, RegisterPassengerData, RegisterDriverData } from '../services/authService';
+import { session } from '../services/session';
+import { SESSION_EXPIRED_EVENT } from '../services/api';
 
 interface AuthContextType {
   user: User | null;
-  token: string | null;
   role: UserRole | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (credentials: LoginCredentials) => Promise<void>;
-  registerPassenger: (data: RegisterPassengerData) => Promise<void>;
-  registerDriver: (data: RegisterDriverData) => Promise<void>;
+  login: (credentials: LoginCredentials) => Promise<User>;
+  registerPassenger: (data: RegisterPassengerData) => Promise<User>;
+  registerDriver: (data: RegisterDriverData) => Promise<User>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('auth_user');
-    return saved ? JSON.parse(saved) : null;
-  });
-  const [token, setToken] = useState<string | null>(() => {
-    return localStorage.getItem('access_token');
-  });
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(() => session.getUser());
+  const [isLoading, setIsLoading] = useState<boolean>(() => !!session.getAccessToken());
 
-  useEffect(() => {
-    const checkAuth = async () => {
-      const storedToken = localStorage.getItem('access_token');
-      if (storedToken) {
-        try {
-          const profile = await authService.getMe();
-          setUser(profile);
-          localStorage.setItem('auth_user', JSON.stringify(profile));
-        } catch {
-          logout();
-        }
-      }
-      setIsLoading(false);
-    };
-
-    checkAuth();
+  const logout = useCallback(() => {
+    session.clear();
+    setUser(null);
   }, []);
 
+  // Al recargar la pestaña: confirmar contra el backend que el token sigue siendo válido.
+  // (Los repositorios están en memoria: si el backend se reinició, el usuario ya no existe.)
+  useEffect(() => {
+    if (!session.getAccessToken()) return;
+    authService
+      .getMe()
+      .then(profile => {
+        setUser(profile);
+        session.setUser(profile);
+      })
+      .catch(logout)
+      .finally(() => setIsLoading(false));
+  }, [logout]);
+
+  useEffect(() => {
+    window.addEventListener(SESSION_EXPIRED_EVENT, logout);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, logout);
+  }, [logout]);
+
   const handleAuthSuccess = (data: { user: User; tokens: { accessToken: string; refreshToken: string } }) => {
+    session.setTokens(data.tokens.accessToken, data.tokens.refreshToken);
+    session.setUser(data.user);
     setUser(data.user);
-    setToken(data.tokens.accessToken);
-    localStorage.setItem('access_token', data.tokens.accessToken);
-    localStorage.setItem('refresh_token', data.tokens.refreshToken);
-    localStorage.setItem('auth_user', JSON.stringify(data.user));
+    return data.user;
   };
 
-  const login = async (credentials: LoginCredentials) => {
-    const data = await authService.login(credentials);
-    handleAuthSuccess(data);
+  const value: AuthContextType = {
+    user,
+    role: user?.role ?? null,
+    isAuthenticated: !!user,
+    isLoading,
+    login: async credentials => handleAuthSuccess(await authService.login(credentials)),
+    registerPassenger: async data => handleAuthSuccess(await authService.registerPassenger(data)),
+    registerDriver: async data => handleAuthSuccess(await authService.registerDriver(data)),
+    logout
   };
 
-  const registerPassenger = async (data: RegisterPassengerData) => {
-    const res = await authService.registerPassenger(data);
-    handleAuthSuccess(res);
-  };
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
 
-  const registerDriver = async (data: RegisterDriverData) => {
-    const res = await authService.registerDriver(data);
-    handleAuthSuccess(res);
-  };
-
-  const logout = () => {
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    localStorage.removeItem('auth_user');
-  };
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        token,
-        role: user?.role || null,
-        isAuthenticated: !!token && !!user,
-        isLoading,
-        login,
-        registerPassenger,
-        registerDriver,
-        logout
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
-};
-
-export const useAuth = () => {
+// eslint-disable-next-line react-refresh/only-export-components
+export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth debe ser utilizado dentro de un AuthProvider');
-  }
+  if (!context) throw new Error('useAuth debe usarse dentro de un AuthProvider');
   return context;
-};
+}
