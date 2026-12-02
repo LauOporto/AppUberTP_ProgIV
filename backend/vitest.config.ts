@@ -44,7 +44,14 @@ export default defineConfig({
       RATE_LIMIT_MAX: '100',
       AUTH_RATE_LIMIT_MAX: '20',
       LOCATION_RATE_LIMIT_PER_MINUTE: '60',
-      RIDE_RATE_LIMIT_PER_MINUTE: '30'
+      RIDE_RATE_LIMIT_PER_MINUTE: '30',
+      // Sin proxy delante (supertest habla directo con la app), aunque el .env local defina uno.
+      TRUST_PROXY: '',
+      // Sin token de métricas (aunque el .env lo tenga para Grafana Alloy): los tests de /metrics prueban el acceso
+      // desde loopback sin token y, aparte, con un token propio.
+      METRICS_TOKEN: '',
+      // Sin trazas hacia un endpoint real aunque el .env lo defina.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
     }
   }
 });
