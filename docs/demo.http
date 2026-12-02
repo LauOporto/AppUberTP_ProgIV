@@ -1,5 +1,5 @@
 ###############################################################################
-# Colección de la demo (enunciado §2.4 paso 5 y §6.8)
+# Colección de la demo
 #
 # Formato: REST Client de VS Code (extensión humao.rest-client). Se ejecuta en
 # orden, de arriba hacia abajo, con "Send Request" sobre cada bloque. Los tokens
@@ -29,7 +29,7 @@
 
 
 ###############################################################################
-# 1. Operación: el proceso está vivo y listo (§4.3, Bloque 3)
+# 1. Operación: el proceso está vivo y listo
 ###############################################################################
 
 ### 1.1 /health — liveness: responde 200 sin consultar la base
@@ -94,7 +94,7 @@ Content-Type: application/json
 
 
 ###############################################################################
-# 3. El chofer se conecta y reporta su ubicación (§6.2, §6.4)
+# 3. El chofer se conecta y reporta su ubicación
 ###############################################################################
 
 ### 3.1 Chofer 1 disponible (solo un chofer APPROVED puede; isOnline tiene que ser booleano)
@@ -113,7 +113,7 @@ Content-Type: application/json
 
 
 ###############################################################################
-# 4. Cotizar antes de confirmar (§6.2, §6.5): precio y tiempo calculados en el
+# 4. Cotizar antes de confirmar: precio y tiempo calculados en el
 #    servidor, en centavos, con la tarifa vigente. Informa choferes cercanos.
 ###############################################################################
 
@@ -129,7 +129,7 @@ Content-Type: application/json
 
 
 ###############################################################################
-# 5. Pedir el viaje (§6.2) con Idempotency-Key (§3.2, §4.6). El viaje queda
+# 5. Pedir el viaje con Idempotency-Key. El viaje queda
 #    REQUESTED y se le ofrece al chofer más cercano (evento offer:new).
 ###############################################################################
 
@@ -155,7 +155,7 @@ Authorization: Bearer {{tokenChofer1}}
 
 
 ###############################################################################
-# 6. Aceptar (problema central §6.3) y avanzar el viaje (máquina de estados §6.2)
+# 6. Aceptar (problema central) y avanzar el viaje (máquina de estados)
 ###############################################################################
 
 ### 6.1 El chofer 1 acepta — 200 ASSIGNED. Sin cuerpo: el chofer sale del token.
@@ -187,8 +187,8 @@ Content-Type: application/json
 
 
 ###############################################################################
-# 7. Seguimiento y autorización por recurso (§4.5, §6.4, §6.8 "ubicación de un
-#    viaje ajeno, rechazado")
+# 7. Seguimiento y autorización por recurso ("ubicación de un viaje ajeno,
+#    rechazado")
 ###############################################################################
 
 ### 7.1 Seguimiento como la pasajera del viaje — 200 con driverLocation
@@ -206,7 +206,7 @@ Authorization: Bearer {{tokenChofer2}}
 
 ###############################################################################
 # 8. Finalizar: tarifa final con la misma función y versión de tarifa, cobro
-#    simulado y chofer libre (§6.2, §6.5). Idempotencia demostrada (§3.2).
+#    simulado y chofer libre. Idempotencia demostrada.
 ###############################################################################
 
 ### 8.1 Finalizar — 200 COMPLETED, finalFareCents y payment CAPTURED
@@ -230,7 +230,7 @@ Authorization: Bearer {{tokenChofer1}}
 
 
 ###############################################################################
-# 9. Operador: panel y cancelación con motivo (§6.1)
+# 9. Operador: panel y cancelación con motivo
 ###############################################################################
 
 ### 9.1 El chofer 1 vuelve a reportar ubicación (posición fresca para el próximo pedido)
@@ -276,7 +276,7 @@ Content-Type: application/json
 
 
 ###############################################################################
-# 10. Seguridad de la entrada (§4.5)
+# 10. Seguridad de la entrada
 ###############################################################################
 
 ### 10.1 Campo no declarado (intento de fijar el precio) — 400 con invalidParams "campo no permitido"
@@ -329,7 +329,7 @@ GET {{api}}/rides/active
 
 
 ###############################################################################
-# 11. (Opcional, §6.8) Oferta que vence y pasa al siguiente chofer, con la
+# 11. (Opcional) Oferta que vence y pasa al siguiente chofer, con la
 #     "aplicación" del chofer 1 cerrada: el chofer 1 no hace nada y el servidor
 #     vence la oferta solo (barredor, ADR 0007).
 ###############################################################################

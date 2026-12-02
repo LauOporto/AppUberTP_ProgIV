@@ -3,7 +3,6 @@
 - **Estado:** aceptado
 - **Fecha:** 27/11/2026
 - **Participantes:** Lautaro Oporto
-- **Tema del recuperatorio:** 3 (pregunta 3 del parcial: sincronismo, colas y publicación de eventos)
 
 ## Contexto
 
@@ -130,4 +129,4 @@ respuestas de pocos milisegundos, la autorización podría volver a ser síncron
 - `backend/tests/integration/redis.test.ts` (con `TEST_REDIS_URL`): BullMQ real, fan-out, reintentos y mensaje muerto.
 - `backend/tests/concurrency/idempotency.test.ts`: finalizar diez veces a la vez genera un solo `RideCompleted`.
 - Métrica `rumbo_outbox_pending_messages` (si crece, la cola no está recibiendo).
-- Demo: `npm run demo:recuperatorio -- 1`, `-- 6` (Redis caído: el outbox acumula y se vacía al volver) y `-- 7`.
+- Demo: `npm run demo:fallas -- 1`, `-- 6` (Redis caído: el outbox acumula y se vacía al volver) y `-- 7`.

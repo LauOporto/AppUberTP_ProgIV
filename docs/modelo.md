@@ -1,6 +1,6 @@
 # Modelo de dominio
 
-> Enunciado §2.5: entidades, invariantes y estados, con diagrama.
+> Entidades, invariantes y estados, con diagrama.
 > Código: `backend/src/domain/` (reglas puras, sin Express ni base de datos), casos de uso en
 > `backend/src/application/use-cases/` y esquema en `backend/db/migrations/` (`001_initial_schema.sql`,
 > `002_offers_payments_tracking.sql`, ..., `005_payments_saga_outbox.sql`). Los módulos de cobros y notificaciones
@@ -10,7 +10,7 @@
 
 | Término | Significado |
 |---|---|
-| **Viaje** | Pedido de un pasajero para ir de un origen a un destino. Avanza por la máquina de estados de §5. |
+| **Viaje** | Pedido de un pasajero para ir de un origen a un destino. Avanza por la máquina de estados de la sección 5. |
 | **Viaje activo** | Para el pasajero: `REQUESTED`, `ASSIGNED`, `DRIVER_EN_ROUTE` o `IN_PROGRESS`. Para el chofer: los mismos salvo `REQUESTED` (todavía no tiene chofer). |
 | **Chofer habilitado** | Chofer con `approval_status = APPROVED`, otorgado por un administrador. |
 | **Chofer disponible** | Chofer habilitado con `availability = AVAILABLE`: puede recibir y aceptar ofertas. |
@@ -44,7 +44,7 @@ La tabla de permisos por endpoint está en el [README](../README.md#roles-y-perm
 | **OutboxMessage** | `outbox` (mensajería) | Comando o evento guardado en la misma transacción que el cambio que lo origina, hasta que el relé lo publica (ADR 0014). | Existe si y solo si se confirmó la transacción que lo creó. Se publica al menos una vez, en orden. | Mismo cliente de la transacción (`PgOutboxWriter`); relé con `FOR UPDATE SKIP LOCKED`; índice parcial `outbox_unpublished`. |
 | **ProcessedMessage** | `processed_messages` (mensajería) | Registro de qué mensaje procesó cada consumidor. | Un mensaje se procesa una sola vez por consumidor. | `PRIMARY KEY (consumer, message_id)`, insertado en la misma transacción que el efecto. |
 | **Receipt** | `receipts` (módulo de notificaciones) | Comprobante del viaje, armado con `RideCompleted` y `PaymentCaptured` (en cualquier orden). | Uno por viaje; se emite solo con el recorrido **y** el cobro confirmados. | `PRIMARY KEY (ride_id)`; `number` serial único; `issued_at` solo se completa con las dos mitades. |
-| **RideLocation** | `ride_locations` | Punto del recorrido del chofer durante un viaje activo. | Solo se agrega (no se edita). Solo se registra si el chofer tiene un viaje activo. | Ningún caso de uso hace `UPDATE`/`DELETE`; `DriverService.reportLocation` escribe solo con viaje activo. Sin política de retención: es la exención del grupo de dos (ver README). |
+| **RideLocation** | `ride_locations` | Punto del recorrido del chofer durante un viaje activo. | Solo se agrega (no se edita). Solo se registra si el chofer tiene un viaje activo. | Ningún caso de uso hace `UPDATE`/`DELETE`; `DriverService.reportLocation` escribe solo con viaje activo. Sin política de retención: decisión de alcance (ver "Limitaciones conocidas" en el README). |
 | **FareConfig** | `fare_config` | Versión de los parámetros de tarifa de un tipo de vehículo. | Nunca se edita: se inserta una versión nueva. Como máximo una activa por tipo de vehículo. Cada viaje conserva la versión con la que se cotizó y la tarifa final usa la misma. | `fare_config_single_active_per_type` (único parcial sobre `vehicle_type` donde `active`); `activateNew` desactiva y activa en una transacción; `rides.fare_config_id NOT NULL`. |
 | **RideStatusHistory** | `ride_status_history` | Registro de cada transición: desde, hacia, quién, motivo y cuándo. | Solo se inserta. Toda transición queda registrada en la misma transacción que el cambio de estado. | Ningún caso de uso hace `UPDATE`/`DELETE`; cada caso de uso llama a `rideHistory.record` dentro de su unidad de trabajo. |
 
@@ -237,8 +237,8 @@ stateDiagram-v2
 | DRIVER_EN_ROUTE | IN_PROGRESS | DRIVER asignado | `AdvanceRide` | Desde acá cuenta la duración real. |
 | IN_PROGRESS | COMPLETED | DRIVER asignado | `AdvanceRide` | Tarifa final con la misma función y versión de tarifa; chofer → `AVAILABLE`; cobro `CAPTURE_PENDING` y `RideCompleted` en el outbox (la saga pide la captura; `AdvanceRide` ya no llama a la pasarela). |
 
-Decisiones del grupo:
-- `CANCELLED_BY_OPERATOR` no está en la lista del enunciado (§6.2); se agrega para distinguir la cancelación del
+Decisiones de diseño:
+- `CANCELLED_BY_OPERATOR` no está en la lista de estados mínimos; se agrega para distinguir la cancelación del
   operador en la auditoría.
 - Con el pasajero a bordo (`IN_PROGRESS`) solo el operador puede cortar el viaje.
 - La cancelación del chofer es terminal (el pasajero tiene que volver a pedir); la reasignación automática no forma
@@ -273,7 +273,7 @@ stateDiagram-v2
 
 - **Quién la vence:** el servidor. `OfferSweeperJob` corre cada `OFFER_SWEEP_INTERVAL_MS` y ejecuta una sola sentencia
   `UPDATE ride_offers SET status = 'EXPIRED' WHERE status = 'PENDING' AND expires_at <= now`. No depende de que el chofer
-  tenga la aplicación abierta ni de que avise (§6.5). Ver ADR 0007.
+  tenga la aplicación abierta ni de que avise. Ver ADR 0007.
 - **Vencida pero todavía no barrida:** `AcceptRide` y `RejectOffer` deciden con `isOfferOpen(offer, now)` usando el reloj
   del servidor sobre la oferta bloqueada. Una oferta `PENDING` cuyo `expires_at` ya pasó se rechaza con `OFFER_EXPIRED`
   aunque el barredor no la haya marcado.

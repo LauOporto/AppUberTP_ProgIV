@@ -17,7 +17,7 @@ Queremos que funcione como una app de viajes real, acotada a **Gran Resistencia 
 - el chofer ve dónde está el pasajero y el auto simulado sigue las calles;
 - la oferta le llega solo a choferes cercanos (esto ya existía: grilla en memoria, ADR 0005).
 
-Restricciones: la cotización es SIEMPRE del servidor (§6.5), la demo es mañana y no hay presupuesto para servicios pagos.
+Restricciones: la cotización es SIEMPRE del servidor, el plazo es corto y no hay presupuesto para servicios pagos.
 
 ## Opciones consideradas
 
@@ -32,7 +32,7 @@ OSRM (Open Source Routing Machine) calcula recorridos sobre los datos de OpenStr
 #### Opción B — OSRM propio en Docker con el extracto de Argentina
 - Ventajas: no depende de internet ni de terceros; sin límites de uso.
 - Desventajas: descargar y preprocesar el mapa (cientos de MB, varios minutos y bastante RAM) para cada clon limpio;
-  complica el "un solo comando" de §2.4.
+  complica el "un solo comando" del arranque.
 
 #### Opción C — Seguir en línea recta, con un factor de corrección
 - Ventajas: cero dependencias.
@@ -69,7 +69,7 @@ CARTO exigen clave desde 2026 y Google Maps o Mapbox exigen cuenta y tarjeta.
   el backend necesita salida a internet para las rutas por calles.
 - La zona de servicio se valida solo en el frontend: el backend sigue aceptando cualquier coordenada válida (los tests
   usan puntos fuera de Chaco). Si hiciera falta, se agrega como regla del dominio con su variable de entorno.
-- Para la defensa: si OSRM se cae en vivo, la app sigue funcionando y cotiza en línea recta (el mensaje bajo el mapa lo
+- En una demo: si OSRM se cae en vivo, la app sigue funcionando y cotiza en línea recta (el mensaje bajo el mapa lo
   indica).
 
 ## Qué nos haría cambiar de decisión

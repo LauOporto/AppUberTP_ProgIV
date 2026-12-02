@@ -1,4 +1,4 @@
-# Observabilidad con Grafana Cloud (Tema 6)
+# Observabilidad con Grafana Cloud
 
 El backend de Rumbo emite las **tres señales** de observabilidad y las lleva a un stack gratuito de
 Grafana Cloud, donde un dashboard las junta:
@@ -39,7 +39,7 @@ ruta. Lo verifica un test de integración (un `409` en `/api/v1/rides/:rideId/st
 ### Métricas del proceso Node.js
 
 `collectDefaultMetrics` de `prom-client`: **lag del event loop** (`nodejs_eventloop_lag_p50/p99/max_seconds`,
-medido con `monitorEventLoopDelay`, como nuestro `/metrics` del Bloque 7), **heap** por espacio de V8
+medido con `monitorEventLoopDelay`, como nuestro `/metrics`), **heap** por espacio de V8
 (`nodejs_heap_size_used_bytes`), **pausas de GC** (`nodejs_gc_duration_seconds` por tipo), memoria residente,
 CPU y handles activos. Son nombres estándar, así que también sirven los dashboards de la comunidad para Node.js.
 
@@ -80,7 +80,7 @@ Ningún caso de uso ni `RideService` cambió; sacar las métricas es borrar dos 
 
 ### Logs
 
-Ya existían (Bloque 4): una línea JSON por evento, con `requestId` propagado por `AsyncLocalStorage`. Se agregó
+Ya existían: una línea JSON por evento, con `requestId` propagado por `AsyncLocalStorage`. Se agregó
 `traceId`/`spanId` cuando hay un span de OpenTelemetry activo, que es lo que permite saltar de un log a su traza.
 Con las trazas apagadas el formato no cambia.
 

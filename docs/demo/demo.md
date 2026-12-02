@@ -1,30 +1,20 @@
-# Recuperatorio del parcial: guion de la demo y de la defensa
+# Demo de fallas: guion paso a paso
 
 > **Historia: "Un viernes de lluvia en Resistencia".** Lucía (pasajera) pide autos toda la noche mientras, uno
-> tras otro, fallan los proveedores externos. Cada acto muestra un tema del parcial implementado en la app y
-> cómo el sistema se mantiene consistente.
+> tras otro, fallan los proveedores externos. Cada acto muestra una pieza de la arquitectura (módulos, colas,
+> caché, saga y resiliencia) y cómo el sistema se mantiene consistente.
 
-## 1. Temas elegidos
+## 1. Qué muestra
 
-| Tema | Pregunta del parcial | Qué faltaba en mi respuesta | Qué se implementó | Decisión |
-|---|---|---|---|---|
-| **1. Monolito modular y propiedad de datos** | P1 | Dije que "M6 es dueño de todo" | Módulos `payments` (M7) y `notifications` (M8) con API pública, tablas propias sin FK ajenas, comunicación solo por mensajes y test de fronteras | [ADR 0012](../adr/0012-monolito-modular-extraemos-cobros-y-notificaciones-como-modulos.md) |
-| **3. Colas, comando vs evento** | P3 | Confundí comando con evento y dejé el cobro síncrono | Outbox transaccional, inbox (idempotencia del consumidor), BullMQ con una cola por consumidor, reintentos exponenciales y mensajes muertos | [ADR 0014](../adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md) |
-| **4. Redis, TTL y modelo de lectura** | P4 | Invertí lo durable y lo efímero | Caché de tarifa (cache-aside, TTL e invalidación), posiciones de choferes en Redis GEO con TTL, plan B si Redis cae | [ADR 0016](../adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
-| **6. Saga y laboratorio de fallos** | P6 | En blanco | Saga orquestada autorizar → despachar → capturar, con compensaciones, y una pasarela de pagos de prueba en su propio contenedor | [ADR 0013](../adr/0013-saga-orquestada-para-el-cobro-autorizar-capturar-anular.md) |
-| **7. Resiliencia** | P7 | En blanco | Timeout, reintentos limitados con espera aleatoria, Circuit Breaker, Bulkhead, degradación segura e inyección de fallas | [ADR 0015](../adr/0015-resiliencia-timeout-reintentos-circuit-breaker-y-bulkhead.md) |
+| Pieza | Qué se implementó | Decisión |
+|---|---|---|
+| **Monolito modular y propiedad de datos** | Módulos `payments` y `notifications` con API pública, tablas propias sin FK ajenas, comunicación solo por mensajes y test de fronteras | [ADR 0012](../adr/0012-monolito-modular-extraemos-cobros-y-notificaciones-como-modulos.md) |
+| **Colas, comando vs evento** | Outbox transaccional, inbox (idempotencia del consumidor), BullMQ con una cola por consumidor, reintentos exponenciales y mensajes muertos | [ADR 0014](../adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md) |
+| **Redis, TTL y modelo de lectura** | Caché de tarifa (cache-aside, TTL e invalidación), posiciones de choferes en Redis GEO con TTL, plan B si Redis cae | [ADR 0016](../adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
+| **Saga y laboratorio de fallas** | Saga orquestada autorizar → despachar → capturar, con compensaciones, y una pasarela de pagos de prueba en su propio contenedor | [ADR 0013](../adr/0013-saga-orquestada-para-el-cobro-autorizar-capturar-anular.md) |
+| **Resiliencia** | Timeout, reintentos limitados con espera aleatoria, Circuit Breaker, Bulkhead, degradación segura e inyección de fallas | [ADR 0015](../adr/0015-resiliencia-timeout-reintentos-circuit-breaker-y-bulkhead.md) |
 
-**Correspondencia con el enunciado del parcial:**
-
-| Parcial | En esta app |
-|---|---|
-| M1 identidad | JWT y roles (`AuthService`) |
-| M4 telemetría | posiciones de choferes (Redis GEO o grilla) |
-| M5 y M6 | núcleo de viajes: pedir, ofertas, asignación y ciclo de vida |
-| M7 tarifas y cobros | tarifas versionadas y módulo `payments` |
-| M8 notificaciones y comprobantes | módulo `notifications` y Socket.IO |
-
-## 2. Preparación (5 minutos antes)
+## 2. Preparación
 
 ```bash
 docker compose up -d redis payment-sandbox      # Redis + pasarela de pagos de prueba (puerto 4010)
@@ -58,12 +48,12 @@ En el log de arranque tiene que aparecer: `Redis: sí (...) · pagos: pasarela H
 4. **Pasarela:** http://localhost:4010, para ver las retenciones de dinero en vivo
 5. **Terminal** en la raíz del repo, para los `docker compose stop/start`
 
-**Plan B:** `npm run demo:recuperatorio --workspace=backend -- --docker` hace los 7 actos por consola, contra la
+**Plan B:** `npm run demo:fallas --workspace=backend -- --docker` hace los 7 actos por consola, contra la
 misma app, con narración. Para un solo acto: `-- 3`.
 
 ## 3. La historia, acto por acto
 
-### Acto 1 · Un viaje normal (Temas 1, 3 y 6)
+### Acto 1 · Un viaje normal
 
 **Qué hacer:**
 1. Lucía pide un auto de la UTN a la Terminal.
@@ -80,13 +70,12 @@ misma app, con narración. Para un solo acto: `-- 3`.
 **Qué decir:**
 - "Un **comando** es una orden a UN módulo (`AuthorizePayment` solo lo procesa cobros); un **evento** es un hecho
   que escuchan varios (`RideCompleted` lo reciben la saga, el comprobante y el tablero)."
-- "Antes, finalizar el viaje cobraba adentro de la misma transacción: si cobros fallaba, el viaje no cerraba. Es
-  exactamente el caso de la pregunta 1. Ahora el módulo de viajes no conoce a la pasarela ni la tabla `payments`, y
+- "Antes, finalizar el viaje cobraba adentro de la misma transacción: si cobros fallaba, el viaje no cerraba. Ahora el módulo de viajes no conoce a la pasarela ni la tabla `payments`, y
   lo verifica un test en cada corrida (`tests/architecture/modules.test.ts`)."
 - "El mensaje se guarda en el **outbox**, en la misma transacción que el viaje: si se confirma el viaje, el mensaje
   existe; si no, tampoco."
 
-### Acto 2 · Redis: caché y vencimiento (Tema 4)
+### Acto 2 · Redis: caché y vencimiento
 
 **Qué hacer:**
 1. Cotizá 3 o 4 veces. En **Sistema → Redis y caché** suben los aciertos de la tarifa.
@@ -103,7 +92,7 @@ misma app, con narración. Para un solo acto: `-- 3`.
 - "CQRS liviano: el índice geográfico es un modelo de lectura. CQRS completo, con dos bases y eventos de dominio, no
   se justifica con este volumen."
 
-### Acto 3 · Se cae la pasarela de pagos (Temas 6, 7 y 3)
+### Acto 3 · Se cae la pasarela de pagos
 
 **Qué hacer:**
 1. `docker compose stop payment-sandbox`
@@ -125,7 +114,7 @@ misma app, con narración. Para un solo acto: `-- 3`.
   disponibilidad**: es una sola máquina, sin réplicas, sin balanceo ni failover. Si se cae el host, se cae todo.
   Sirve como laboratorio para reproducir el fallo."
 
-### Acto 4 · Tarjeta rechazada (Tema 6)
+### Acto 4 · Tarjeta rechazada
 
 **Qué hacer:**
 1. En **Sistema**: botón **"Pasarela: rechazar tarjetas"**.
@@ -141,7 +130,7 @@ misma app, con narración. Para un solo acto: `-- 3`.
 - "Elegí **orquestación**: el flujo está en un solo lugar (`application/sagas/ridePaymentSaga.ts`, una función pura
   con su test) y su estado es durable (`ride_payment_sagas`)."
 
-### Acto 5 · El proveedor de rutas tarda 12 segundos (Tema 7)
+### Acto 5 · El proveedor de rutas tarda 12 segundos
 
 **Qué hacer:**
 1. En **Sistema**: botón **"OSRM lento (12 s)"** y **"Protecciones DESACTIVADAS"**.
@@ -171,7 +160,7 @@ misma app, con narración. Para un solo acto: `-- 3`.
   bloquea el event loop, así que el beneficio real está en no retener conexiones, en no hacer esperar al usuario
   12 s y en no seguir mandándole tráfico al proveedor caído."
 
-### Acto 6 · Se cae Redis (Temas 4 y 3)
+### Acto 6 · Se cae Redis
 
 **Qué hacer:**
 1. `docker compose stop redis`
@@ -186,7 +175,7 @@ misma app, con narración. Para un solo acto: `-- 3`.
 - "El relé publica 'al menos una vez'. Si se publica dos veces, lo frena el `jobId` de BullMQ y la tabla
   `processed_messages` de cada consumidor."
 
-### Acto 7 · Fallan las notificaciones (M8)
+### Acto 7 · Fallan las notificaciones
 
 **Qué hacer:**
 1. En Sistema: botón **"Notificaciones fallan"**.
@@ -200,17 +189,17 @@ misma app, con narración. Para un solo acto: `-- 3`.
 
 ## 4. Pruebas automáticas que lo respaldan
 
-| Tema | Test | Qué demuestra |
+| Pieza | Test | Qué demuestra |
 |---|---|---|
-| 1 | `backend/tests/architecture/modules.test.ts` | Ningún módulo importa el interior de otro. Cada tabla la toca solo su dueño. Cada comando tiene un único destinatario. |
-| 3 | `backend/tests/integration/outbox.test.ts` | El mensaje se confirma o se deshace junto con su transacción. Con la cola caída los mensajes esperan y salen en orden. El inbox procesa una sola vez aunque el mensaje llegue tres veces a la vez. |
-| 3 y 6 | `backend/tests/integration/paymentSaga.test.ts` | Los 8 escenarios de la historia: camino feliz, comando vs evento, rechazo, cancelación, proveedor caído un rato, proveedor caído siempre, cobro fallido con reintento manual sin doble cobro, y notificación caída. |
-| 6 | `backend/tests/unit/ridePaymentSaga.test.ts` | La máquina de estados de la saga, sin base de datos. |
-| 7 | `backend/tests/unit/resilience.test.ts` | Transiciones del breaker, bulkhead, reintentos con jitter, timeout que aborta, y "proveedor a 12 s → falla en ~0 ms con el circuito abierto". |
-| 4 | `backend/tests/unit/fareCache.test.ts` | Hit, miss, TTL, invalidación, y que con la caché caída el pedido no falla. |
-| 4 y 3 | `backend/tests/integration/redis.test.ts` | Contra Redis real: GEO ordenado, TTL que borra choferes callados, reporte fuera de orden ignorado y BullMQ con fan-out, reintentos y mensajes muertos. Necesita `TEST_REDIS_URL=redis://localhost:6379/15`; en CI corre siempre. |
-| todos | `e2e/02-ciclo-de-viaje.spec.ts` | En el navegador, el cobro pasa a "Pagado" y se ve el comprobante. |
-| 6 | `e2e/08-saga-tarjeta-rechazada.spec.ts` | Acto 4 en el navegador: el admin activa "rechazar tarjetas" en Sistema, el viaje queda cancelado por el sistema y la línea de tiempo muestra la compensación. |
+| Módulos | `backend/tests/architecture/modules.test.ts` | Ningún módulo importa el interior de otro. Cada tabla la toca solo su dueño. Cada comando tiene un único destinatario. |
+| Colas | `backend/tests/integration/outbox.test.ts` | El mensaje se confirma o se deshace junto con su transacción. Con la cola caída los mensajes esperan y salen en orden. El inbox procesa una sola vez aunque el mensaje llegue tres veces a la vez. |
+| Colas y saga | `backend/tests/integration/paymentSaga.test.ts` | Los 8 escenarios de la historia: camino feliz, comando vs evento, rechazo, cancelación, proveedor caído un rato, proveedor caído siempre, cobro fallido con reintento manual sin doble cobro, y notificación caída. |
+| Saga | `backend/tests/unit/ridePaymentSaga.test.ts` | La máquina de estados de la saga, sin base de datos. |
+| Resiliencia | `backend/tests/unit/resilience.test.ts` | Transiciones del breaker, bulkhead, reintentos con jitter, timeout que aborta, y "proveedor a 12 s → falla en ~0 ms con el circuito abierto". |
+| Caché | `backend/tests/unit/fareCache.test.ts` | Hit, miss, TTL, invalidación, y que con la caché caída el pedido no falla. |
+| Caché y colas | `backend/tests/integration/redis.test.ts` | Contra Redis real: GEO ordenado, TTL que borra choferes callados, reporte fuera de orden ignorado y BullMQ con fan-out, reintentos y mensajes muertos. Necesita `TEST_REDIS_URL=redis://localhost:6379/15`; en CI corre siempre. |
+| Todo | `e2e/02-ciclo-de-viaje.spec.ts` | En el navegador, el cobro pasa a "Pagado" y se ve el comprobante. |
+| Saga | `e2e/08-saga-tarjeta-rechazada.spec.ts` | Acto 4 en el navegador: el admin activa "rechazar tarjetas" en Sistema, el viaje queda cancelado por el sistema y la línea de tiempo muestra la compensación. |
 
 Cómo correrlos:
 
@@ -219,57 +208,3 @@ npm test --workspace=backend
 TEST_REDIS_URL=redis://localhost:6379/15 npx vitest run tests/integration/redis.test.ts   # desde backend/
 npx playwright test
 ```
-
-## 5. Preguntas probables de la defensa
-
-**Tema 1**
-
-- **¿Por qué no microservicios?**
-  - Un solo desarrollador y un solo despliegue.
-  - La latencia entre módulos es una llamada en memoria.
-  - Separarlos multiplicaría la operación (despliegues, redes, observabilidad distribuida) sin ganar nada hoy.
-  - Lo que sí hice es dejar los módulos listos para extraerse: sin FK ni lecturas cruzadas y comunicados por mensajes.
-- **¿Cuándo los separaría?** Cuando cobros necesite desplegarse o escalar aparte, o lo mantenga otro equipo.
-- **¿Qué se pierde?**
-  - La integridad referencial entre módulos: un `payments.ride_id` podría no existir en `rides`.
-  - La consistencia inmediata: la vista del viaje muestra el cobro con milisegundos de atraso.
-
-**Tema 3**
-
-- **¿Qué NO pasé a asíncrono?**
-  - Crear el viaje y la asignación del chofer: necesitan respuesta inmediata y `FOR UPDATE`.
-  - Finalizar el viaje responde al instante; lo diferido es solo el cobro, y se muestra como "pendiente".
-- **¿Qué garantiza la cola?** Entrega al menos una vez. Por eso todo consumidor es idempotente.
-- **¿Por qué BullMQ y no RabbitMQ?**
-  - Ya teníamos Redis y es una sola pieza de infraestructura.
-  - RabbitMQ separa comando y evento de forma nativa (exchanges); acá el fan-out lo hace nuestra tabla de ruteo.
-  - Con varios equipos o mucho volumen, RabbitMQ o Kafka serían mejores.
-
-**Tema 4**
-
-- **¿Qué pasa si la invalidación se pierde?** El TTL de 60 s es la red de seguridad.
-- **¿Por qué la disponibilidad del chofer no está en Redis?**
-  - Es la que decide una asignación.
-  - Tiene que ser consistente y bloqueable, y eso lo da PostgreSQL.
-- **¿Qué mediría?**
-  - `rumbo_cache_requests_total{result}` (tasa de aciertos);
-  - `rumbo_location_index_entries`;
-  - la antigüedad de las posiciones, por el TTL.
-
-**Tema 6**
-
-- **¿Reintento o compensación?**
-  - Transitorio → reintento.
-  - Rechazo, o agotar los reintentos → compensación.
-  - Después de completar el viaje no hay compensación: queda `CAPTURE_FAILED` para que soporte lo revise.
-- **¿Cuándo NO usaría una saga?** Si todo está en una sola base: ahí una transacción local alcanza y es más simple.
-  Por ejemplo, la asignación de un viaje.
-
-**Tema 7**
-
-- **¿Qué puede empeorar?**
-  - Reintentar operaciones no idempotentes duplica efectos.
-  - Muchos reintentos sin jitter generan una tormenta.
-  - Un breaker demasiado sensible corta una dependencia sana.
-- **¿Rate limiting?** Ya existía: límites por usuario en cotizar, pedir y reportar ubicación. El bulkhead es el
-  aislamiento que se agregó.

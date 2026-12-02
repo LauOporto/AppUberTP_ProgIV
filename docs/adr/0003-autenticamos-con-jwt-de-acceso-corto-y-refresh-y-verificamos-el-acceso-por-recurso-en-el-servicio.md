@@ -6,7 +6,7 @@
 
 ## Contexto
 
-El Bloque 5 (§4.5) y el ADR obligatorio 3 (§7.1) piden elegir entre JWT y sesiones, guardar contraseñas con bcrypt o
+Los requisitos de seguridad piden elegir entre JWT y sesiones, guardar contraseñas con bcrypt o
 argon2 con costo declarado, y verificar **siempre en el servidor** la autorización por rol (al menos tres roles) y por
 recurso: pedir un recurso ajeno cambiando el id en la URL tiene que dar 403 o 404, nunca el recurso.
 

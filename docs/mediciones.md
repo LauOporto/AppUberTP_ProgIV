@@ -1,6 +1,6 @@
 # Informe de mediciones
 
-> Enunciado §4.7, §6.6 y §7.2. Cada sección tiene la hipótesis **escrita antes de medir** (con fecha y hora),
+> Cubre la tarea pesada (500 choferes reportando ubicación), la carrera principal y las pruebas de carga. Cada sección tiene la hipótesis **escrita antes de medir** (con fecha y hora),
 > el entorno, los comandos exactos, los resultados y la conclusión. Una hipótesis refutada se deja como está.
 
 ---
@@ -9,7 +9,7 @@
 
 ### 1.1 Qué se mide
 
-La tarea pesada del proyecto (§6.6) es recibir las ubicaciones de cientos de choferes cada 2 segundos
+La tarea pesada del proyecto es recibir las ubicaciones de cientos de choferes cada 2 segundos
 **y al mismo tiempo** buscar los choferes cercanos a un pasajero que cotiza o pide un viaje.
 
 **Versión ingenua (HT-02, implementada a propósito):** cada reporte de ubicación se agrega a un registro
@@ -25,7 +25,7 @@ El costo de cada búsqueda crece con la cantidad de reportes recibidos, no con l
 **Escenarios:**
 - **E0 — Línea de base:** sin simulador, misma carga de cotizaciones y medición de `/health`.
 - **E1 — Ingenua:** con el simulador corriendo (el log crece ~250 entradas/s).
-- **E2 — Optimizada:** con el simulador corriendo, índice por grilla (HT-03). Ver §1.8.
+- **E2 — Optimizada:** con el simulador corriendo, índice por grilla (HT-03). Ver la sección 1.8.
 
 Cada escenario: 3 corridas de 30 s.
 
@@ -49,7 +49,7 @@ Esperamos que:
 |---|---|
 | Máquina | Intel Core i3-12100 (4 núcleos / 8 hilos), 15,8 GB RAM |
 | Sistema operativo | Windows 11 Pro (NT 10.0.26300), x64 |
-| Node.js | v26.12.1 (⚠️ el enunciado pide Node 22: repetir con 22 para la versión final) |
+| Node.js | v26.12.1 (el proyecto declara Node 22: repetir con 22 para la versión final) |
 | Docker | No: servidor, simulador y autocannon corriendo directo en la misma máquina |
 | Base de datos | No interviene: la API medida todavía usa almacenamiento en memoria (el índice ingenuo es en memoria) |
 | Otros procesos | Simulador y autocannon compiten por CPU con el servidor (misma máquina); IDE abierto |
@@ -140,7 +140,7 @@ el event loop no atiende nada más, y el lag máximo crece de ~25 ms a ~160 ms. 
 cantidad de reportes recibidos, no de la cantidad de choferes: con los mismos 500 choferes, la mediana de la
 cotización pasó de 45 a 99 ms en dos minutos, solo porque el log creció. La memoria crece sin límite por la misma razón.
 
-Lo que muestran los percentiles (§3.6): **la mediana de `/health` no cambió** (0,63 → 0,64 ms). Toda la degradación
+Lo que muestran los percentiles: **la mediana de `/health` no cambió** (0,63 → 0,64 ms). Toda la degradación
 está en la cola: el p99 se duplicó y el throughput cayó un cuarto. Un informe con promedios o medianas no la vería.
 
 Limitaciones de esta medición:
@@ -152,9 +152,9 @@ Limitaciones de esta medición:
 
 ### 1.7 Pendiente para la versión final
 
-- ~~Versión optimizada (E2, HT-03)~~ → §1.8.
-- ~~Tiempo hasta la asignación (§6.6)~~ → §3 (con la asignación automática por ofertas, sobre PostgreSQL).
-- ~~Medir `POST /rides` además de la cotización cuando la API corra sobre PostgreSQL~~ → §3.
+- ~~Versión optimizada (E2, HT-03)~~ → sección 1.8.
+- ~~Tiempo hasta la asignación~~ → sección 3 (con la asignación automática por ofertas, sobre PostgreSQL).
+- ~~Medir `POST /rides` además de la cotización cuando la API corra sobre PostgreSQL~~ → sección 3.
 - Repetir en Linux/Docker y con Node 22 (la máquina de desarrollo tiene Node 26 y Windows). **Sigue pendiente**: todas
   las mediciones de este informe son con Node 26 en Windows (los tests sí se verificaron con Node 22, ver el README).
 
@@ -196,7 +196,7 @@ La grilla se nota cuando la ciudad es mucho más grande que el radio de búsqued
 
 #### 1.8.3 Entorno (medición del 20/11/2026)
 
-Igual que en §1.3 (misma máquina, Windows 11, **Node v26.12.1**, sin Docker, API en memoria, todo en la misma CPU,
+Igual que en la sección 1.3 (misma máquina, Windows 11, **Node v26.12.1**, sin Docker, API en memoria, todo en la misma CPU,
 logs JSON a archivo, rate limit subido solo para medir). Cambios:
 
 | Ítem | Valor |
@@ -206,8 +206,8 @@ logs JSON a archivo, rate limit subido solo para medir). Cambios:
 | Momento de la medición | después de ≥ 50 000 reportes recibidos (`--min-location-reports 50000`), en E1 y en E2 |
 | Código | rama `feat/F1-cimientos` (sin commit al momento de medir) |
 
-Como el control de E0 dio distinto que el 11/11 (ver §1.8.5), **E0, E1 y E2 se midieron los tres el 20/11**, y la
-comparación usa solo esas tres. Las corridas del 11/11 quedan en §1.5 como antecedente.
+Como el control de E0 dio distinto que el 11/11 (ver la sección 1.8.5), **E0, E1 y E2 se midieron los tres el 20/11**, y la
+comparación usa solo esas tres. Las corridas del 11/11 quedan en la sección 1.5 como antecedente.
 
 #### 1.8.4 Comandos exactos
 
@@ -235,10 +235,10 @@ servidor. El límite por usuario en cotizaciones se agregó después de medir (2
 segundo con un solo pasajero; con el default (30 por minuto) recibiría 429. El simulador no necesita cambios: cada
 chofer reporta 30 veces por minuto y su límite es 60. Además, desde el 20/11 el servidor usa **Express 5** y
 **AsyncLocalStorage** (un contexto por pedido), y `GET /health` —la carga liviana del bench— ya no consulta el
-repositorio ni el almacén de presencia (Bloque 3: esas comprobaciones pasaron a `/ready`). Una medición nueva no se
+repositorio ni el almacén de presencia (esas comprobaciones pasaron a `/ready`). Una medición nueva no se
 puede comparar con las de esta sección sin repetir también E0.
 
-**Antes de levantar cada instancia, comprobar que no quede ningún simulador vivo** (ver el incidente en §1.8.5) y que
+**Antes de levantar cada instancia, comprobar que no quede ningún simulador vivo** (ver el incidente en la sección 1.8.5) y que
 `GET /metrics` muestre `locationReportsReceived: 0` unos segundos después de arrancar.
 
 #### 1.8.5 Resultados
@@ -321,7 +321,7 @@ que, con la búsqueda ya resuelta, **lo que queda por mejorar es la ingesta**, n
 
 Lo que la medición **no** muestra:
 - La ventaja de la grilla frente a una lista simple de "última posición por chofer": en este escenario casi todos los
-  choferes caen dentro del radio (ver §1.8.2), así que la ganancia medida viene sobre todo de no recorrer el historial.
+  choferes caen dentro del radio (ver la sección 1.8.2), así que la ganancia medida viene sobre todo de no recorrer el historial.
   La grilla importa con una ciudad mucho más grande que el radio. No lo medimos.
 - Varias instancias del backend: el índice vive en la memoria de un proceso (ADR-0005).
 
@@ -337,7 +337,7 @@ Observaciones sin explicar todavía:
 
 ### 2.1 Qué se mide
 
-El problema central (§6.3): **50 choferes aceptan el mismo viaje en el mismo instante**. Se compara:
+El problema central: **50 choferes aceptan el mismo viaje en el mismo instante**. Se compara:
 
 - **Versión final (`locked`):** el código de producción. `AcceptRide` bloquea con `SELECT … FOR UPDATE` en orden
   viaje → chofer → oferta (ADR 0004).
@@ -374,7 +374,7 @@ El único antecedente es el experimento preliminar del 11/11 (una sola ronda, si
 
 #### 2.2.1 Hipótesis complementaria (escrita el 29/11/2026 a las 20:53, después de medir `naive` y `locked`, antes de medir `unprotected`)
 
-La versión ingenua dio **1 ganador en todas las rondas** (hipótesis 2 refutada, ver §2.5): sin `FOR UPDATE`, el
+La versión ingenua dio **1 ganador en todas las rondas** (hipótesis 2 refutada, ver la sección 2.5): sin `FOR UPDATE`, el
 segundo "ganador" choca con el índice único parcial `ride_offers_one_accepted_per_ride` (una sola oferta
 `ACCEPTED` por viaje), su transacción se deshace y se traduce a `RIDE_NOT_AVAILABLE`. Para ver qué protege cada capa
 se suma un tercer escenario, **`unprotected`**: sin `FOR UPDATE` **y** sin ese índice (el script lo borra de la base
@@ -391,7 +391,7 @@ consistencia.
 |---|---|
 | Máquina | Intel Core i3-12100 (4 núcleos / 8 hilos), 15,8 GB RAM |
 | Sistema operativo | Windows 11 Pro 10.0.26300, x64 |
-| Node.js | v26.12.1 (⚠️ el enunciado pide Node 22; la máquina de desarrollo tiene 26) |
+| Node.js | v26.12.1 (el proyecto declara Node 22; la máquina de desarrollo tiene 26) |
 | Base de datos | PostgreSQL 18.6 (servicio nativo de Windows, sin Docker), base propia `uber_db_carga_test` |
 | Proceso medido | `npm run bench:assignment` (Node + `pg`, pool de 20 conexiones como el servidor) |
 | Otros procesos | La app de desarrollo (`npm run dev`, puertos 3000 y 5173) abierta y ociosa; Docker Desktop con Redis y la pasarela de pagos |
@@ -414,7 +414,7 @@ npm run bench:assignment -- --database-url postgresql://uber_user:<password>@loc
   --mode locked --runs 3 --duration 30 --output ../docs/mediciones/carrera-locked.json
 ```
 
-Tercer escenario (hipótesis complementaria de §2.2.1):
+Tercer escenario (hipótesis complementaria de la sección 2.2.1):
 
 ```bash
 npm run bench:assignment -- --database-url postgresql://uber_user:<password>@localhost:5432/uber_db_carga_test \
@@ -472,7 +472,7 @@ el índice único parcial `ride_offers_one_accepted_per_ride` (migración 002). 
 leen el viaje en `REQUESTED` y siguen, pero al marcar su oferta como `ACCEPTED` la segunda choca con el índice: la base
 rechaza la escritura, la transacción entera se deshace (también su `UPDATE rides` y el chofer `BUSY`) y el error se
 traduce a `RIDE_NOT_AVAILABLE`. La consistencia la sostuvo **la segunda línea de defensa**. El escenario `unprotected`
-lo confirma: al sacar también el índice aparece exactamente el desastre que describe §6.3 (unos 20 choferes "ganan" el
+lo confirma: al sacar también el índice aparece exactamente el desastre del problema central (unos 20 choferes "ganan" el
 mismo viaje en cada ronda, tantos como conexiones tiene el pool, y miles quedan ocupados sin viaje).
 
 **Por qué la final es más lenta (hipótesis 3 y 4).** Con `FOR UPDATE`, **cada** transacción, también la de cada
@@ -504,11 +504,11 @@ aceptando los rechazos con motivo equivocado.
 
 ## 3. Tarea pesada sobre PostgreSQL: pedido de viaje y tiempo hasta la asignación (k6)
 
-### 3.1 Qué se mide y qué cambió respecto de §1
+### 3.1 Qué se mide y qué cambió respecto de la sección 1
 
-§1 midió la tarea pesada con la API todavía en memoria y sobre `POST /rides/estimate`, porque no existían ni la
+La sección 1 midió la tarea pesada con la API todavía en memoria y sobre `POST /rides/estimate`, porque no existían ni la
 base ni la asignación automática. Ahora la API corre sobre **PostgreSQL** y el pedido despacha una oferta al chofer
-disponible más cercano (§6.4/§6.5), así que se puede medir lo que pide §6.6 literalmente:
+disponible más cercano, así que se puede medir la tarea pesada tal como está definida:
 
 - latencia **p50 / p95 / p99 de `POST /api/v1/rides`** (el endpoint de solicitud de viaje);
 - **tiempo hasta la asignación**: desde que el pasajero envía `POST /rides` hasta la respuesta 200 del
@@ -528,12 +528,12 @@ candidato más cercano (0 m): si la oferta fuera a un chofer simulado (que nunca
 búsqueda igual recorre a los 500 choferes simulados, porque el radio de búsqueda (5 km) cubre casi toda la zona.
 Detalle del método en [`load/README.md`](../load/README.md).
 
-**Escenarios** (3 corridas de 60 s cada uno, §7.2):
+**Escenarios** (3 corridas de 60 s cada uno):
 - **E0 — Línea de base:** sin simulador.
 - **E1 — Ingenua** (`LOCATION_MODE=naive`): con el simulador, a partir de 50 000 reportes recibidos.
 - **E2 — Optimizada** (`LOCATION_MODE=optimized`, grilla en memoria, ADR 0005): ídem.
 
-### 3.2 Objetivo declarado (§6.6)
+### 3.2 Objetivo declarado
 
 > **Bajo la carga de 500 choferes reportando cada 2 s, el 95 % de los viajes pedidos queda asignado en menos de
 > 3 segundos (p95 de `time_to_assignment` < 3 000 ms), y al menos el 99 % de los pedidos llega a asignarse.**
@@ -562,7 +562,7 @@ Esperamos que:
    - `POST /rides` con **p95 < 50 ms** y tiempo hasta la asignación con **p95 < 100 ms**;
    - **sin empeorar** de corrida en corrida (p95 de la corrida 3 ≤ 1,2 × el de la corrida 1);
    - **lag máximo < 60 ms** y RSS estable (variación ≤ 10 MB entre corridas).
-4. En **las tres** versiones se cumple el objetivo de §3.2 (100 % de asignaciones, p95 < 3 s), sin respuestas 5xx y
+4. En **las tres** versiones se cumple el objetivo de la sección 3.2 (100 % de asignaciones, p95 < 3 s), sin respuestas 5xx y
    sin iteraciones descartadas por k6 (`dropped_iterations` = 0).
 5. El servidor atiende **≥ 270 pedidos/s** en E1 y E2 (≈ 250 del simulador + ≈ 35 de k6: 5 viajes/s × 7 pedidos).
 
@@ -572,7 +572,7 @@ Esperamos que:
 |---|---|
 | Máquina | Intel Core i3-12100 (4 núcleos / 8 hilos), 15,8 GB RAM (7,8 GB libres al empezar) |
 | Sistema operativo | Windows 11 Pro 10.0.26300, x64 |
-| Node.js | v26.12.1 (⚠️ el enunciado pide Node 22; la máquina de desarrollo tiene 26) |
+| Node.js | v26.12.1 (el proyecto declara Node 22; la máquina de desarrollo tiene 26) |
 | Base de datos | PostgreSQL 18.6 (servicio nativo de Windows, sin Docker), base propia `uber_db_carga_test` con migraciones y seed |
 | Generador de carga | k6 v2.4.0 (Windows); simulador propio (`npm run simulate`) con el mismo Node |
 | Docker | No: servidor, base, simulador y k6 en la misma máquina, compitiendo por la misma CPU |
@@ -611,12 +611,12 @@ for i in 1 2 3; do BASE_URL=http://localhost:3301 LABEL=$MODE MIN_LOCATION_REPOR
 ```
 
 Antes de levantar cada instancia: comprobar que no quede ningún simulador ni servidor vivo del escenario anterior
-(`netstat -ano | findstr :3301`; ver el incidente de §1.8.5) y que `GET /metrics` muestre
+(`netstat -ano | findstr :3301`; ver el incidente de la sección 1.8.5) y que `GET /metrics` muestre
 `locationReportsReceived: 0`.
 
 ### 3.6 Resultados (29/11/2026, de 20:57 a 21:20)
 
-Las corridas se hicieron con los comandos de §3.5, en secuencia y sin tocar la máquina. El entorno es el de §3.4 con
+Las corridas se hicieron con los comandos de la sección 3.5, en secuencia y sin tocar la máquina. El entorno es el de la sección 3.4 con
 dos diferencias que hay que tener en cuenta:
 
 - **La saga de cobro (ADR 0013) se agregó el 27/11, después de escribir la hipótesis.** Desde entonces, pedir un viaje
@@ -659,12 +659,12 @@ En las 9 corridas: 0 respuestas 5xx, 0 iteraciones descartadas por k6 (`dropped_
 
 **Control (después de las 9 corridas, para explicar el piso de ~1 s del tiempo hasta la asignación):** la misma línea
 de base E0, una corrida, con el relé del outbox sondeando cada 20 ms en lugar de 250 ms
-(`OUTBOX_POLL_INTERVAL_MS=20` en el comando del servidor de §3.5, `LABEL=e0-poll20`): tiempo hasta la asignación
+(`OUTBOX_POLL_INTERVAL_MS=20` en el comando del servidor de la sección 3.5, `LABEL=e0-poll20`): tiempo hasta la asignación
 p50 / p95 / p99 = **215 / 219 / 230 ms** (contra 995 / 1 135 / 1 144 ms), 100 % asignados.
 
 ### 3.7 Conclusión
 
-| # | Hipótesis (§3.3) | Resultado |
+| # | Hipótesis | Resultado |
 |---|---|---|
 | 1 | E0: `POST /rides` p95 < 30 ms; asignación p95 < 60 ms; lag p99 < 30 ms | ✅ `POST /rides` 12 ms · ❌ asignación 1 135 ms (por la saga, ver abajo) · ✅ lag 24 ms |
 | 2 | E1: `POST /rides` p95 > 100 ms y empeora de corrida en corrida (×1,2) | ❌ **Refutada**: p95 de 36 a 41 ms (×1,14). Sí empeora (p50 de 15,5 a 20,6 ms, +33 %; p99 de 53 a 65 ms, +22 %), pero mucho menos de lo esperado |
@@ -673,10 +673,10 @@ p50 / p95 / p99 = **215 / 219 / 230 ms** (contra 995 / 1 135 / 1 144 ms), 100 % 
 | 3 | E2: `POST /rides` p95 < 50 ms sin empeorar (×1,2) | ✅ 14 ms, sin empeorar (×1,03) |
 | 3 | E2: asignación p95 < 100 ms | ❌ 1 140 ms (por la saga) |
 | 3 | E2: lag máx. < 60 ms; RSS estable (≤ 10 MB) | ✅ lag máx. ≤ 54 ms · ❌ el RSS también crece (263 → 306 MB) |
-| 4 | Las tres cumplen el objetivo de §3.2, sin 5xx ni iteraciones descartadas | ✅ **100 % asignados con p95 ≈ 1,1–1,2 s < 3 s**, 0 errores, 0 descartadas |
+| 4 | Las tres cumplen el objetivo de la sección 3.2, sin 5xx ni iteraciones descartadas | ✅ **100 % asignados con p95 ≈ 1,1–1,2 s < 3 s**, 0 errores, 0 descartadas |
 | 5 | ≥ 270 pedidos/s en E1 y E2 | ✅ ~331 pedidos/s |
 
-**El objetivo declarado de §6.6 se cumple en las tres versiones**: bajo la carga de 500 choferes reportando cada
+**El objetivo declarado para la tarea pesada se cumple en las tres versiones**: bajo la carga de 500 choferes reportando cada
 2 s, el 100 % de los viajes se asignó y el p95 del tiempo hasta la asignación fue de 1,16 s (ingenua) y 1,14 s
 (optimizada), con 3 s como límite.
 
@@ -709,13 +709,13 @@ versión optimizada para ver si el RSS se estabiliza.
 
 ---
 
-## 4. Carga, estrés y pico con k6 (Tema 5)
+## 4. Carga, estrés y pico con k6
 
 Medición del 27/11/2026 con los escenarios de `load/k6/` (ver `load/README.md`). Resultados crudos en
-`docs/mediciones/k6/` (después de los arreglos de §4.4) y `docs/mediciones/k6/antes-del-arreglo/`.
+`docs/mediciones/k6/` (después de los arreglos de la sección 4.4) y `docs/mediciones/k6/antes-del-arreglo/`.
 
-> Sin hipótesis previa: estas corridas se hicieron para cerrar el Tema 5 y no se escribió una hipótesis antes de medir
-> (a diferencia de §1 y §3). Se deja constancia en lugar de escribirla después.
+> Sin hipótesis previa: estas corridas se hicieron para completar las pruebas de carga y no se escribió una hipótesis antes de medir
+> (a diferencia de las secciones 1 y 3). Se deja constancia en lugar de escribirla después.
 
 ### 4.1 Qué responde cada escenario
 
@@ -833,11 +833,11 @@ la misma instancia, mientras la máquina seguía cargada.
   VM de Docker y en los mismos 2 núcleos que k6.
 - **El costo de la saga se ve en el tiempo hasta la asignación.** Desde que el despacho espera a que se autorice el
   pago (outbox → relé cada 250 ms → cola `payments` → pasarela → `PaymentAuthorized` → saga → `StartRideDispatch`),
-  cada salto suma latencia y depende de Redis. Por eso el objetivo de 3 s de §3 (pensado para el despacho sincrónico)
+  cada salto suma latencia y depende de Redis. Por eso el objetivo de 3 s de la sección 3 (pensado para el despacho sincrónico)
   ya no se cumple bajo carga (load: p95 4,1 s), aunque sí sin carga extra (smoke: p95 2,2 s). Es el precio de no
   buscar chofer para un viaje que no se puede cobrar.
 - **Spike no fue concluyente sobre la recuperación** en esta corrida: el sistema no llegó a asignar ni en la fase
-  previa. Se repitió con una instancia nueva y sin carga previa en §4.8: absorbe el pico sin errores, asigna el 100 % y
+  previa. Se repitió con una instancia nueva y sin carga previa en la sección 4.8: absorbe el pico sin errores, asigna el 100 % y
   se recupera por completo.
 
 ### 4.7 Conclusión
@@ -845,17 +845,17 @@ la misma instancia, mientras la máquina seguía cargada.
 Con uso normal el sistema responde sin errores y asigna todos los viajes; bajo estrés se degrada de forma ordenada
 (latencia, no errores) y el primer componente en ceder es el camino del cobro por colas, no el servidor HTTP. La
 medición encontró y corrigió un cuello de botella real (la pasarela de prueba, ×21 de throughput) y dos defectos de
-los propios scripts de k6. El spike, repetido con una instancia nueva en una máquina de 4 núcleos (§4.8), muestra que el
+los propios scripts de k6. El spike, repetido con una instancia nueva en una máquina de 4 núcleos, muestra que el
 sistema absorbe un pico ×15 sin errores y vuelve a los tiempos previos en cuanto termina.
 
 ### 4.8 Spike repetido sin carga previa (02/12/2026)
 
-**Por qué se repitió.** La corrida de §4.5 se hizo justo después de stress, sobre la misma instancia y con la máquina
+**Por qué se repitió.** La corrida de la sección 4.5 se hizo justo después de stress, sobre la misma instancia y con la máquina
 todavía cargada, y no asignó ni en la fase previa al pico: no servía para responder si el sistema se recupera.
-**Expectativa** (la de §4.6, anterior a esta corrida): si la causa era la máquina saturada, con una instancia nueva el
+**Expectativa** (la de la sección 4.6, anterior a esta corrida): si la causa era la máquina saturada, con una instancia nueva el
 sistema tendría que asignar en las tres fases y volver, después del pico, a los tiempos de antes.
 
-**Entorno.** Distinto del de §4.2, así que estos números no se comparan con los de stress:
+**Entorno.** Distinto del de la sección 4.2, así que estos números no se comparan con los de stress:
 
 | Ítem | Valor |
 |---|---|
@@ -905,12 +905,12 @@ Resúmenes de k6: [`docs/mediciones/k6/spike-limpio-1.json`](mediciones/k6/spike
 
 - **La expectativa se cumplió: se recupera por completo.** Después del pico, el tiempo hasta la asignación vuelve a
   p95 ≈ 1,14 s, el mismo valor que antes del pico, en las tres corridas. No queda una cola arrastrándose. La corrida
-  de §4.5 no asignaba por la máquina saturada, no por un defecto del sistema.
+  de la sección 4.5 no asignaba por la máquina saturada, no por un defecto del sistema.
 - **Absorbe un pico ×15 sin perder viajes:** 100 % asignados y 0 errores en unos 32 000 pedidos por corrida.
   `POST /rides` sube de p95 ~18 ms a ~60 ms en el pico, muy lejos del objetivo de 1 s.
 - **Umbral no cumplido, y se informa igual:** en el pico, el tiempo hasta la asignación tiene p95 de 3,1 a 3,2 s,
-  apenas por encima del objetivo de 3 s de §3.2. k6 termina con código 99 en las tres corridas por ese umbral. El
-  costo está en el camino asincrónico del cobro (outbox → cola → pasarela → saga → despacho, §4.6), no en el servidor
+  apenas por encima del objetivo de 3 s de la sección 3.2. k6 termina con código 99 en las tres corridas por ese umbral. El
+  costo está en el camino asincrónico del cobro (outbox → cola → pasarela → saga → despacho, sección 4.6), no en el servidor
   HTTP.
 - **Node.js no fue el límite:** la utilización del event loop no pasó de 0,51 y el lag p99 se quedó en ~23 ms. El
   único pico de lag (59 ms, corrida 2) fue aislado.
