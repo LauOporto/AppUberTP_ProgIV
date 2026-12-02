@@ -5,7 +5,7 @@
 
 Plataforma de viajes tipo Uber para toda la Argentina (los datos de prueba están en Resistencia, Chaco): pasajeros que piden viajes en auto o moto, choferes que
 los aceptan desde su panel, seguimiento en tiempo real, cobro con saga, panel de soporte y de administración.
-Comisión de la plataforma de viajes (§6 del enunciado). Backend en Node.js + TypeScript + PostgreSQL, frontend en React.
+Comisión de la plataforma de viajes (§6 del enunciado).
 
 | Pasajera: cotización con el recorrido | Chofer: llega un viaje nuevo |
 |---|---|
@@ -129,19 +129,33 @@ docker compose --profile app up -d       # volver a levantarla (sin --build, si 
 
 ## Stack
 
+### Backend
+
+| Capa | Tecnología |
+|---|---|
+| Lenguaje y runtime | **Node.js 22** + **TypeScript** con módulos ESM ([ADR 0001](docs/adr/0001-usamos-esm-como-sistema-de-modulos.md)) |
+| API HTTP | **Express 5**, con helmet (cabeceras de seguridad), CORS restringido a `CORS_ORIGIN` y express-rate-limit |
+| Validación | **zod**, con esquemas estrictos: los campos no declarados se rechazan |
+| Base de datos | **PostgreSQL 16** con `pg`, SQL escrito a mano y migraciones propias ([ADR 0002](docs/adr/0002-usamos-postgresql-con-sql-directo-y-migraciones-propias.md)) |
+| Autenticación | **JWT** de acceso + refresh (`jsonwebtoken`), contraseñas con **bcrypt** costo 12 (`bcryptjs`) ([ADR 0003](docs/adr/0003-autenticamos-con-jwt-de-acceso-corto-y-refresh-y-verificamos-el-acceso-por-recurso-en-el-servicio.md)) |
+| Tiempo real | **Socket.IO**, solo servidor → cliente ([ADR 0006](docs/adr/0006-usamos-socketio-solo-servidor-a-cliente-con-estado-completo-al-resuscribirse.md)) |
+| Caché y colas | **Redis 7** (`ioredis`): caché de la tarifa y posiciones de los choferes con TTL; colas **BullMQ** con outbox transaccional ([ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md), [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md)). Sin Redis, el backend usa adaptadores en memoria y sigue funcionando |
+| Cobros | Saga orquestada (autorizar → capturar / anular) contra una pasarela de pagos de prueba en su propio contenedor ([ADR 0013](docs/adr/0013-saga-orquestada-para-el-cobro-autorizar-capturar-anular.md)) |
+| Resiliencia | Timeout, reintentos, circuit breaker y bulkhead propios para OSRM, Photon y la pasarela ([ADR 0015](docs/adr/0015-resiliencia-timeout-reintentos-circuit-breaker-y-bulkhead.md)) |
+| Servicios externos | **OSRM** (rutas por calles) y **Photon** (buscador de direcciones), los dos sobre OpenStreetMap |
+| Observabilidad | Logs JSON con `requestId`, métricas Prometheus (`prom-client`), trazas **OpenTelemetry**; Grafana Alloy las lleva a **Grafana Cloud** ([docs/observabilidad.md](docs/observabilidad.md)) |
+| Documentación de la API | OpenAPI 3 (`backend/openapi.yaml`), interactiva con Scalar en `/docs` |
+| Arquitectura | Monolito modular con arquitectura hexagonal: `domain/` sin dependencias de infraestructura, puertos con adaptador real y en memoria, y una sola composición en `backend/src/infrastructure/di/container.ts` ([ADR 0012](docs/adr/0012-monolito-modular-extraemos-cobros-y-notificaciones-como-modulos.md)) |
+| Tests | **Vitest** + supertest: dominio, integración contra PostgreSQL real, seguridad y concurrencia |
+
+### Frontend y herramientas
+
 | | |
 |---|---|
-| Runtime | Node.js 22 (`engines` en `package.json`), TypeScript, ESM ([ADR 0001](docs/adr/0001-usamos-esm-como-sistema-de-modulos.md)) |
-| HTTP | Express 5, helmet, CORS restringido a `CORS_ORIGIN`, express-rate-limit |
-| Validación | zod, esquemas estrictos (los campos no declarados se rechazan) |
-| Base de datos | PostgreSQL 16 con `pg` y SQL escrito a mano, migraciones SQL propias ([ADR 0002](docs/adr/0002-usamos-postgresql-con-sql-directo-y-migraciones-propias.md)) |
-| Autenticación | JWT de acceso + refresh, contraseñas con bcrypt costo 12 ([ADR 0003](docs/adr/0003-autenticamos-con-jwt-de-acceso-corto-y-refresh-y-verificamos-el-acceso-por-recurso-en-el-servicio.md)) |
-| Tiempo real | Socket.IO, solo servidor → cliente ([ADR 0006](docs/adr/0006-usamos-socketio-solo-servidor-a-cliente-con-estado-completo-al-resuscribirse.md)) |
-| Caché y colas | Redis 7: caché de la tarifa, posiciones de los choferes con TTL y colas BullMQ ([ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md), que reemplaza en parte al [ADR 0008](docs/adr/0008-quitamos-redis-postgresql-para-lo-persistente-y-memoria-para-lo-efimero.md)). Si Redis no está, el backend usa adaptadores en memoria y sigue funcionando |
-| Arquitectura | Hexagonal: `domain/` sin dependencias de infraestructura, puertos con adaptador real y en memoria, composición única en `backend/src/infrastructure/di/container.ts` (también para los módulos de cobros y notificaciones, que reciben sus adaptadores ya armados). `tests/domain/rideFlowInMemory.test.ts` recorre el ciclo completo de un viaje solo con los adaptadores en memoria |
-| Tests | Vitest + supertest (dominio, integración contra PostgreSQL real, seguridad y concurrencia), Playwright (E2E), k6 (carga) |
-| Contenedores | Docker Compose (`docker-compose.yml`), imágenes multi-etapa sin root |
-| Frontend | React + Vite + Tailwind, mapa con Leaflet y OpenStreetMap |
+| Frontend | **React** + **Vite** + **Tailwind**, mapa con **Leaflet** y OpenStreetMap |
+| E2E y carga | **Playwright** (E2E en Chromium) y **k6** (smoke, load, stress y spike) |
+| Contenedores | **Docker Compose** (`docker-compose.yml`), imágenes multi-etapa sin root; nginx sirve el frontend |
+| CI y SAST | GitHub Actions: lint, build, tests, E2E, `npm audit`, **Semgrep** y **CodeQL** |
 
 ## Correrla sin Docker y correr los tests
 
@@ -369,8 +383,8 @@ validación de entrada sirvieron de red para el cambio de API de los mensajes de
   ofrece elegir el origen en el mapa.
 - **Chofer:** elige entre **usar su ubicación** (GPS) o ubicar el auto **a mano** (tocando el mapa o con "Moverme
   a…"); el panel muestra la dirección donde está ("Estás en: …"). Al finalizar un viaje queda parado en el destino. Las ofertas aparecen como puntos naranjas (solo de pasajeros cercanos:
-  `DRIVER_SEARCH_RADIUS_METERS`, 5 km). Con "Reportar cada 3 s", el auto sigue las calles hasta el pasajero y después
-  hasta el destino (150 m por reporte: acelerado para la demo).
+  `DRIVER_SEARCH_RADIUS_METERS`, 5 km). Con "Reportar cada 3 s", el auto espera quieto al aceptar, sigue las calles hasta el pasajero desde
+  "Voy en camino" y hasta el destino desde "Pasajero a bordo" (150 m por reporte: acelerado para la demo).
 - **Rutas:** `ROUTING_PROVIDER=osrm` (por defecto) usa el servidor público de OSRM; si no responde en
   `ROUTING_TIMEOUT_MS`, se cotiza en línea recta y el viaje sigue. Sin internet: `ROUTING_PROVIDER=straight-line`. Los
   tests y los E2E usan línea recta. Detalle en el [ADR 0009](docs/adr/0009-calculamos-rutas-por-calles-con-osrm-y-mostramos-un-mapa-de-gran-resistencia.md).
