@@ -118,8 +118,8 @@ sola réplica sin colas, el ADR 0008 volvería a ser suficiente.
   orden que no pisa al más nuevo, caché con vencimiento e invalidación, colas BullMQ.
 - `backend/tests/unit/fareCache.test.ts`: acierto/fallo, invalidación al crear una tarifa, vencimiento por TTL y caché
   caída que no rompe el pedido.
-- Métricas: `utndrive_cache_requests_total{cache,result}` (`hit`, `miss`, `error`) para la tasa de aciertos;
-  `utndrive_location_index_entries`.
-- Experimento: `redis-cli TTL utndrive:drivers:pos:<id>` muestra el vencimiento bajando; panel Sistema → "Redis y caché".
+- Métricas: `rumbo_cache_requests_total{cache,result}` (`hit`, `miss`, `error`) para la tasa de aciertos;
+  `rumbo_location_index_entries`.
+- Experimento: `redis-cli TTL rumbo:drivers:pos:<id>` muestra el vencimiento bajando; panel Sistema → "Redis y caché".
 - Demo: `npm run demo:recuperatorio -- 2` (caché, invalidación, TTL) y `-- 6` (Redis caído: la app sigue, el outbox
   acumula y se vacía al volver).

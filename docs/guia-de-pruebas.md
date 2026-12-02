@@ -1,4 +1,4 @@
-# Guía de pruebas de UTNDrive
+# Guía de pruebas de Rumbo
 
 Esta guía recorre **todo lo que hace la aplicación**, una prueba por función, para probarla a mano sin conocer el
 código. Cada prueba dice con qué usuario entrar, qué tocar y qué tiene que verse.
