@@ -44,7 +44,7 @@ export function createNotificationsModule(deps: {
   const { receipts, inbox } = deps;
   const counts = new Map<EventType, number>(EVENT_TYPES.map(type => [type, 0]));
   const activityCounter = new Counter({
-    name: 'utndrive_activity_events_total',
+    name: 'rumbo_activity_events_total',
     help: 'Eventos de negocio vistos por el tablero de actividad (un suscriptor más de la mensajería)',
     labelNames: ['type'] as const,
     registers: [deps.registry]

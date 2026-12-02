@@ -89,7 +89,7 @@ export class PhotonPlaceSearch implements PlaceSearch {
     const body = await guardedCall('places', this.options.guard ?? {}, this.options.timeoutMs, async signal => {
       const response = await this.fetchFn(`${this.options.baseUrl}/api/?${params}`, {
         signal,
-        headers: { Accept: 'application/json', 'User-Agent': 'utndrive-tp/1.0 (TP Programacion IV)' }
+        headers: { Accept: 'application/json', 'User-Agent': 'rumbo-tp/1.0 (TP Programacion IV)' }
       });
       if (!response.ok) throw httpError('Photon', response.status);
       return (await response.json()) as { features?: unknown };

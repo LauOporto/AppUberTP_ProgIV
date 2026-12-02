@@ -72,7 +72,7 @@ const EnvSchema = z
     // son las ESTÁNDAR de OpenTelemetry: el exportador OTLP las lee él mismo; acá solo se validan al arrancar.
     OTEL_EXPORTER_OTLP_ENDPOINT: optional(z.string().trim().url('debe ser una URL, p. ej. https://otlp-gateway-prod-sa-east-1.grafana.net/otlp')),
     OTEL_EXPORTER_OTLP_HEADERS: optional(z.string().regex(OTLP_HEADERS, 'formato esperado: clave=valor[,clave=valor], p. ej. Authorization=Basic%20<base64>')),
-    OTEL_SERVICE_NAME: optional(z.string().trim().max(100)).transform(value => value ?? 'utndrive-backend'),
+    OTEL_SERVICE_NAME: optional(z.string().trim().max(100)).transform(value => value ?? 'rumbo-backend'),
     // Redis (Tema 4 del parcial, ADR 0016: caché, posiciones de choferes con TTL y colas de BullMQ). Opcional: sin
     // REDIS_URL se usan adaptadores en memoria (no se comparten entre réplicas). No es crítica: si se cae, la caché va
     // a la base, las búsquedas usan la grilla local y los mensajes esperan en el outbox de PostgreSQL.

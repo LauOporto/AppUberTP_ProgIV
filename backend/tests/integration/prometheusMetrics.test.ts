@@ -90,13 +90,13 @@ describe('GET /metrics/prometheus', () => {
   it('incluye las métricas de negocio alimentadas por el decorador del puerto de eventos', () => {
     // Otros archivos de test usan el mismo proceso: se verifica "al menos", no un valor exacto.
     for (const status of ['REQUESTED', 'ASSIGNED', 'DRIVER_EN_ROUTE', 'IN_PROGRESS', 'COMPLETED']) {
-      expect(sample(text, `utndrive_ride_status_changes_total{status="${status}"}`), status).toBeGreaterThanOrEqual(1);
+      expect(sample(text, `rumbo_ride_status_changes_total{status="${status}"}`), status).toBeGreaterThanOrEqual(1);
     }
-    expect(sample(text, 'utndrive_ride_offers_created_total')).toBeGreaterThanOrEqual(1);
-    expect(sample(text, 'utndrive_ride_offers_closed_total{outcome="ACCEPTED"}')).toBeGreaterThanOrEqual(1);
-    expect(sample(text, 'utndrive_ride_time_to_assignment_seconds_count')).toBeGreaterThanOrEqual(1);
-    expect(sample(text, 'utndrive_driver_location_reports_total')).toBeGreaterThanOrEqual(2);
-    expect(sample(text, 'utndrive_driver_locations_forwarded_total')).toBeGreaterThanOrEqual(1);
+    expect(sample(text, 'rumbo_ride_offers_created_total')).toBeGreaterThanOrEqual(1);
+    expect(sample(text, 'rumbo_ride_offers_closed_total{outcome="ACCEPTED"}')).toBeGreaterThanOrEqual(1);
+    expect(sample(text, 'rumbo_ride_time_to_assignment_seconds_count')).toBeGreaterThanOrEqual(1);
+    expect(sample(text, 'rumbo_driver_location_reports_total')).toBeGreaterThanOrEqual(2);
+    expect(sample(text, 'rumbo_driver_locations_forwarded_total')).toBeGreaterThanOrEqual(1);
   });
 
   it('desde fuera de loopback y sin METRICS_TOKEN responde 404, igual que /metrics', async () => {

@@ -7,7 +7,7 @@ import { Dispatcher } from './Dispatcher.js';
 import { MessagingSettings } from './InMemoryMessageBus.js';
 import { withTimeout } from '../resilience/retry.js';
 
-const PREFIX = 'utndrive';
+const PREFIX = 'rumbo';
 
 /**
  * Bus de mensajes sobre BullMQ (colas en Redis). Tema 3 del parcial, ADR 0014.

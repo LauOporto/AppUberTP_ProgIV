@@ -148,7 +148,7 @@ services:
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       # Trazas: con el profile observability, http://alloy:4318 (Alloy las reenvía a Grafana Cloud con las credenciales).
       OTEL_EXPORTER_OTLP_ENDPOINT: ${DOCKER_OTEL_EXPORTER_OTLP_ENDPOINT:-}
-      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-utndrive-backend}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-rumbo-backend}
     # docker stop manda SIGTERM y, si el proceso no salió en este plazo, SIGKILL. Tiene que ser MAYOR que
     # SHUTDOWN_TIMEOUT_MS (10 s): con el default de Docker (también 10 s) el SIGKILL podía llegar justo antes de
     # que el apagado ordenado registrara su timeout.
