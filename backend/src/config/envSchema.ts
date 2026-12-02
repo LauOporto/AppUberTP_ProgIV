@@ -94,7 +94,7 @@ const EnvSchema = z
     // Tarea pesada (§6.6, ADR-0005): `optimized` en uso normal; `naive` solo para medir y comparar.
     LOCATION_MODE: z.enum(['naive', 'optimized']).default('optimized'),
     LOCATION_GRID_CELL_METERS: z.coerce.number().int().min(50).max(50_000).default(1_000),
-    // Rutas por calles (mapa de Gran Resistencia, ADR 0009). `osrm` pide el recorrido a un servidor OSRM; si no
+    // Rutas por calles (ADR 0009). `osrm` pide el recorrido a un servidor OSRM; si no
     // responde se usa la línea recta. `straight-line` no sale a internet (tests, E2E, demo sin conexión).
     ROUTING_PROVIDER: z.enum(['osrm', 'straight-line']).default('osrm'),
     // Servidor público de demostración de OSRM (uso liviano). Se puede apuntar a uno propio en Docker.
@@ -115,13 +115,14 @@ const EnvSchema = z
       .transform(value => value.replace(/\/+$/, ''))
       .default('https://photon.komoot.io'),
     PLACES_SEARCH_TIMEOUT_MS: z.coerce.number().int().min(200).max(30_000).default(3_000),
-    // Zona de servicio: oeste,sur,este,norte (por defecto, Gran Resistencia). Fuera de ella no se cotiza ni se pide un
-    // viaje, y el buscador de direcciones no sugiere nada.
-    SERVICE_AREA_NAME: z.string().trim().min(1).max(60).default('Gran Resistencia'),
+    // Zona de servicio: oeste,sur,este,norte (por defecto, el rectángulo que contiene a la Argentina continental y Tierra
+    // del Fuego). Fuera de ella no se cotiza ni se pide un viaje, y el buscador de direcciones no sugiere nada. Para
+    // acotarla a una ciudad: SERVICE_AREA_BBOX=-59.08,-27.53,-58.9,-27.39 (Gran Resistencia).
+    SERVICE_AREA_NAME: z.string().trim().min(1).max(60).default('Argentina'),
     SERVICE_AREA_BBOX: z
       .string()
       .trim()
-      .default('-59.08,-27.53,-58.9,-27.39')
+      .default('-73.6,-55.1,-53.6,-21.7')
       .transform((value, ctx) => {
         const [west, south, east, north] = value.split(',').map(Number);
         const valid =

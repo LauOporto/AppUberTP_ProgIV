@@ -8,8 +8,8 @@ export interface Place {
 }
 
 /**
- * Lugares conocidos de Gran Resistencia (Chaco). El buscador los filtra al instante y sin internet; también ubican al
- * chofer en "Moverme a…". Coordenadas tomadas de OpenStreetMap (Photon) el 26/11/2026.
+ * Lugares conocidos de Gran Resistencia (Chaco) y algunos de otras ciudades del país. El buscador los filtra al instante
+ * y sin internet; también ubican al chofer en "Moverme a…". Coordenadas tomadas de OpenStreetMap (Photon) el 26/11/2026.
  */
 export const PLACES: Place[] = [
   { name: 'UTN FRRe - French 414', category: 'Educación', location: { latitude: -27.45123, longitude: -58.97905 } },
@@ -53,7 +53,17 @@ export const PLACES: Place[] = [
   { name: 'Fontana - Plaza José Palma', category: 'Otras localidades', location: { latitude: -27.41626, longitude: -59.0341 } },
   { name: 'Barranqueras - Municipalidad', category: 'Otras localidades', location: { latitude: -27.48835, longitude: -58.92952 } },
   { name: 'Barranqueras - Plaza Sarmiento', category: 'Otras localidades', location: { latitude: -27.48511, longitude: -58.93072 } },
-  { name: 'Puerto Vilelas', category: 'Otras localidades', location: { latitude: -27.51712, longitude: -58.94052 } }
+  { name: 'Puerto Vilelas', category: 'Otras localidades', location: { latitude: -27.51712, longitude: -58.94052 } },
+  // Otras ciudades (la zona de servicio es la Argentina): para probar un viaje lejos de Resistencia. Un chofer se
+  // ubica ahí con "Moverme a…" y el pasajero elige origen y destino cerca.
+  { name: 'Corrientes - Plaza 25 de Mayo', category: 'Otras ciudades', location: { latitude: -27.4669, longitude: -58.8336 } },
+  { name: 'Buenos Aires - Obelisco', category: 'Otras ciudades', location: { latitude: -34.6037, longitude: -58.3816 } },
+  { name: 'Buenos Aires - Plaza de Mayo', category: 'Otras ciudades', location: { latitude: -34.6083, longitude: -58.3712 } },
+  { name: 'Córdoba - Plaza San Martín', category: 'Otras ciudades', location: { latitude: -31.4166, longitude: -64.1838 } },
+  { name: 'Rosario - Monumento a la Bandera', category: 'Otras ciudades', location: { latitude: -32.9476, longitude: -60.6304 } },
+  { name: 'Mendoza - Plaza Independencia', category: 'Otras ciudades', location: { latitude: -32.8895, longitude: -68.8446 } },
+  { name: 'Salta - Plaza 9 de Julio', category: 'Otras ciudades', location: { latitude: -24.7891, longitude: -65.4103 } },
+  { name: 'Bariloche - Centro Cívico', category: 'Otras ciudades', location: { latitude: -41.1335, longitude: -71.3103 } }
 ];
 
 /**

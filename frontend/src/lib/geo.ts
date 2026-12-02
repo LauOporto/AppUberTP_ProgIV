@@ -2,18 +2,19 @@ import type { Coordinates } from '../types';
 import { distanceMeters } from './places';
 
 /**
- * Zona de servicio: Gran Resistencia (Resistencia, Barranqueras, Fontana y Puerto Vilelas), Chaco.
- * El mapa no deja salir de este rectángulo y no acepta puntos fuera de él.
+ * Zona de servicio: el rectángulo que contiene a la Argentina (de La Quiaca a Tierra del Fuego, de los Andes a
+ * Misiones). El mapa no deja salir de él y no acepta puntos fuera. Es el mismo que valida el backend
+ * (SERVICE_AREA_BBOX): si se cambia uno, cambiar el otro. Al ser un rectángulo, incluye franjas de los países vecinos.
  */
 export const SERVICE_AREA = {
-  name: 'Gran Resistencia',
-  south: -27.53,
-  west: -59.08,
-  north: -27.39,
-  east: -58.9
+  name: 'Argentina',
+  south: -55.1,
+  west: -73.6,
+  north: -21.7,
+  east: -53.6
 } as const;
 
-/** Centro inicial del mapa: la plaza 25 de Mayo. */
+/** Centro inicial del mapa: la plaza 25 de Mayo de Resistencia (donde están los choferes de prueba). */
 export const MAP_CENTER: Coordinates = { latitude: -27.4512, longitude: -58.9867 };
 
 export function isInServiceArea(c: Coordinates): boolean {

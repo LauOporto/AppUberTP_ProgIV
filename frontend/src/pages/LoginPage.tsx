@@ -101,7 +101,7 @@ export function LoginPage() {
       <section className="relative overflow-hidden rounded-[32px] bg-monte-900 text-white p-7 sm:p-9 flex flex-col justify-between gap-6">
         <div>
           <h1 className="font-display text-4xl sm:text-5xl font-extrabold leading-[1.02] tracking-tight max-w-md">
-            Moverte por Gran Resistencia, sin vueltas.
+            Moverte por toda la Argentina, sin vueltas.
           </h1>
           <p className="mt-4 text-monte-100 max-w-sm">
             Pedí un auto o una moto, seguí al chofer en el mapa y pagá al llegar. Los choferes reciben cada viaje al instante.
