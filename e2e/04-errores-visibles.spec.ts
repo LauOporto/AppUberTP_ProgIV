@@ -1,4 +1,4 @@
-import { test, expect, prepareTrip } from './fixtures';
+import { test, expect, prepareTrip, useMyLocation } from './fixtures';
 
 /**
  * Flujo 4: los errores del backend llegan a la pantalla con su status, su código y el campo culpable
@@ -30,7 +30,7 @@ test.describe('Errores del backend visibles en la UI', () => {
 
     // El destino pasa a "coordenadas a mano" y se escribe una latitud imposible (> 90). La cotización es automática.
     await pasajero.getByRole('button', { name: 'Viajar en auto' }).click();
-    await expect(pasajero.getByRole('combobox', { name: 'Origen' })).toHaveValue('UTN FRRe - French 414');
+    await useMyLocation(pasajero);
     // "Coordenadas a mano" es una opción de desarrollo del buscador (los E2E corren con npm run dev).
     await pasajero.getByRole('combobox', { name: 'Destino' }).click();
     await pasajero.getByRole('option', { name: /Coordenadas a mano/ }).click();

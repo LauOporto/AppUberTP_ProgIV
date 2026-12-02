@@ -27,12 +27,22 @@ export type UserKey = keyof typeof USERS;
 export const DEVICE_LOCATION = { latitude: -27.45123, longitude: -58.97905 };
 
 /**
- * Pasos del pasajero antes de pedir: elegir el vehículo y el destino (el origen sale de la ubicación actual).
+ * El pasajero elige usar su ubicación como punto de partida ("Usar mi ubicación"). Solo la primera vez en la pestaña:
+ * después la app lo recuerda y ya no pregunta.
+ */
+export async function useMyLocation(page: Page): Promise<void> {
+  const button = page.getByTestId('origin-choice').getByRole('button', { name: 'Usar mi ubicación' });
+  if (await button.waitFor({ timeout: 3_000 }).then(() => true, () => false)) await button.click();
+  await expect(page.getByRole('combobox', { name: 'Origen' })).toHaveValue('UTN FRRe - French 414');
+}
+
+/**
+ * Pasos del pasajero antes de pedir: elegir el vehículo, usar su ubicación como origen y elegir el destino.
  * Espera a que llegue la cotización.
  */
 export async function prepareTrip(page: Page, destination = 'Terminal de Ómnibus', vehicle: 'auto' | 'moto' = 'auto'): Promise<void> {
   await page.getByRole('button', { name: `Viajar en ${vehicle}` }).click();
-  await expect(page.getByRole('combobox', { name: 'Origen' })).toHaveValue('UTN FRRe - French 414');
+  await useMyLocation(page);
   // Buscador del destino: se escribe parte del nombre y se elige la sugerencia (lugares conocidos, sin internet).
   await page.getByRole('combobox', { name: 'Destino' }).fill(destination.split(' ')[0]);
   await page.getByRole('option', { name: destination }).click();
