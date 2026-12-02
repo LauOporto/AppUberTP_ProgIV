@@ -61,7 +61,7 @@ import { createPaymentsModule, HttpPaymentProvider, PaymentProvider, PgPaymentSt
 import { createNotificationsModule, PgReceiptStore } from '../../modules/notifications/index.js';
 
 /**
- * COMPOSICIÓN (Bloque 2): el único archivo que conoce los adaptadores concretos y los inyecta en la aplicación.
+ * COMPOSICIÓN: el único archivo que conoce los adaptadores concretos y los inyecta en la aplicación.
  * Para cambiar un adaptador (p. ej. el cobro simulado por uno real, o Socket.IO por SSE) se toca solo este archivo.
  * Los casos de uso reciben puertos por constructor y nunca importan este archivo.
  */
@@ -73,10 +73,10 @@ class Container {
   readonly tokenService = new JwtTokenService();
   readonly passwordHasher = new BcryptPasswordHasher(config.security.bcryptCost);
   readonly events = new SocketIoRideEventPublisher();
-  /** Lo que usa la aplicación: el mismo puerto, decorado para contar métricas de negocio (Tema 6) antes de delegar. */
+  /** Lo que usa la aplicación: el mismo puerto, decorado para contar métricas de negocio antes de delegar. */
   readonly rideEvents: RideEventPublisher = new MetricsRideEventPublisher(this.events, businessMetrics);
 
-  // ── Resiliencia (Tema 7 del parcial, ADR 0015): una política por dependencia externa ──
+  // ── Resiliencia (ADR 0015): una política por dependencia externa ──
   readonly chaos = new ChaosMonkey(config.chaos.enabled);
   readonly resilience = new Resilience(metricsRegistry, logger, this.chaos);
   /**
@@ -121,7 +121,7 @@ class Container {
     bulkhead: { maxConcurrent: 100, maxQueue: 100 }
   });
 
-  // ── Redis (Tema 4 del parcial, ADR 0016). Opcional: sin REDIS_URL todo tiene su versión en memoria ──
+  // ── Redis (ADR 0016). Opcional: sin REDIS_URL todo tiene su versión en memoria ──
   /** Falla rápido si Redis no está (sin cola offline): quien la usa pasa a su plan B en lugar de quedarse esperando. */
   readonly redis: Redis | null = config.redis.url
     ? new Redis(config.redis.url, { enableOfflineQueue: false, maxRetriesPerRequest: 1, connectTimeout: 2_000, commandTimeout: 1_000 })
@@ -131,7 +131,7 @@ class Container {
     : new InMemoryCache();
   readonly cacheMetrics = new CacheMetrics(metricsRegistry);
 
-  // Tarea pesada (§6.6, ADR 0005): LOCATION_MODE elige el adaptador. `naive` existe solo para medir y comparar.
+  // Tarea pesada (ADR 0005): LOCATION_MODE elige el adaptador. `naive` existe solo para medir y comparar.
   // Con Redis: Redis GEO con TTL por chofer y la grilla en memoria como plan B (ADR 0016).
   readonly gridIndex = new GridLocationIndex({ cellSizeMeters: config.location.gridCellMeters });
   readonly locationIndex: DriverLocationIndex =
@@ -183,7 +183,7 @@ class Container {
   readonly rideTrack = new PgRideTrackRepository(this.pool);
   readonly offerExpiry = new PgOfferExpiry(this.pool);
 
-  // Idempotencia (§3.2, §4.6): claves guardadas en PostgreSQL, compartidas por todas las instancias del servidor.
+  // Idempotencia: claves guardadas en PostgreSQL, compartidas por todas las instancias del servidor.
   readonly idempotencyStore: IdempotencyStore = new PgIdempotencyStore(this.pool);
   /**
    * Clave del HMAC con que se guarda el hash del cuerpo. Se DERIVA de JWT_SECRET con HKDF en lugar de reutilizarlo
@@ -192,7 +192,7 @@ class Container {
    */
   readonly idempotencyHashKey = Buffer.from(hkdfSync('sha256', config.jwt.secret, '', 'idempotency-request-hash', 32));
 
-  // ── Mensajería (Tema 3 del parcial, ADR 0014): outbox en PostgreSQL + colas (BullMQ en Redis, o en memoria) ──
+  // ── Mensajería (ADR 0014): outbox en PostgreSQL + colas (BullMQ en Redis, o en memoria) ──
   readonly messagingSettings: MessagingSettings = {
     maxAttempts: config.messaging.maxAttempts,
     retryBaseDelayMs: config.messaging.retryBaseDelayMs,
@@ -204,7 +204,7 @@ class Container {
     : new InMemoryMessageBus(this.messagingSettings, logger);
   readonly outboxRelay = new OutboxRelay(this.pool, this.bus, logger, { pollIntervalMs: config.messaging.outboxPollIntervalMs, batchSize: 100 });
 
-  // ── Módulos (Tema 1 del parcial, ADR 0012) ──
+  // ── Módulos (ADR 0012) ──
   readonly paymentProvider: PaymentProvider = config.payments.providerUrl
     ? new HttpPaymentProvider({
         baseUrl: config.payments.providerUrl,
@@ -271,7 +271,7 @@ class Container {
 
   readonly offerSweeper = new OfferSweeperJob(() => this.rideService.sweep(), config.dispatch.sweepIntervalMs, logger);
 
-  /** ¿Puede el proceso atender tráfico? Base conectada y sin migraciones pendientes (Bloque 3). */
+  /** ¿Puede el proceso atender tráfico? Base conectada y sin migraciones pendientes. */
   readonly readiness = new ReadinessProbe([postgresReadinessCheck(this.pool)]);
 
   private messagingStarted = false;

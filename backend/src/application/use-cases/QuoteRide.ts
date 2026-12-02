@@ -18,7 +18,7 @@ export interface Quote {
 }
 
 /**
- * Cotización (§6.5): SIEMPRE en el servidor, con la versión de tarifa vigente. El cliente solo manda origen y
+ * Cotización: SIEMPRE en el servidor, con la versión de tarifa vigente. El cliente solo manda origen y
  * destino; cualquier precio que mande se ignora (los esquemas de entrada ni siquiera lo aceptan).
  * La estimación y la tarifa final usan la misma función `calculateFare`.
  *

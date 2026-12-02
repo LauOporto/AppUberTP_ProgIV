@@ -1,5 +1,5 @@
 /**
- * Oferta de un viaje a un chofer (§6.5): tiene un vencimiento. Si el chofer no responde, la oferta vence
+ * Oferta de un viaje a un chofer: tiene un vencimiento. Si el chofer no responde, la oferta vence
  * (la vence el servidor, no el cliente) y el viaje se ofrece al siguiente candidato.
  */
 export type OfferStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED';

@@ -1,7 +1,7 @@
 import { test, expect, prepareTrip } from './fixtures';
 
 /**
- * Recuperatorio, acto 4 de la historia (Tema 6, ADR 0013): el admin hace que la pasarela rechace las tarjetas
+ * Acto 4 de la demo de fallas (ADR 0013): el admin hace que la pasarela rechace las tarjetas
  * desde la pantalla Sistema; la pasajera pide un viaje y la saga COMPENSA cancelándolo, sin ofrecérselo a ningún
  * chofer. En el panel se ve la compensación en la línea de tiempo de la saga.
  */

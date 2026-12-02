@@ -1,4 +1,4 @@
-/** Roles del sistema (§6.1). La tabla de permisos está en el README. */
+/** Roles del sistema. La tabla de permisos está en el README. */
 export const USER_ROLES = ['PASSENGER', 'DRIVER', 'OPERATOR', 'ADMIN'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 

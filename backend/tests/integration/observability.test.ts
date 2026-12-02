@@ -6,7 +6,7 @@ import { USERS, seedHttpFixtures } from '../helpers/httpFixtures.js';
 import { logger, StructuredLog } from '../../src/infrastructure/logger/Logger.js';
 
 /**
- * Bloque 4: errores y observabilidad.
+ * Errores y observabilidad.
  * - B4-02: una promesa rechazada en un handler async termina en el errorHandler (Express 5), no cuelga el pedido
  *   ni tira el proceso.
  * - B4-04 / B4-05: error en RFC 7807 con identificador de correlación y sin detalles internos.

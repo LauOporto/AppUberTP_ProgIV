@@ -12,7 +12,7 @@ const router = Router();
 
 // Todos los endpoints de viajes requieren JWT.
 // Orden en cada ruta: autenticación → rol → límite por usuario → validación → idempotencia → controlador.
-// Idempotency-Key obligatoria en lo que crea algo, cobra o dispara un efecto externo (§4.6): pedir (crea el viaje y
+// Idempotency-Key obligatoria en lo que crea algo, cobra o dispara un efecto externo: pedir (crea el viaje y
 // despacha ofertas), aceptar (asigna y avisa al pasajero) y finalizar (cobra).
 // El rol es el primer filtro; la autorización por RECURSO (¿este viaje es tuyo?) la hace el servicio.
 router.use(authenticateJwt);

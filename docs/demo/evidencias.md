@@ -7,7 +7,7 @@
 - **Contenedores (Docker):** Redis 7.4 y la pasarela de pagos de prueba.
 - **Backend:** con `REDIS_URL`, `PAYMENT_PROVIDER_URL=http://localhost:4010` y `ROUTING_PROVIDER=osrm`.
 
-## Tema 7 · Proveedor de rutas a +12 s (`load/k6/resilience.js`, 40 s)
+## Resiliencia · Proveedor de rutas a +12 s (`load/k6/resilience.js`, 40 s)
 
 Carga: 10 cotizaciones/s (dependen de OSRM) y 5 lecturas de historial/s (no dependen de OSRM).
 
@@ -28,7 +28,7 @@ Carga: 10 cotizaciones/s (dependen de OSRM) y 5 lecturas de historial/s (no depe
 - El historial no se degrada en ningún caso, porque en Node esperar I/O no bloquea el event loop.
 - El beneficio está en la experiencia del usuario, en los recursos retenidos y en no seguir cargando a un proveedor caído.
 
-### Demo narrada (`npm run demo:recuperatorio -- 5`)
+### Demo narrada (`npm run demo:fallas -- 5`)
 
 | Pedido | Duración | Circuito |
 |---|---|---|
@@ -38,7 +38,7 @@ Carga: 10 cotizaciones/s (dependen de OSRM) y 5 lecturas de historial/s (no depe
 | Con protecciones, cotización 3 | 3,1 s | se abre |
 | Con protecciones, cotizaciones 4 a 6 | 3 a 5 ms | abierto |
 
-## Temas 3 y 6 · Saga contra la pasarela real en Docker (`npm run demo:recuperatorio -- --docker`)
+## Colas y saga · Saga contra la pasarela real en Docker (`npm run demo:fallas -- --docker`)
 
 - **Acto 1 (camino feliz):**
   - el viaje se pidió en 14 ms y se finalizó en 13 ms;

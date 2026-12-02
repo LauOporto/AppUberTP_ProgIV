@@ -21,7 +21,7 @@ import { InMemoryRideEventPublisher } from '../../src/infrastructure/realtime/So
 import { FixedClock } from '../../src/infrastructure/time/clocks.js';
 
 /**
- * Arquitectura hexagonal (§3.4, §4.2): "se puede correr toda la lógica de negocio en un test sin levantar Express ni
+ * Arquitectura hexagonal: "se puede correr toda la lógica de negocio en un test sin levantar Express ni
  * la base de datos". Este archivo arma los MISMOS servicios que container.ts, pero con los adaptadores en memoria de
  * cada puerto de persistencia, y recorre el ciclo completo de un viaje. Cambiar PostgreSQL por memoria es cambiar
  * qué adaptador se le pasa a cada constructor: ni los casos de uso ni los servicios se enteran.
@@ -124,7 +124,7 @@ describe('Ciclo completo de un viaje solo con adaptadores en memoria (sin Expres
     expect(quote.pickup.nearbyDrivers).toBe(1);
 
     const requested = await rides.request({ passengerId: passenger.id, originAddress: 'UTN FRRe', origin: UTN, destinationAddress: 'Terminal', destination: TERMINAL });
-    // La estimación previa y la del pedido salen de la misma función y la misma tarifa (§6.5).
+    // La estimación previa y la del pedido salen de la misma función y la misma tarifa.
     expect(requested).toMatchObject({ status: 'REQUESTED', estimatedFareCents: quote.fare.totalCents, origin: { address: 'UTN FRRe', ...UTN } });
 
     await authorizeAndDispatch(requested.id);

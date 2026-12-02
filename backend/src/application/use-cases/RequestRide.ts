@@ -17,7 +17,7 @@ export interface RequestRideCommand {
 }
 
 /**
- * El pasajero pide un viaje (§6.2). La tarifa estimada se recalcula acá: no se confía en la que vio el cliente.
+ * El pasajero pide un viaje. La tarifa estimada se recalcula acá: no se confía en la que vio el cliente.
  *
  * "Un pasajero tiene un solo viaje activo" lo garantiza el índice único parcial `rides_one_active_per_passenger`:
  * si dos pedidos del mismo pasajero llegan a la vez, el segundo INSERT viola el índice y el adaptador lo traduce

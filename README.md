@@ -1,4 +1,4 @@
-# RUMBO: plataforma de viajes (TP Final Programación IV, UTN FRRe)
+# RUMBO: plataforma de viajes
 
 [![CI](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/ci.yml/badge.svg)](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/codeql.yml/badge.svg)](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/codeql.yml)
@@ -14,7 +14,7 @@ Plataforma de viajes.
 - [Probar la app](#probar-la-app): levantarla con Docker, usuarios y un recorrido de 5 minutos.
 - [**Guía de pruebas**](docs/guia-de-pruebas.md): todo lo que hace la app, prueba por prueba, con qué tocar y qué tiene
   que verse.
-- [Cómo verificar cada requisito](#cómo-verificar-cada-requisito): qué se implementó, dónde y cómo verificarlo.
+- [Cómo verificar cada parte](#cómo-verificar-cada-parte): qué se implementó, dónde y cómo verificarlo.
 - [Qué hace](#qué-hace) · [Stack](#stack) · [Correrla sin Docker y correr los tests](#correrla-sin-docker-y-correr-los-tests)
   · [Roles y permisos](#roles-y-permisos) · [Documentación y decisiones](#documentación)
 
@@ -108,16 +108,16 @@ docker compose --profile app up -d       # volver a levantarla (sin --build, si 
 > irían apagados: los botones de **inyección de fallas** de la pantalla Sistema (`CHAOS_ENABLED`) y el botón **Dev** del
 > frontend, que simula la ubicación del pasajero sin GPS (`VITE_DEV_TOOLS`).
 
-## Cómo verificar cada requisito
+## Cómo verificar cada parte
 
-| Punto de la rúbrica | Qué se implementó | Cómo verificarlo | Evidencia en el repo |
+| Área | Qué se implementó | Cómo verificarlo | Evidencia en el repo |
 |---|---|---|---|
-| **1. Temas de las presentaciones (3)** | **Docker y Docker Compose** (toda la app en contenedores), **colas de mensajes** (outbox transaccional + BullMQ, comando vs evento) y **caché con Redis** (tarifa con TTL e invalidación, posiciones con TTL). Detalle en [Temas de las presentaciones grupales](#temas-de-las-presentaciones-grupales) | Docker: [Probar la app](#probar-la-app). Colas y caché: pantalla **Sistema** del admin ([guía de pruebas §6](docs/guia-de-pruebas.md#6-pantalla-sistema-mensajería-saga-de-cobro-y-fallas)) | `docker-compose.yml`, Dockerfiles, `tests/integration/outbox.test.ts`, `tests/integration/redis.test.ts`, `tests/unit/fareCache.test.ts`, [ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md), [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
-| **2. Framework frontend** | React + Vite: pantallas de pasajero, chofer, operador, administrador y sistema; consume la API REST y Socket.IO; los errores del backend (RFC 7807) se muestran con status, código, campo inválido y `requestId` | http://localhost:8080 con la [guía de pruebas](docs/guia-de-pruebas.md) (errores visibles: pruebas 1.2, 1.6, 3.7 y 4.1) | `frontend/src` ([`frontend/README.md`](frontend/README.md)) |
-| **3. Pruebas End-to-End (Playwright)** | 16 pruebas en 8 archivos sobre los flujos principales con un navegador real: login y roles, ciclo completo con pasajero y chofer a la vez, oferta que vence, errores visibles, habilitación de chofer, cancelación del operador, viaje en moto y saga con tarjeta rechazada | `npm run test:e2e` (ver [`e2e/README.md`](e2e/README.md)); en CI corren en cada push | `e2e/*.spec.ts`; reporte HTML y traces como artefacto `playwright-report` de cada corrida de CI |
-| **4. Integración continua (CI y SAST)** | GitHub Actions en cada push y pull request: lint, build y tests del backend contra PostgreSQL real; lint y build del frontend; **E2E con Playwright**; **SAST con Semgrep** (reglas JS/TS y OWASP Top 10, falla ante cualquier hallazgo); **CodeQL**; `npm audit` | Pestaña **Actions** del repositorio (badges de arriba) | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml) |
-| **5. Pruebas de carga y estrés (k6)** | Escenarios smoke, load, stress y spike, más la medición de la tarea pesada (500 choferes) y de resiliencia, con análisis de latencias (p50/p95/p99), rendimiento, errores y concurrencia | `npm run load:smoke`, `load:test`, `load:stress`, `load:spike` (ver [`load/README.md`](load/README.md)) | [`docs/mediciones.md` §4](docs/mediciones.md#4-carga-estrés-y-pico-con-k6-tema-5) (comandos, resultados, análisis y conclusión) y los JSON de cada corrida en `docs/mediciones/k6/` |
-| **6. Observabilidad (Grafana Cloud)** | Métricas Prometheus (HTTP, Node y de negocio), logs JSON con `requestId` y trazas OpenTelemetry, llevados a Grafana Cloud por Grafana Alloy; dashboard "Rumbo — Servicio" | Paso a paso en [`docs/observabilidad.md`](docs/observabilidad.md): `docker compose --profile app --profile observability up -d` con las credenciales del stack. **Evidencia** (capturas del dashboard con datos, logs en Loki por `requestId` y una traza en Tempo): [§5](docs/observabilidad.md#5-evidencia-funcionando-contra-grafana-cloud) | `observability/alloy/config.alloy`, `observability/dashboards/rumbo-servicio.json`, `backend/src/infrastructure/observability` |
+| **Docker, colas de mensajes y caché** | **Docker Compose**: toda la app en contenedores, y cada dependencia externa (base, Redis, pasarela de pagos) es un contenedor aparte que se puede apagar para probar fallas. **Colas de mensajes**: outbox transaccional + BullMQ, comando vs evento, inbox para procesar cada mensaje una sola vez; finalizar un viaje ya no depende de que el cobro responda. **Caché con Redis**: tarifa vigente (cache-aside, TTL de 60 s, invalidada al crear una versión nueva) y última posición de cada chofer en Redis GEO con TTL de 30 s; si Redis se cae, se lee de la base y de la grilla en memoria | Docker: [Probar la app](#probar-la-app). Colas y caché: pantalla **Sistema** del admin ([guía de pruebas, sección 6](docs/guia-de-pruebas.md#6-pantalla-sistema-mensajería-saga-de-cobro-y-fallas)) | `docker-compose.yml`, Dockerfiles, `tests/integration/outbox.test.ts`, `tests/integration/redis.test.ts`, `tests/unit/fareCache.test.ts`, [ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md), [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
+| **Frontend** | React + Vite: pantallas de pasajero, chofer, operador, administrador y sistema; consume la API REST y Socket.IO; los errores del backend (RFC 7807) se muestran con status, código, campo inválido y `requestId` | http://localhost:8080 con la [guía de pruebas](docs/guia-de-pruebas.md) (errores visibles: pruebas 1.2, 1.6, 3.7 y 4.1) | `frontend/src` ([`frontend/README.md`](frontend/README.md)) |
+| **Pruebas end-to-end (Playwright)** | 18 pruebas en 9 archivos sobre los flujos principales con un navegador real: login y roles, ciclo completo con pasajero y chofer a la vez, oferta que vence, errores visibles, habilitación de chofer, cancelación del operador, viaje en moto, saga con tarjeta rechazada y elección de la ubicación | `npm run test:e2e` (ver [`e2e/README.md`](e2e/README.md)); en CI corren en cada push | `e2e/*.spec.ts`; reporte HTML y traces como artefacto `playwright-report` de cada corrida de CI |
+| **Integración continua y SAST** | GitHub Actions en cada push y pull request: lint, build y tests del backend contra PostgreSQL real; lint y build del frontend; **E2E con Playwright**; **SAST con Semgrep** (reglas JS/TS y OWASP Top 10, falla ante cualquier hallazgo); **CodeQL**; `npm audit` | Pestaña **Actions** del repositorio (badges de arriba) | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml) |
+| **Carga y estrés (k6)** | Escenarios smoke, load, stress y spike, más la medición de la tarea pesada (500 choferes) y de resiliencia, con análisis de latencias (p50/p95/p99), rendimiento, errores y concurrencia | `npm run load:smoke`, `load:test`, `load:stress`, `load:spike` (ver [`load/README.md`](load/README.md)) | [`docs/mediciones.md`, sección 4](docs/mediciones.md#4-carga-estrés-y-pico-con-k6) (comandos, resultados, análisis y conclusión) y los JSON de cada corrida en `docs/mediciones/k6/` |
+| **Observabilidad (Grafana Cloud)** | Métricas Prometheus (HTTP, Node y de negocio), logs JSON con `requestId` y trazas OpenTelemetry, llevados a Grafana Cloud por Grafana Alloy; dashboard "Rumbo — Servicio" | Paso a paso en [`docs/observabilidad.md`](docs/observabilidad.md): `docker compose --profile app --profile observability up -d` con las credenciales del stack. **Evidencia** (capturas del dashboard con datos, logs en Loki por `requestId` y una traza en Tempo): [sección 5](docs/observabilidad.md#5-evidencia-funcionando-contra-grafana-cloud) | `observability/alloy/config.alloy`, `observability/dashboards/rumbo-servicio.json`, `backend/src/infrastructure/observability` |
 
 ## Qué hace
 
@@ -197,7 +197,7 @@ Notas:
 - Si falta una variable de entorno o tiene un valor inválido, el backend no arranca y dice cuál es.
 - Con el servidor arriba: documentación interactiva de la API en `http://localhost:3000/docs`.
 
-### Detalles del stack completo en Docker (TEMA 1)
+### Detalles del stack completo en Docker
 
 - `migrate` corre migraciones y seed una vez y termina; el backend arranca recién cuando terminó bien y la base está sana.
 - Backend en `http://localhost:3000` (healthcheck contra `/ready`); frontend en `http://localhost:8080` (nginx sin root, que
@@ -205,7 +205,7 @@ Notas:
 - Imágenes multi-etapa construidas desde el lockfile único del workspace; la del backend solo lleva dependencias de
   producción y corre como usuario `node`, con `node` directo para que SIGTERM llegue al proceso (apagado ordenado).
 - Puertos configurables: `DB_PORT`, `BACKEND_PORT`, `FRONTEND_PORT`, `REDIS_PORT`, `PAYMENT_SANDBOX_PORT`.
-- Observabilidad opcional (TEMA 6): `docker compose --profile app --profile observability up -d` (ver `docs/observabilidad.md`).
+- Observabilidad opcional: `docker compose --profile app --profile observability up -d` (ver `docs/observabilidad.md`).
 
 ### Otros comandos
 
@@ -215,9 +215,9 @@ Notas:
 | `npm run lint` | Linter (raíz y backend) |
 | `npm run test:e2e` | Tests de punta a punta con Playwright (ver `e2e/README.md`) |
 | `npm run load:smoke`, `load:test`, `load:stress`, `load:spike` | Pruebas de carga con k6 (ver `load/README.md`) |
-| `npm run simulate -- --drivers 500 --interval 2000` | Simulador propio de choferes reportando ubicación (§6.6) |
+| `npm run simulate -- --drivers 500 --interval 2000` | Simulador propio de choferes reportando ubicación |
 | `npm run bench -- --label "..." --runs 3 --duration 30` | Medición de latencia, lag del event loop y memoria (docs/mediciones.md) |
-| `npm run bench:assignment -- --database-url <url de una base *_test> --mode locked\|naive\|unprotected` | Medición de la carrera principal: 50 aceptaciones simultáneas por ronda, con y sin bloqueos (docs/mediciones.md §2) |
+| `npm run bench:assignment -- --database-url <url de una base *_test> --mode locked\|naive\|unprotected` | Medición de la carrera principal: 50 aceptaciones simultáneas por ronda, con y sin bloqueos (docs/mediciones.md, sección 2) |
 | `npm run demo:shutdown` | Demostración del apagado ordenado ante SIGTERM con un pedido en curso |
 
 
@@ -249,7 +249,7 @@ Reglas por recurso que no son solo el rol:
 - Con el pasajero a bordo (`IN_PROGRESS`) solo el operador puede cancelar.
 - Operadores y administradores no se registran: salen del seed.
 
-## Demo de §6.8, punto por punto
+## Demo, punto por punto
 
 | Qué se muestra | Cómo |
 |---|---|
@@ -258,10 +258,10 @@ Reglas por recurso que no son solo el rol:
 | Cancelación simultánea a la aceptación | `npm test -- tests/concurrency/cancelVsAccept.postgres.test.ts` (40 carreras, siempre uno de los dos estados documentados en el ADR 0004) |
 | Oferta que vence y pasa al siguiente chofer, con la aplicación del chofer cerrada | **En la app:** [guía de pruebas, prueba 3.2](docs/guia-de-pruebas.md#32-la-oferta-vence-y-pasa-al-siguiente-chofer). **Por API:** bloque 11 de `docs/demo.http` (el chofer 1 no hace nada; a los ~20 s la oferta aparece en el chofer 2). **Automatizado:** `npm test -- tests/integration/offerExpiry.test.ts` (reloj controlado: vence, pasa al siguiente y, sin candidatos, `NO_DRIVERS_AVAILABLE`) |
 | Intento de ver la ubicación de un viaje ajeno, rechazado | Bloque 7 de `docs/demo.http` (otro pasajero → 404). **Automatizado:** `npm test -- tests/integration/rideFlow.test.ts` ("autorización por recurso") |
-| Carga de quinientos choferes, con latencia y lag antes y después de la solución | Comandos exactos y resultados en [`docs/mediciones.md`](docs/mediciones.md): §1.8 (cotización y `/health`, con `npm run bench`) y §3 (`POST /rides` y tiempo hasta la asignación sobre PostgreSQL, con k6: `npm run load:assignment`). Servidor con `LOCATION_MODE=naive` (versión ingenua) o `optimized` (grilla) y `npm run simulate -- --drivers 500 --interval 2000 ...` en otra terminal |
-| Carrera principal medida con y sin bloqueos | `npm run bench:assignment -- --mode locked\|naive\|unprotected ...` ([`docs/mediciones.md`](docs/mediciones.md) §2) |
+| Carga de quinientos choferes, con latencia y lag antes y después de la solución | Comandos exactos y resultados en [`docs/mediciones.md`](docs/mediciones.md): sección 1.8 (cotización y `/health`, con `npm run bench`) y sección 3 (`POST /rides` y tiempo hasta la asignación sobre PostgreSQL, con k6: `npm run load:assignment`). Servidor con `LOCATION_MODE=naive` (versión ingenua) o `optimized` (grilla) y `npm run simulate -- --drivers 500 --interval 2000 ...` en otra terminal |
+| Carrera principal medida con y sin bloqueos | `npm run bench:assignment -- --mode locked\|naive\|unprotected ...` ([`docs/mediciones.md`](docs/mediciones.md), sección 2) |
 
-Más demostraciones de los requisitos comunes: `npm run demo:shutdown` (apagado ordenado, §4.3); borrar `JWT_SECRET` del
+Más demostraciones: `npm run demo:shutdown` (apagado ordenado); borrar `JWT_SECRET` del
 `.env` y correr `npm run dev:backend` (el proceso sale con código 1 y un mensaje que nombra la variable); bloque 10 de `docs/demo.http`
 (campos no declarados, `__proto__`, inyección SQL, rol y token).
 
@@ -275,6 +275,7 @@ Más demostraciones de los requisitos comunes: `npm run demo:shutdown` (apagado 
 | [`backend/openapi.yaml`](backend/openapi.yaml) | Especificación OpenAPI 3.0 completa (también en `/docs`, `/openapi.yaml` y `/openapi.json`) |
 | [`docs/demo.http`](docs/demo.http) | Colección de requests de la demo |
 | [`docs/mediciones.md`](docs/mediciones.md) | Informe de medición: tarea pesada (500 choferes) y carrera principal |
+| [`docs/demo/demo.md`](docs/demo/demo.md) | Guion de la demo de fallas: mensajería, saga de cobro, caché y resiliencia, acto por acto (`npm run demo:fallas`) |
 | [`docs/observabilidad.md`](docs/observabilidad.md) | Ver: logs, métricas y `/metrics/prometheus` |
 | [`e2e/README.md`](e2e/README.md) | Ver: tests de punta a punta (Playwright) |
 | [`load/README.md`](load/README.md) | Ver: pruebas de carga (k6) |
@@ -301,29 +302,10 @@ Decisiones de arquitectura (`docs/adr/`):
 | [0015](docs/adr/0015-resiliencia-timeout-reintentos-circuit-breaker-y-bulkhead.md) | Resiliencia: timeout, reintentos limitados, Circuit Breaker y Bulkhead |
 | [0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) | Volvemos a Redis: caché de tarifa, posiciones con TTL y colas (reemplaza parcialmente al 0008) |
 
-## Temas de las presentaciones grupales
-
-En las exposiciones de la cursada se presentaron Docker y Kubernetes, colas de mensajes, caché, y GraphQL/gRPC.
-Implementé tres: **Docker, colas de mensajes y caché**. Los tres funcionan en la app y tienen tests o comandos que los
-demuestran.
-
-| # | Tema | Problema que resuelve en la app | Dónde está | Cómo se demuestra | Decisión |
-|---|---|---|---|---|---|
-| 1 | **Docker y Docker Compose** | El sistema levanta igual en cualquier máquina, sin instalar Node ni PostgreSQL. Además, cada dependencia externa es un contenedor aparte que se puede apagar para probar fallas. | `docker-compose.yml` (PostgreSQL, Redis, pasarela de pagos de prueba, `migrate`, backend, frontend y Alloy), `backend/Dockerfile` y `frontend/Dockerfile` (multi-etapa, sin root) | `docker compose --profile app up -d --build` levanta todo (ver [Probar la app](#probar-la-app)). El backend arranca recién cuando la base está sana y las migraciones terminaron. `docker compose stop payment-sandbox` o `stop redis` en los Actos 3 y 6 de la demo | Este README, sección Docker |
-| 2 | **Colas de mensajes: comando vs evento, outbox e inbox** | Antes, finalizar el viaje cobraba en la misma transacción: si fallaba el cobro, el viaje no cerraba. Ahora el módulo de viajes publica mensajes y el de cobros los consume desde su cola, sin acoplarse. | `backend/src/shared/messaging` (contratos y ruteo), `backend/src/infrastructure/messaging` (`PgOutbox`, `PgInbox`, `BullMqMessageBus`) | `tests/integration/outbox.test.ts` (el mensaje se confirma o se deshace con su transacción, y el inbox procesa una sola vez), `tests/integration/redis.test.ts` (BullMQ real: fan-out, reintentos, mensajes muertos). En la app: **Sistema → Últimas entregas** y Actos 1, 6 y 7 de la demo | [ADR 0014](docs/adr/0014-outbox-transaccional-y-colas-bullmq-comando-vs-evento.md) |
-| 3 | **Caché con Redis (TTL e invalidación)** | La tarifa vigente se lee en cada cotización y casi nunca cambia: se guarda en caché (cache-aside, TTL de 60 s, invalidada al crear una versión nueva). La última posición de cada chofer vive en Redis GEO con TTL de 30 s, así un chofer que deja de reportar desaparece solo. Si Redis se cae, se lee de la base y de la grilla en memoria. | `backend/src/infrastructure/cache` (`CachedFareConfigRepository`, `RedisCache`), `backend/src/infrastructure/location/RedisGeoLocationIndex.ts` | `tests/unit/fareCache.test.ts` (hit, miss, TTL, invalidación, caché caída), `tests/integration/redis.test.ts` (GEO ordenado y TTL contra Redis real). En la app: **Sistema → Redis y caché** y Actos 2 y 6 de la demo | [ADR 0016](docs/adr/0016-volvemos-a-redis-para-cache-posiciones-con-ttl-y-colas.md) |
-
-### Reducción por grupo de dos (uno) (§2.1)
-
-El grupo figura como grupo de dos (actualmente uno solo) y se exime de **la política de retención o agregación de las ubicaciones históricas**. 
-Justificación: el recorrido de cada viaje se guarda completo en `ride_locations` (solo mientras el chofer tiene
-un viaje activo) y no tiene política de borrado ni de agregación; las posiciones de los choferes sin viaje no se guardan en
-la base (solo la última, en memoria). El resto de §6.4 y §6.5 se cumple.
-
 ## Dependencias
 
-`npm audit` se verifica en CI. El enunciado exige que no haya vulnerabilidades altas ni críticas, o que estén
-justificadas acá.
+`npm audit` se verifica en CI. Política: no se aceptan vulnerabilidades altas ni críticas, salvo que estén justificadas
+acá.
 
 La única alta que hubo, [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) en `zod` 3.25 (podía
 agotar la memoria al validar colecciones muy grandes), se cerró migrando a zod 4 (commit `1054364`). Los tests de
@@ -371,6 +353,9 @@ validación de entrada sirvieron de red para el cambio de API de los mensajes de
   públicos sin garantías de disponibilidad (con plan B: línea recta y lugares conocidos).
 - La zona de servicio (`SERVICE_AREA_BBOX`, la Argentina) es un rectángulo: incluye franjas de Chile, Bolivia,
   Paraguay, Brasil y Uruguay. Fuera de ella el backend no cotiza ni acepta viajes (`422 OUT_OF_SERVICE_AREA`).
+- No hay política de retención ni de agregación de las ubicaciones históricas (decisión de alcance): el recorrido de
+  cada viaje se guarda completo en `ride_locations` (solo mientras el chofer tiene un viaje activo) y no se borra ni se
+  agrega; las posiciones de los choferes sin viaje no se guardan en la base (solo la última, en memoria).
 - No hay revocación de tokens: un access token vale hasta que vence (15 min) y un refresh token hasta 7 días (ADR 0003).
 
 ## Estructura

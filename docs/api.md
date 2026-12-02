@@ -1,6 +1,6 @@
 # API
 
-> Enunciado §2.5: endpoints con sus códigos de respuesta y errores posibles.
+> Endpoints con sus códigos de respuesta y errores posibles.
 
 La especificación completa está en **[`backend/openapi.yaml`](../backend/openapi.yaml)** (OpenAPI 3.0.3). Con el
 servidor levantado:
@@ -27,7 +27,7 @@ respuestas) está en la spec. La colección ejecutable de la demo está en [`doc
 | Chofer | `GET /api/v1/driver/me`, `GET /api/v1/driver/offers`, `POST /api/v1/driver/online`, `POST /api/v1/driver/location` | DRIVER |
 | Operador | `GET /api/v1/operator/rides` (`q`, `status`) | OPERATOR, ADMIN |
 | Administración | `GET /api/v1/admin/drivers`, `PATCH /api/v1/admin/drivers/{userId}/approval`, `GET` y `POST /api/v1/admin/fare-config` | ADMIN |
-| Sistema (recuperatorio) | `GET /api/v1/admin/system`, `GET /api/v1/admin/system/rides/{rideId}` y los controles de la demo (ver abajo) | ADMIN |
+| Sistema | `GET /api/v1/admin/system`, `GET /api/v1/admin/system/rides/{rideId}` y los controles de la demo (ver abajo) | ADMIN |
 
 ## Estado del viaje y del cobro
 
@@ -58,7 +58,7 @@ mientras el cobro no se confirmó. Al emitirse, el pasajero recibe el evento de 
 
 ## Panel Sistema (`/api/v1/admin/system*`, solo ADMIN)
 
-Consola de la demo de los temas del recuperatorio. Ninguno de estos endpoints es necesario para operar la plataforma.
+Consola de operación y de la demo de fallas. Ninguno de estos endpoints es necesario para operar la plataforma.
 Los `POST` fijan un estado (repetirlos da lo mismo), por eso no piden `Idempotency-Key`.
 
 | Método y ruta | Para qué |

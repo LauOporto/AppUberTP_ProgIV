@@ -6,8 +6,8 @@ import { container } from '../../src/infrastructure/di/container.js';
 import { USERS, seedHttpFixtures, tokenFor } from '../helpers/httpFixtures.js';
 
 /**
- * Flujo principal por HTTP contra PostgreSQL real (Bloque 8, integración): pedir → oferta → aceptar → en camino →
- * en curso → finalizar con tarifa final y cobro. En el medio, los rechazos por recurso ajeno (§4.5, §6.4).
+ * Flujo principal por HTTP contra PostgreSQL real (integración): pedir → oferta → aceptar → en camino →
+ * en curso → finalizar con tarifa final y cobro. En el medio, los rechazos por recurso ajeno.
  */
 const UTN = { latitude: -27.4514, longitude: -58.9866 };
 const TERMINAL = { latitude: -27.4711, longitude: -59.0061 };

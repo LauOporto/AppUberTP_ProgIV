@@ -13,7 +13,7 @@ export const STATUS_LABELS: Record<RideStatus, string> = {
   NO_DRIVERS_AVAILABLE: 'Sin choferes disponibles'
 };
 
-/** Camino feliz de la máquina de estados (§6.2). */
+/** Camino feliz de la máquina de estados. */
 export const HAPPY_PATH: RideStatus[] = ['REQUESTED', 'ASSIGNED', 'DRIVER_EN_ROUTE', 'IN_PROGRESS', 'COMPLETED'];
 
 export const isCancelled = (status: RideStatus) => status.startsWith('CANCELLED') || status === 'NO_DRIVERS_AVAILABLE';

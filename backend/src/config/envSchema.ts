@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Esquema de las variables de entorno (Bloque 3, puntos 1 y 2).
+ * Esquema de las variables de entorno (puntos 1 y 2).
  *
  * - Ningún secreto ni URL de conexión tiene valor por defecto: si falta, el proceso no arranca.
  * - Solo los parámetros operativos "obvios" (puerto, ventanas de rate limit, costos) tienen default.
@@ -68,24 +68,24 @@ const EnvSchema = z
     RIDE_RATE_LIMIT_PER_MINUTE: positiveInt(30),
     // Opcional: si se define, /metrics exige `Authorization: Bearer <token>`; si no, solo acepta loopback.
     METRICS_TOKEN: optional(z.string().trim().min(16, 'debe tener al menos 16 caracteres')),
-    // Trazas OpenTelemetry (Tema 6). Sin endpoint, el SDK ni se carga (src/instrumentation.ts). Las tres variables
+    // Trazas OpenTelemetry. Sin endpoint, el SDK ni se carga (src/instrumentation.ts). Las tres variables
     // son las ESTÁNDAR de OpenTelemetry: el exportador OTLP las lee él mismo; acá solo se validan al arrancar.
     OTEL_EXPORTER_OTLP_ENDPOINT: optional(z.string().trim().url('debe ser una URL, p. ej. https://otlp-gateway-prod-sa-east-1.grafana.net/otlp')),
     OTEL_EXPORTER_OTLP_HEADERS: optional(z.string().regex(OTLP_HEADERS, 'formato esperado: clave=valor[,clave=valor], p. ej. Authorization=Basic%20<base64>')),
     OTEL_SERVICE_NAME: optional(z.string().trim().max(100)).transform(value => value ?? 'rumbo-backend'),
-    // Redis (Tema 4 del parcial, ADR 0016: caché, posiciones de choferes con TTL y colas de BullMQ). Opcional: sin
+    // Redis (ADR 0016: caché, posiciones de choferes con TTL y colas de BullMQ). Opcional: sin
     // REDIS_URL se usan adaptadores en memoria (no se comparten entre réplicas). No es crítica: si se cae, la caché va
     // a la base, las búsquedas usan la grilla local y los mensajes esperan en el outbox de PostgreSQL.
     REDIS_URL: optional(z.string().trim().regex(/^rediss?:\/\/.+/, 'debe ser una URL de Redis (redis://host:6379)')),
     // Cuánto vive la tarifa vigente en la caché. Se invalida al crear una versión nueva; el TTL es la red de seguridad.
     FARE_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(3_600).default(60),
-    // Mensajería (Tema 3, ADR 0014): intentos por mensaje antes de mandarlo a la cola de mensajes muertos y espera
+    // Mensajería (ADR 0014): intentos por mensaje antes de mandarlo a la cola de mensajes muertos y espera
     // base entre reintentos (1 s, 2 s, 4 s...). Con 6 intentos y 1 s, un mensaje se reintenta durante ~30 s.
     MESSAGING_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(6),
     MESSAGING_RETRY_BASE_MS: z.coerce.number().int().min(1).max(60_000).default(1_000),
     // Cada cuánto el relé revisa el outbox.
     OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(10).max(10_000).default(250),
-    // Pasarela de pagos de prueba (Tema 6, ADR 0013). Sin URL se usa un proveedor simulado dentro del proceso.
+    // Pasarela de pagos de prueba (ADR 0013). Sin URL se usa un proveedor simulado dentro del proceso.
     // Con docker compose: http://payment-sandbox:4010; corriendo local: npm run payments:sandbox → http://localhost:4010
     PAYMENT_PROVIDER_URL: optional(
       z
@@ -95,10 +95,10 @@ const EnvSchema = z
         .transform(value => value.replace(/\/+$/, ''))
     ),
     PAYMENT_PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
-    // Inyección de fallas desde el panel de admin (Tema 7). Por defecto, habilitada fuera de producción.
+    // Inyección de fallas desde el panel de admin. Por defecto, habilitada fuera de producción.
     CHAOS_ENABLED: optional(z.enum(['true', 'false'])),
     SHUTDOWN_TIMEOUT_MS: positiveInt(10_000),
-    // Tarea pesada (§6.6, ADR-0005): `optimized` en uso normal; `naive` solo para medir y comparar.
+    // Tarea pesada (ADR-0005): `optimized` en uso normal; `naive` solo para medir y comparar.
     LOCATION_MODE: z.enum(['naive', 'optimized']).default('optimized'),
     LOCATION_GRID_CELL_METERS: z.coerce.number().int().min(50).max(50_000).default(1_000),
     // Rutas por calles (ADR 0009). `osrm` pide el recorrido a un servidor OSRM; si no
@@ -147,7 +147,7 @@ const EnvSchema = z
         }
         return { west, south, east, north };
       }),
-    // Ofertas a choferes (§6.5)
+    // Ofertas a choferes
     OFFER_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(120).default(20),
     OFFERS_PER_WAVE: z.coerce.number().int().min(1).max(50).default(1),
     OFFER_SWEEP_INTERVAL_MS: z.coerce.number().int().min(100).max(10_000).default(1_000),

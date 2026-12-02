@@ -1,10 +1,10 @@
 import { DomainError } from '../errors/DomainError.js';
 
 /**
- * Máquina de estados del viaje (enunciado §6.2).
+ * Máquina de estados del viaje.
  *
- * CANCELLED_BY_OPERATOR no está en la lista del enunciado: se agrega para que la cancelación
- * del operador (§6.1) quede distinguible en la auditoría. Documentado en docs/modelo.md.
+ * CANCELLED_BY_OPERATOR no está en la lista de estados mínimos: se agrega para que la cancelación
+ * del operador quede distinguible en la auditoría. Documentado en docs/modelo.md.
  */
 export const RIDE_STATUSES = [
   'REQUESTED', // solicitado: buscando chofer

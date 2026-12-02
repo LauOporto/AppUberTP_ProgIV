@@ -2,7 +2,7 @@ import { test, expect } from './fixtures';
 import { PLACES } from './support/api';
 
 /**
- * Flujo 6 (§6.1/§6.2): soporte cancela un viaje en curso con un motivo y el pasajero lo ve al instante.
+ * Flujo 6: soporte cancela un viaje en curso con un motivo y el pasajero lo ve al instante.
  * El escenario (viaje ya asignado a un chofer) se arma por API: lo que se prueba acá es la pantalla del operador
  * y que el cambio le llegue en vivo al pasajero.
  */

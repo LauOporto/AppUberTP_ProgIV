@@ -36,10 +36,10 @@ app.set('query parser', 'simple');
 if (config.trustProxy !== undefined) app.set('trust proxy', config.trustProxy);
 
 // Contexto del pedido (requestId en AsyncLocalStorage): PRIMERO, para que todo lo que sigue —incluidos el parser
-// de JSON y el manejador de errores— lo herede (Bloque 4).
+// de JSON y el manejador de errores— lo herede.
 app.use(requestContext);
 
-// Latencia/pedidos/errores por ruta normalizada en formato Prometheus (Tema 6). Tan temprano como se pueda: así
+// Latencia/pedidos/errores por ruta normalizada en formato Prometheus. Tan temprano como se pueda: así
 // también se miden los pedidos que corta el parser de JSON (400/413) o CORS, que no llegan a los middlewares de abajo.
 app.use(httpMetrics);
 
@@ -82,7 +82,7 @@ app.use(
   })
 );
 
-// Entrada (Bloque 5):
+// Entrada:
 // - Solo JSON, con tamaño máximo. El body más grande legítimo (registro de chofer, mensaje de chat) no llega a
 //   5 KB; algo mayor se corta con 413 antes de parsearlo. Sin `urlencoded`: la API no recibe formularios, y su
 //   modo `extended` arma objetos anidados a partir de nombres de campo (`a[b][c]=1`).
@@ -91,10 +91,10 @@ app.use(express.json({ limit: JSON_BODY_LIMIT }));
 // Trazabilidad y Logging estructurado (RT-10)
 app.use(requestLogger);
 
-// Conteo de pedidos por ventana de medición (Bloque 7)
+// Conteo de pedidos por ventana de medición
 app.use(runtimeMetrics.countRequests);
 
-// Métricas del proceso: lag del event loop, utilización, memoria, pedidos/s (Bloque 7, §11.2).
+// Métricas del proceso: lag del event loop, utilización, memoria, pedidos/s.
 // Van fuera de /api para que el rate limit no interfiera con la medición.
 const guardMetrics: express.RequestHandler = (req, res, next) => {
   const allowed = isMetricsRequestAllowed({
@@ -116,7 +116,7 @@ app.get('/metrics', guardMetrics, (_req, res) => {
   res.json(runtimeMetrics.snapshot());
 });
 
-// Mismas métricas acumuladas + negocio, en formato Prometheus, para Grafana Alloy / Grafana Cloud (Tema 6).
+// Mismas métricas acumuladas + negocio, en formato Prometheus, para Grafana Alloy / Grafana Cloud.
 // Misma guarda que /metrics: loopback o `Authorization: Bearer <METRICS_TOKEN>`.
 app.get('/metrics/prometheus', guardMetrics, prometheusMetricsHandler);
 
@@ -169,7 +169,7 @@ app.use(
 // Montar Rutas de la API v1
 app.use('/api/v1', apiRoutes);
 
-// Operación: /health, /ready, /info en la raíz (Bloque 3). Antes se montaba TODA la API también en '/', y así
+// Operación: /health, /ready, /info en la raíz. Antes se montaba TODA la API también en '/', y así
 // GET /rides/history (sin /api) esquivaba el rate limit global, que está montado en /api.
 app.use('/', healthRoutes);
 

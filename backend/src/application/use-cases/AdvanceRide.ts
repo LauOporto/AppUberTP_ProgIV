@@ -11,16 +11,15 @@ import { newMessage } from '../../shared/messaging/contracts.js';
 export type DriverStep = 'DRIVER_EN_ROUTE' | 'IN_PROGRESS' | 'COMPLETED';
 
 /**
- * El chofer asignado avanza su viaje: en camino → en curso → finalizado (§6.2).
+ * El chofer asignado avanza su viaje: en camino → en curso → finalizado.
  *
  * Al finalizar:
- * - Tarifa final con la MISMA función y la MISMA versión de tarifa que la estimación (§6.5). Cambian los insumos:
+ * - Tarifa final con la MISMA función y la MISMA versión de tarifa que la estimación. Cambian los insumos:
  *   la distancia sale del recorrido registrado (si hay al menos dos puntos; si no, se usa la estimada) y la
  *   duración, del tiempo real entre el inicio y el fin. Esa es la explicación de la diferencia con la estimación.
  * - Si la distancia real supera el máximo permitido, se cobra el máximo: el viaje ya ocurrió y no se puede rechazar.
  * - El viaje YA NO COBRA (antes llamaba al proveedor de pagos dentro de esta transacción, con el viaje y el chofer
- *   bloqueados mientras esperaba la red, y un defecto en el cobro podía impedir cerrar el viaje: el caso de la
- *   pregunta 1 del parcial). Ahora guarda el evento RideCompleted en el outbox, en la misma transacción, y responde.
+ *   bloqueados mientras esperaba la red, y un defecto en el cobro podía impedir cerrar el viaje). Ahora guarda el evento RideCompleted en el outbox, en la misma transacción, y responde.
  *   La saga pide el cobro al módulo de cobros; el pasajero ve "cobro pendiente" hasta que se confirma (ADR 0012-0014).
  */
 export class AdvanceRide {

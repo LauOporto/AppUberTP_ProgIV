@@ -1,4 +1,4 @@
-# Integración continua (Tema 4). Qué hace cada job y qué rompe el build: .github/README-ci.md
+# Integración continua. Qué hace cada job y qué rompe el build: .github/README-ci.md
 name: CI
 
 on:

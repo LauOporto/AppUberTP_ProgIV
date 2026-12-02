@@ -18,7 +18,7 @@ type Outcome<T> = { ok: true; value: T } | { ok: false; reason: PaymentFailureRe
 /**
  * Manejadores de los COMANDOS que recibe el módulo de cobros: AuthorizePayment, CapturePayment y VoidPayment.
  *
- * La regla que distingue REINTENTO de COMPENSACIÓN (Tema 6 del parcial):
+ * La regla que distingue REINTENTO de COMPENSACIÓN:
  * - Falla TRANSITORIA (timeout, 5xx, proveedor caído, circuito abierto): se lanza el error y la cola reintenta con
  *   espera creciente. Recién en el ÚLTIMO intento se da por definitiva (PROVIDER_UNAVAILABLE).
  * - Rechazo (402, "tarjeta rechazada"): definitivo al instante. Se publica el evento de falla y la saga compensa.

@@ -45,7 +45,7 @@ export class CacheMetrics {
 }
 
 /**
- * CACHE-ASIDE de la tarifa vigente (Tema 4, ADR 0016). Cada cotización y cada pedido de viaje leen la tarifa activa:
+ * CACHE-ASIDE de la tarifa vigente (ADR 0016). Cada cotización y cada pedido de viaje leen la tarifa activa:
  * es el dato más leído y el que menos cambia. Patrón:
  *
  *   leer: ¿está en caché? → sí: usarla (hit) · no: leer de PostgreSQL y guardarla con TTL (miss)

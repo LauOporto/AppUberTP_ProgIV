@@ -1,5 +1,5 @@
 /**
- * Errores de la capa de resiliencia (Tema 7, ADR 0015). Ninguno es un error "de negocio": significan
+ * Errores de la capa de resiliencia (ADR 0015). Ninguno es un error "de negocio": significan
  * "la dependencia no está en condiciones de atender ahora" y quien llama decide la degradación (plan B).
  */
 

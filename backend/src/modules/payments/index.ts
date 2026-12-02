@@ -14,7 +14,7 @@ export { PgPaymentStore } from './infrastructure/PgPaymentStore.js';
 export { InMemoryPaymentStore } from './infrastructure/InMemoryPaymentStore.js';
 
 /**
- * API PÚBLICA del módulo de cobros (Tema 1, ADR 0012). El resto del sistema solo puede importar ESTE archivo:
+ * API PÚBLICA del módulo de cobros (ADR 0012). El resto del sistema solo puede importar ESTE archivo:
  * lo verifica tests/architecture/modules.test.ts. Lo de adentro (domain/, application/, infrastructure/) es privado
  * y se puede cambiar sin tocar a nadie más.
  *
@@ -24,7 +24,7 @@ export { InMemoryPaymentStore } from './infrastructure/InMemoryPaymentStore.js';
  * - provider: para la demo (modo "rechazar tarjetas").
  *
  * El módulo NO crea sus adaptadores: los recibe ya armados desde la composición (infrastructure/di/container.ts),
- * que es el único lugar que elige entre PostgreSQL y memoria, o entre la pasarela HTTP y la simulada (§4.2).
+ * que es el único lugar que elige entre PostgreSQL y memoria, o entre la pasarela HTTP y la simulada.
  */
 export interface PaymentsModule {
   registerHandlers(bus: MessageBus): void;

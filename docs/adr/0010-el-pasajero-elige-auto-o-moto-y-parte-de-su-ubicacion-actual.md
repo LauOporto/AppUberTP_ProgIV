@@ -25,7 +25,7 @@ Para probar sin moverse (y sin estar en Resistencia) hace falta poder **simular 
 - Desventajas: migración que toca tres tablas y el índice de "una tarifa activa".
 
 #### Opción B — Solo un multiplicador de precio en el frontend
-- Desventajas: el precio dejaría de ser del servidor (§6.5) y cualquier chofer recibiría viajes en moto. Descartada.
+- Desventajas: el precio dejaría de ser del servidor y cualquier chofer recibiría viajes en moto. Descartada.
 
 ### Ubicación actual
 

@@ -21,7 +21,7 @@ interface Entry extends DriverPosition {
 }
 
 /**
- * VERSIÓN OPTIMIZADA de la tarea pesada (HT-03, Bloque 7). Decisión y alternativas: ADR-0005.
+ * VERSIÓN OPTIMIZADA de la tarea pesada (HT-03). Decisión y alternativas: ADR-0005.
  *
  * Dos cambios respecto de la ingenua (`NaiveLocationLog`):
  *

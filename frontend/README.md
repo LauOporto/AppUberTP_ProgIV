@@ -1,6 +1,6 @@
 # Frontend de prueba (React + Vite)
 
-Interfaz mínima para **probar y mostrar el backend** (el enunciado la permite para la demo, §1.4; no suma nota).
+Interfaz mínima para **probar y mostrar el backend**.
 No tiene lógica de negocio ni valida permisos: todo lo decide el backend. Los errores que muestra son los
 `problem+json` del backend, con su `code` y `requestId`.
 
@@ -29,7 +29,7 @@ todos con contraseña `Demo1234!`.
 
 | Caso | Cómo |
 |---|---|
-| Oferta que vence y pasa al siguiente (§6.8) | Dos choferes conectados cerca del origen. El más cercano no responde (o cierra la pestaña): a los 20 s la oferta vence en el servidor y le llega al otro. |
+| Oferta que vence y pasa al siguiente | Dos choferes conectados cerca del origen. El más cercano no responde (o cierra la pestaña): a los 20 s la oferta vence en el servidor y le llega al otro. |
 | Sin choferes disponibles | Pedir un viaje sin choferes conectados: a los 60 s pasa a `NO_DRIVERS_AVAILABLE`. |
 | Cancelación por soporte | **Operador** → Viajes en curso → elegir un viaje → cancelar (el motivo es obligatorio). |
 | Habilitar choferes | Registrar un chofer nuevo (queda pendiente y no puede conectarse) → **Admin** → Habilitar. |

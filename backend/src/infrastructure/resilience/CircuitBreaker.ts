@@ -34,7 +34,7 @@ export interface CircuitSnapshot {
 }
 
 /**
- * Circuit Breaker (Tema 7). Protege al sistema de una dependencia que se volvió lenta o falla:
+ * Circuit Breaker. Protege al sistema de una dependencia que se volvió lenta o falla:
  *
  * - CERRADO: las llamadas pasan. Se registra el resultado de las últimas `windowSize`. Si con al menos
  *   `minimumCalls` la proporción de fallas llega a `failureRateThreshold`, se ABRE.

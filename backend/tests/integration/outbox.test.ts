@@ -9,7 +9,7 @@ import { MessageBus } from '../../src/shared/messaging/bus.js';
 import { createTestPool, resetDatabase } from '../helpers/postgres.js';
 
 /**
- * OUTBOX + INBOX (Tema 3 del parcial, ADR 0014) contra PostgreSQL real:
+ * OUTBOX + INBOX (ADR 0014) contra PostgreSQL real:
  *  - si la transacción se deshace, el mensaje tampoco existe;
  *  - si la cola no responde (Redis caído), los mensajes ESPERAN en el outbox y salen cuando vuelve (nada se pierde);
  *  - el consumidor procesa una sola vez aunque el mensaje llegue repetido.

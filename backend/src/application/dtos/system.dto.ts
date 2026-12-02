@@ -2,11 +2,11 @@ import { z } from 'zod';
 import { CHAOS_TARGETS } from '../../shared/chaosTargets.js';
 import { CONSUMERS } from '../../shared/messaging/contracts.js';
 
-/** Panel "Sistema" del admin: controles de la demo de los temas del recuperatorio. */
+/** Panel "Sistema" del admin: controles de la demo de fallas. */
 export const ChaosSchema = z
   .object({
     target: z.enum(CHAOS_TARGETS as unknown as [string, ...string[]]),
-    // Hasta 20 s: alcanza para reproducir el "proveedor a 12 s" del parcial.
+    // Hasta 20 s: alcanza para reproducir el caso de referencia: un proveedor que tarda 12 s.
     delayMs: z.number().int().min(0).max(20_000).default(0),
     failRate: z.number().min(0).max(1).default(0)
   })

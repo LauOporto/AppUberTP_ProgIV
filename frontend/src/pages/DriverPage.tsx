@@ -22,7 +22,7 @@ import { MapStage, SheetDivider } from '../components/common/MapStage';
 import { SwipeButton } from '../components/common/SwipeButton';
 import { OfferRequest } from '../components/driver/OfferRequest';
 
-/** Cada cuánto se reporta la ubicación en modo automático (§6.4 sugiere 2 a 5 s). */
+/** Cada cuánto se reporta la ubicación en modo automático (entre 2 y 5 s). */
 const LOCATION_EVERY_MS = 3000;
 /**
  * Metros que avanza el auto simulado en cada reporte. 150 m cada 3 s son 180 km/h: está acelerado a propósito para

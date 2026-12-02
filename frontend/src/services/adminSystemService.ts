@@ -108,7 +108,7 @@ export interface RideTimeline {
 export const isError = <T,>(value: MaybeError<T>): value is { error: string } =>
   typeof value === 'object' && value !== null && 'error' in (value as object);
 
-/** Panel "Sistema" del admin (temas del recuperatorio). */
+/** Panel "Sistema" del admin. */
 export const adminSystemService = {
   overview: () => data<SystemOverview>(apiClient.get('/admin/system')),
   timeline: (rideId: string) => data<RideTimeline>(apiClient.get(`/admin/system/rides/${rideId}`)),

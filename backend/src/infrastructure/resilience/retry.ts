@@ -27,7 +27,7 @@ export function backoffDelay(attempt: number, baseDelayMs: number, maxDelayMs: n
 }
 
 /**
- * Reintentos LIMITADOS (Tema 7). Solo deben envolver operaciones idempotentes: leer una ruta, buscar una dirección
+ * Reintentos LIMITADOS. Solo deben envolver operaciones idempotentes: leer una ruta, buscar una dirección
  * o un cobro que lleva clave de idempotencia. Reintentar una operación NO idempotente puede duplicar su efecto.
  */
 export async function retry<T>(operation: (attempt: number) => Promise<T>, options: RetryOptions): Promise<T> {

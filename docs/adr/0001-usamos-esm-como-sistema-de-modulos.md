@@ -6,7 +6,7 @@
 
 ## Contexto
 
-El enunciado (§2.2) deja elegir entre CommonJS y ESM, pero exige justificarlo y no mezclar los dos sin explicación.
+Node 22 permite CommonJS y ESM. Hay que elegir uno, justificarlo y no mezclar los dos sin una razón explícita.
 El proyecto arrancó con `"type": "module"` en `backend/package.json` y TypeScript con `module: NodeNext`.
 Corremos en Node 22, usamos `tsx` para desarrollo y scripts, `vitest` para tests, y escribimos scripts de una sola
 pasada (migraciones, seed, simulador, medición) que se benefician de `await` en el nivel superior.

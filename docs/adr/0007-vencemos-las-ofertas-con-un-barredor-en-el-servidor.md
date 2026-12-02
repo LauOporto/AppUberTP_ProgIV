@@ -6,11 +6,10 @@
 
 ## Contexto
 
-§6.5: cada oferta a un chofer tiene un tiempo límite de aceptación (sugerido 15 a 30 s; usamos
+Cada oferta a un chofer tiene un tiempo límite de aceptación (entre 15 y 30 s; usamos
 `OFFER_TIMEOUT_SECONDS=20`). Si el chofer no responde, la oferta vence y el viaje se ofrece al siguiente candidato; si se
 agota la lista, el viaje pasa a `NO_DRIVERS_AVAILABLE`. **El vencimiento tiene que ocurrir aunque el chofer haya cerrado la
-aplicación: no puede depender de que el cliente avise.** §6.8 pide mostrarlo en la demo, con la aplicación del chofer
-cerrada.
+aplicación: no puede depender de que el cliente avise.** La demo lo muestra con la aplicación del chofer cerrada.
 
 Restricciones:
 - La oferta vive en PostgreSQL (`ride_offers`, con `expires_at`): el vencimiento tiene que sobrevivir a un reinicio del
@@ -35,7 +34,7 @@ pendientes cuyo plazo pasó y vuelve a despachar los viajes `REQUESTED` sin ofer
 ### Opción B — Un temporizador por oferta en memoria (`setTimeout`)
 - Ventajas: vence en el momento exacto; no consulta la base si no hay ofertas; muy simple de escribir.
 - Desventajas: los temporizadores viven en el proceso: si se reinicia o se cae, las ofertas pendientes quedan `PENDING`
-  para siempre y el viaje no avanza (justo lo que §6.5 prohíbe), salvo que al arrancar se reconstruyan desde la base, que es
+  para siempre y el viaje no avanza (justo lo que no puede pasar), salvo que al arrancar se reconstruyan desde la base, que es
   escribir el barredor igual; con dos instancias, el temporizador lo tiene solo la que creó la oferta; miles de
   temporizadores con carga alta.
 
@@ -43,14 +42,14 @@ pendientes cuyo plazo pasó y vuelve a despachar los viajes `REQUESTED` sin ofer
 - Ventajas: trabajos persistentes, con reintentos y ejecución cerca del momento exacto; se puede escalar con varios
   procesadores; es la herramienta estándar para tareas programadas.
 - Desventajas: BullMQ obliga a volver a tener Redis (ADR 0008); pg-boss agrega su propio esquema y tablas a la base;
-  en los dos casos es una pieza más que hay que levantar en la secuencia de §2.4 y saber explicar en la defensa (qué
+  en los dos casos es una pieza más que hay que levantar en la secuencia de arranque y saber explicar (qué
   garantiza, qué pasa si el trabajo corre dos veces), para un caso que se resuelve con una sentencia.
 
 ### Opción D — Vencer de forma perezosa, al consultar o al aceptar
 - Ventajas: cero trabajo en segundo plano; la decisión siempre es correcta en el momento en que se toma (se compara
   `expires_at` con el reloj del servidor).
 - Desventajas: si nadie consulta (el chofer cerró la aplicación), la oferta nunca vence en la base, el viaje no pasa al
-  siguiente candidato ni a `NO_DRIVERS_AVAILABLE` y el pasajero queda esperando. Incumple §6.5 por sí sola.
+  siguiente candidato ni a `NO_DRIVERS_AVAILABLE` y el pasajero queda esperando. Por sí sola no cumple el requisito.
 
 ## Decisión
 

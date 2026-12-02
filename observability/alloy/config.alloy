@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Grafana Alloy — recolector de telemetría de Rumbo hacia Grafana Cloud (Tema 6).
+// Grafana Alloy — recolector de telemetría de Rumbo hacia Grafana Cloud.
 //
 // Una sola pieza, fuera de la aplicación, cubre las tres señales:
 //   1. MÉTRICAS: scrapea GET /metrics/prometheus del backend y hace remote_write a Grafana Cloud Prometheus (Mimir).

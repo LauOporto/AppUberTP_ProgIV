@@ -23,13 +23,13 @@ export interface RunningServer {
  * envuelta con una ruta lenta: así la demostración usa exactamente este cableado y no una copia.
  */
 export async function startServer(requestListener: RequestListener = app): Promise<RunningServer> {
-  // Monitor del event loop activo desde el arranque (Bloque 7)
+  // Monitor del event loop activo desde el arranque
   runtimeMetrics.start();
 
   const server = http.createServer(requestListener);
   const realtime = new RealtimeGateway(server, config.corsOrigins, container.tokenService, container.rideService, container.events);
 
-  // Vence ofertas aunque ningún cliente esté conectado (§6.5).
+  // Vence ofertas aunque ningún cliente esté conectado.
   container.offerSweeper.start();
 
   // Mensajería (ADR 0014): consumidores de las colas + relé del outbox. Lo que quedó en el outbox de una corrida
@@ -46,7 +46,7 @@ export async function startServer(requestListener: RequestListener = app): Promi
   }, IDEMPOTENCY_PURGE_INTERVAL_MS);
   purgeIdempotencyKeys.unref();
 
-  // Apagado ordenado (Bloque 3): se registra ANTES de escuchar, para que ningún pedido quede sin contar.
+  // Apagado ordenado: se registra ANTES de escuchar, para que ningún pedido quede sin contar.
   const shutdown = createGracefulShutdown({
     server,
     timeoutMs: config.shutdownTimeoutMs,

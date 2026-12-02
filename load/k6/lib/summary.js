@@ -13,7 +13,7 @@ import { BASE_URL } from './config.js';
  * la raíz del repo). `LABEL` agrega una etiqueta al nombre (p. ej. naive / optimized).
  */
 
-// Percentiles que se calculan para TODAS las métricas Trend. §3.6: siempre p50, p95 y p99, nunca solo el promedio.
+// Percentiles que se calculan para TODAS las métricas Trend: siempre p50, p95 y p99, nunca solo el promedio.
 export const SUMMARY_TREND_STATS = ['min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max', 'avg', 'count'];
 
 /**

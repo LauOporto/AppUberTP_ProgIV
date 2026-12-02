@@ -6,9 +6,9 @@
 
 ## Contexto
 
-Problema central (§6.3): **un viaje se asigna a un solo chofer y un chofer tiene un solo viaje activo**, aun con decenas de
+Problema central: **un viaje se asigna a un solo chofer y un chofer tiene un solo viaje activo**, aun con decenas de
 aceptaciones simultáneas y con pasajeros que cancelan justo cuando un chofer acepta. Hay dos recursos limitados a la vez:
-el viaje y el chofer. Desde que existen las ofertas con vencimiento (§6.5) hay un tercero: solo puede aceptar el chofer
+el viaje y el chofer. Desde que existen las ofertas con vencimiento hay un tercero: solo puede aceptar el chofer
 que tiene una oferta pendiente y vigente para ese viaje, y esa oferta puede vencer en el mismo instante en que acepta.
 
 Que Node tenga un solo hilo no evita la carrera. Lo comprobamos con el código del scaffold, que hacía *leer el viaje →
@@ -17,7 +17,7 @@ antes de que alguno escriba, y **50 de 50 aceptaciones simultáneas "ganaron"** 
 (`tests/concurrency/acceptRide.legacyRace.test.ts`; se borró junto con el código del scaffold en el commit `b461dbe`
 y se puede ver en el historial).
 
-### Operaciones con posible condición de carrera (Bloque 6, punto 1)
+### Operaciones con posible condición de carrera
 
 | # | Operación en carrera | Cómo se resuelve | Estado |
 |---|---|---|---|
@@ -105,7 +105,7 @@ Nunca queda un viaje asignado sin pasajero ni un chofer `BUSY` sin viaje activo.
 |---|---|
 | `acceptRide.postgres.test.ts` — 50 choferes aceptan el mismo viaje | 1 éxito, 49 × `RIDE_NOT_AVAILABLE`, 1 chofer `BUSY`, 1 fila de historial. Estable en 5 corridas seguidas |
 | Mismo test **sin** `FOR UPDATE` en el viaje (experimento del 11/11) | **12 de 50** choferes "ganaron" el mismo viaje; el índice único no lo frenó porque eran choferes distintos |
-| Medición del 29/11 (`docs/mediciones.md` §2, `npm run bench:assignment`): ~2 800 rondas de 50 aceptaciones por escenario | **Con bloqueos:** 1 ganador en el 100 % de las rondas, todos los rechazos `RIDE_NOT_AVAILABLE`. **Sin `FOR UPDATE`:** también 1 ganador, porque el índice `ride_offers_one_accepted_per_ride` (migración 002, posterior al experimento del 11/11) deshace al segundo, pero 12 a 15 rechazos por corrida salen con el motivo equivocado (`OFFER_EXPIRED`). **Sin bloqueos ni índice:** ~20 ganadores por ronda. Costo del bloqueo bajo contención máxima: p95 26 ms contra 18 ms y 27 % menos aceptaciones/s |
+| Medición del 29/11 (`docs/mediciones.md`, sección 2, `npm run bench:assignment`): ~2 800 rondas de 50 aceptaciones por escenario | **Con bloqueos:** 1 ganador en el 100 % de las rondas, todos los rechazos `RIDE_NOT_AVAILABLE`. **Sin `FOR UPDATE`:** también 1 ganador, porque el índice `ride_offers_one_accepted_per_ride` (migración 002, posterior al experimento del 11/11) deshace al segundo, pero 12 a 15 rechazos por corrida salen con el motivo equivocado (`OFFER_EXPIRED`). **Sin bloqueos ni índice:** ~20 ganadores por ronda. Costo del bloqueo bajo contención máxima: p95 26 ms contra 18 ms y 27 % menos aceptaciones/s |
 | `acceptRide.postgres.test.ts` — un chofer acepta 10 viajes a la vez | 1 éxito, 9 × `DRIVER_NOT_AVAILABLE`, un solo viaje activo |
 | `acceptRide.postgres.test.ts` — red de seguridad | Aunque el código se saltee los locks, la base rechaza un segundo viaje activo del chofer y del pasajero |
 | `cancelVsAccept.postgres.test.ts` — 40 carreras cancelación vs aceptación | Siempre uno de los dos resultados documentados; se ejercitan los dos (~20/20 en 5 corridas); ningún chofer `BUSY` huérfano |

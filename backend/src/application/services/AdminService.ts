@@ -4,7 +4,7 @@ import { DriverApprovalStatus } from '../../domain/drivers/driver.js';
 import { DEFAULT_VEHICLE_TYPE, VEHICLE_TYPE_LABEL, VehicleType } from '../../domain/drivers/vehicle.js';
 import { DomainError } from '../../domain/errors/DomainError.js';
 
-/** Administración (§6.1): habilitar choferes y configurar la tarifa. */
+/** Administración: habilitar choferes y configurar la tarifa. */
 export class AdminService {
   constructor(
     private readonly drivers: DriverDirectory,

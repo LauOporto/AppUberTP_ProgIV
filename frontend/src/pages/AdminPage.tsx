@@ -16,7 +16,7 @@ const FARE_FIELDS: Array<{ key: keyof Omit<FareConfig, 'id' | 'createdAt' | 'veh
   { key: 'averageSpeedKmh', label: 'Velocidad promedio (km/h)' }
 ];
 
-/** Administración (§6.1): habilitar choferes (§6.2) y configurar la tarifa. */
+/** Administración: habilitar choferes y configurar la tarifa. */
 export function AdminPage() {
   const [filter, setFilter] = useState<DriverApproval | ''>('PENDING');
   const [drivers, setDrivers] = useState<DriverSummary[]>([]);

@@ -1,5 +1,5 @@
 /**
- * Medición de la CARRERA PRINCIPAL (§6.3, §7.2): muchos choferes aceptan el mismo viaje a la vez.
+ * Medición de la CARRERA PRINCIPAL: muchos choferes aceptan el mismo viaje a la vez.
  *
  * Cada corrida repite rondas durante `duration` segundos. En cada ronda:
  *   1. prepara (fuera de la medición) un viaje REQUESTED y `contenders` choferes con una oferta vigente cada uno;
@@ -55,8 +55,8 @@ if (args.help || !args['database-url']) {
   --mode locked|naive|unprotected
                          Con los bloqueos de producción, sin FOR UPDATE, o sin FOR UPDATE ni índice único (default locked)
   --runs <n>             Corridas (default 3)
-  --duration <s>         Segundos de rondas por corrida (default 30, el mínimo de §7.2)
-  --contenders <n>       Choferes que aceptan el mismo viaje en cada ronda (default 50, como §6.3)
+  --duration <s>         Segundos de rondas por corrida (default 30)
+  --contenders <n>       Choferes que aceptan el mismo viaje en cada ronda (default 50)
   --pool-size <n>        Conexiones a la base (default 20, las mismas que el servidor)
   --pause <s>            Pausa entre corridas (default 3)
   --output <archivo>     Guardar las corridas en JSON`);
@@ -235,7 +235,7 @@ async function measureRun(run: number): Promise<RunResult> {
     consistency.maxWinnersInARound = Math.max(consistency.maxWinnersInARound, winners);
     if (winners === 1) consistency.roundsWithExactlyOneWinner++;
     if (winners > 1) consistency.roundsWithMoreThanOneWinner++;
-    // Choferes marcados BUSY que NO son el que quedó en el viaje: ocupados sin viaje (§6.3).
+    // Choferes marcados BUSY que NO son el que quedó en el viaje: ocupados sin viaje.
     consistency.busyDriversWithoutTheRide += Math.max(0, rows[0].busy - (rows[0].assigned ? 1 : 0));
   }
   const elapsedSeconds = (Date.now() - startedAt) / 1000;

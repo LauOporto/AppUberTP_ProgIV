@@ -63,7 +63,7 @@ export async function insertRequestedRide(pool: pg.Pool, fareConfigId: number, p
   return rows[0].id;
 }
 
-/** Oferta pendiente de `rideId` para `driverId` (el chofer solo puede aceptar si tiene una vigente, §6.5). */
+/** Oferta pendiente de `rideId` para `driverId` (el chofer solo puede aceptar si tiene una vigente). */
 export async function insertOffer(pool: pg.Pool, rideId: string, driverId: string, expiresInMs = 60_000): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO ride_offers (ride_id, driver_id, status, wave, offered_at, expires_at)

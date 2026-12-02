@@ -13,12 +13,12 @@
 
 ## Contexto
 
-La tarea pesada del proyecto (§6.6) es recibir la ubicación de cientos de choferes cada 2 segundos y, al mismo
+La tarea pesada del proyecto es recibir la ubicación de cientos de choferes cada 2 segundos y, al mismo
 tiempo, responder "¿qué choferes están cerca de este pasajero?" en cada cotización o pedido de viaje.
 
 La versión ingenua (HT-02, `NaiveLocationLog`) guarda cada reporte en un log que solo crece y, en cada búsqueda,
 recorre el log entero para reconstruir la última posición de cada chofer, calcula la distancia a todos y ordena la
-lista completa. Medida con 500 choferes (`docs/mediciones.md` §1.5 y §1.8):
+lista completa. Medida con 500 choferes (`docs/mediciones.md`, secciones 1.5 y 1.8):
 
 - la cotización pasa de 5 ms a 80–129 ms de p95, y **empeora con el tiempo** aunque los choferes sean siempre 500;
 - el lag máximo del event loop sube de ~25 ms a 100–160 ms: mientras dura el recorrido, el proceso no atiende a nadie;
@@ -29,7 +29,7 @@ El problema de fondo no es que el trabajo corra en el hilo principal, sino que *
 el costo de cada búsqueda crece con la cantidad de reportes recibidos (decenas de miles), cuando la respuesta solo
 depende de la última posición de cada chofer (cientos) y, de esos, solo de los que están cerca.
 
-El Bloque 7 pide elegir una estrategia que no degrade el servicio y justificarla frente a las otras (chunking,
+Hay que elegir una estrategia que no degrade el servicio y justificarla frente a las otras (chunking,
 streams, worker threads, cola).
 
 ## Opciones consideradas
@@ -106,7 +106,7 @@ Detalles de la implementación:
 ## Evidencia
 
 Medido el 20/11/2026 con 500 choferes cada 2 s, después de ≥ 50 000 reportes recibidos, 3 corridas de 30 s por
-escenario (`docs/mediciones.md` §1.8):
+escenario (`docs/mediciones.md`, sección 1.8):
 
 | | E0 sin choferes | E1 ingenua | E2 grilla |
 |---|---|---|---|

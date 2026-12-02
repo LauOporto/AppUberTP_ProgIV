@@ -9,7 +9,7 @@ import { ChaosMonkey } from '../../src/infrastructure/resilience/chaos.js';
 import { guardedCall } from '../../src/infrastructure/resilience/guardedCall.js';
 
 /**
- * Resiliencia (Tema 7 del parcial, ADR 0015): timeout, reintentos limitados con espera aleatoria, Circuit Breaker
+ * Resiliencia (ADR 0015): timeout, reintentos limitados con espera aleatoria, Circuit Breaker
  * y Bulkhead. Con reloj y esperas falsas: los tests no duermen.
  */
 const silent = { info() {}, warn() {}, error() {} };
@@ -163,7 +163,7 @@ describe('Reintentos y timeout', () => {
   });
 });
 
-describe('Política coordinada: proveedor lento a 12 s (el caso del parcial)', () => {
+describe('Política coordinada: proveedor lento a 12 s (el caso de referencia)', () => {
   function policy() {
     return new ResiliencePolicy(
       {

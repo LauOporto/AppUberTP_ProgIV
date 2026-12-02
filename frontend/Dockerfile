@@ -1,4 +1,4 @@
-# Imagen del frontend (TEMA 1: Docker). Contexto de build: la RAÍZ del repo (lockfile único del workspace).
+# Imagen del frontend. Contexto de build: la RAÍZ del repo (lockfile único del workspace).
 # Se compila con Vite y se sirve con nginx, que además hace de proxy hacia el backend: el navegador habla con un
 # solo origen (sin CORS) y el WebSocket de Socket.IO pasa por el mismo puerto.
 

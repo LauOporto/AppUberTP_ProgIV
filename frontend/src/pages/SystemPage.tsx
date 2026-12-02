@@ -6,12 +6,12 @@ import { adminSystemService, isError, type ChaosTarget, type CircuitState, type 
 import { formatCents, formatTime, shortId } from '../lib/format';
 
 /**
- * PANEL "SISTEMA" (solo admin): la consola de la demo del recuperatorio. Muestra EN VIVO (se actualiza cada 1,5 s):
- *   - Tema 3: outbox, colas por consumidor, mensajes muertos y el registro de entregas (comando vs evento).
- *   - Tema 6: sagas de cobro con su historial de pasos y compensaciones.
- *   - Tema 7: Circuit Breakers y Bulkheads de cada dependencia + controles para inyectar fallas.
- *   - Tema 4: caché (aciertos/fallos) y estado de Redis.
- *   - Tema 1: qué módulo procesa cada mensaje (payments, rides, saga, receipts, activity).
+ * PANEL "SISTEMA" (solo admin): la consola de operación y de la demo de fallas. Muestra EN VIVO (se actualiza cada 1,5 s):
+ *   - Colas: outbox, colas por consumidor, mensajes muertos y el registro de entregas (comando vs evento).
+ *   - Saga: sagas de cobro con su historial de pasos y compensaciones.
+ *   - Resiliencia: Circuit Breakers y Bulkheads de cada dependencia + controles para inyectar fallas.
+ *   - Caché: caché (aciertos/fallos) y estado de Redis.
+ *   - Módulos: qué módulo procesa cada mensaje (payments, rides, saga, receipts, activity).
  */
 const CIRCUIT_STYLE: Record<CircuitState, string> = {
   CLOSED: 'bg-emerald-100 text-emerald-800 border-emerald-300',

@@ -1,4 +1,4 @@
-# Imagen del backend (TEMA 1: Docker). Contexto de build: la RAÍZ del repo (docker-compose.yml usa `context: .`).
+# Imagen del backend. Contexto de build: la RAÍZ del repo (docker-compose.yml usa `context: .`).
 # Es un monorepo con npm workspaces: el único lockfile válido es el de la raíz, por eso se copia ese y se instala
 # solo el workspace `backend` (-w backend). Instalar con el package-lock.json de backend/ daría versiones distintas
 # a las que se probaron.
@@ -40,7 +40,7 @@ WORKDIR /app/backend
 # No correr como root: si alguien explota el proceso, no tiene permisos sobre el contenedor.
 USER node
 EXPOSE 3000
-# `node` directo (no `npm start`): así SIGTERM le llega al proceso y funciona el apagado ordenado (Bloque 3).
+# `node` directo (no `npm start`): así SIGTERM le llega al proceso y funciona el apagado ordenado.
 # --import: carga primero las trazas de OpenTelemetry (no-op si OTEL_EXPORTER_OTLP_ENDPOINT no está definido).
 # Ver src/instrumentation.ts por qué tiene que ser un --import y no el primer import de server.ts.
 CMD ["node", "--import", "./dist/instrumentation.js", "dist/server.js"]

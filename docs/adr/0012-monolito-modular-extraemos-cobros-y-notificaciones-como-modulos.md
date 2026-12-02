@@ -3,12 +3,11 @@
 - **Estado:** aceptado
 - **Fecha:** 27/11/2026
 - **Participantes:** Lautaro Oporto
-- **Tema del recuperatorio:** 1 (pregunta 1 del parcial: arquitectura evolutiva y propiedad de datos)
 
 ## Contexto
 
-El backend es un solo despliegue con arquitectura hexagonal (dominio, aplicación, infraestructura). Con los nombres
-del parcial, el **núcleo de viajes** cumple M5 (solicitud y despacho) y M6 (ciclo de vida del viaje), las posiciones
+El backend es un solo despliegue con arquitectura hexagonal (dominio, aplicación, infraestructura). Numerando las capacidades
+del sistema de M1 a M8, el **núcleo de viajes** cumple M5 (solicitud y despacho) y M6 (ciclo de vida del viaje), las posiciones
 de choferes son M4, y hasta ahora el cobro (M7) vivía **adentro** de ese núcleo:
 
 - `AdvanceRide` (finalizar el viaje) llamaba al proveedor de pagos **dentro** de la transacción que cerraba el viaje,
@@ -16,7 +15,7 @@ de choferes son M4, y hasta ahora el cobro (M7) vivía **adentro** de ese núcle
 - El repositorio de cobros (`PaymentRepository`) era parte de la unidad de trabajo de viajes, y la vista del viaje
   hacía `JOIN payments`.
 
-Es exactamente el caso de la pregunta 1: un defecto o una demora en cobros podía impedir cerrar un viaje válido, y
+El problema: un defecto o una demora en cobros podía impedir cerrar un viaje válido, y
 cambiar una regla de cobro obligaba a tocar el caso de uso de viajes. No había comprobantes ni notificaciones (M8).
 
 ## Opciones consideradas
@@ -43,7 +42,7 @@ cambiar una regla de cobro obligaba a tocar el caso de uso de viajes. No había 
 
 **Opción C.** Se crean dos módulos en `backend/src/modules/`:
 
-| Módulo | Parcial | Dueño de | Recibe | Publica |
+| Módulo | Capacidad | Dueño de | Recibe | Publica |
 |---|---|---|---|---|
 | `payments` | M7 | tabla `payments`, relación con la pasarela | comandos `AuthorizePayment`, `CapturePayment`, `VoidPayment` | `PaymentAuthorized`, `PaymentAuthorizationFailed`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentVoided` |
 | `notifications` | M8 | tabla `receipts`, tablero de actividad | eventos `RideCompleted`, `PaymentCaptured` (y otros para el tablero) | aviso por tiempo real `receipt:issued` |
@@ -98,7 +97,7 @@ volveríamos a juntar cobros con el núcleo de viajes.
   tablas del núcleo, o si un caso de uso de viajes vuelve a conocer al proveedor de pagos.
 - `backend/tests/integration/paymentSaga.test.ts`, caso "proveedor caído al cobrar": con la pasarela fallando al 100 %,
   finalizar el viaje responde 200 `COMPLETED` y el cobro queda en `CAPTURE_FAILED` (prueba de fallo entre módulos).
-- Demo: `npm run demo:recuperatorio -- 1` (quién procesa cada mensaje: cada comando lo procesa un solo módulo) y
+- Demo: `npm run demo:fallas -- 1` (quién procesa cada mensaje: cada comando lo procesa un solo módulo) y
   `-- 7` (falla M8 y el cobro no se toca).
 - Prueba de cambio aislado: los tests de `modules/payments` y del núcleo corren por separado; cambiar el proveedor
   (`PAYMENT_PROVIDER_URL`) no toca ningún archivo de viajes.

@@ -22,7 +22,7 @@ export interface PhotonPlaceSearchOptions {
   cacheSize?: number;
   /** Inyectable para los tests (por defecto, el fetch global de Node). */
   fetchFn?: typeof fetch;
-  /** Resiliencia (Tema 7, ADR 0015). Con el circuito abierto, se responde [] al instante (plan B: lugares conocidos). */
+  /** Resiliencia (ADR 0015). Con el circuito abierto, se responde [] al instante (plan B: lugares conocidos). */
   guard?: CallGuard;
 }
 
@@ -89,7 +89,7 @@ export class PhotonPlaceSearch implements PlaceSearch {
     const body = await guardedCall('places', this.options.guard ?? {}, this.options.timeoutMs, async signal => {
       const response = await this.fetchFn(`${this.options.baseUrl}/api/?${params}`, {
         signal,
-        headers: { Accept: 'application/json', 'User-Agent': 'rumbo-tp/1.0 (TP Programacion IV)' }
+        headers: { Accept: 'application/json', 'User-Agent': 'rumbo/1.0' }
       });
       if (!response.ok) throw httpError('Photon', response.status);
       return (await response.json()) as { features?: unknown };

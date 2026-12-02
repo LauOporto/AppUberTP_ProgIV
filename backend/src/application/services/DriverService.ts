@@ -12,7 +12,7 @@ import { SetDriverAvailability } from '../use-cases/SetDriverAvailability.js';
 /**
  * Operaciones del chofer que no son el viaje en sí: disponibilidad, ubicación y ofertas pendientes.
  *
- * Ubicación (§6.4, tarea pesada §6.6): es el endpoint que más se llama (cada chofer cada 2–5 s). Por eso hace UNA
+ * Ubicación (tarea pesada): es el endpoint que más se llama (cada chofer cada 2–5 s). Por eso hace UNA
  * consulta (estado del chofer + viaje activo) y guarda la posición en el índice en memoria (ADR 0005). Solo si el
  * chofer tiene un viaje activo se escribe en la base (recorrido) y se avisa al pasajero en tiempo real.
  */

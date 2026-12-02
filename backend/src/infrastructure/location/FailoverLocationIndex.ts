@@ -4,7 +4,7 @@ import { AppLogger } from '../../domain/ports/logger.js';
 import { CallGuard, guardedCall } from '../resilience/guardedCall.js';
 
 /**
- * Redis como índice principal y la grilla en memoria como plan B (degradación segura, Tema 7).
+ * Redis como índice principal y la grilla en memoria como plan B (degradación segura).
  *
  * - Cada posición se escribe en LOS DOS: la grilla es barata y así está al día si hay que usarla.
  * - Las búsquedas van a Redis a través de su política de resiliencia. Si Redis no responde (o el circuito está

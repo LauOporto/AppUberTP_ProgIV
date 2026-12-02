@@ -76,7 +76,7 @@ export class ConflictError extends AppError {
   }
 }
 
-// ── Idempotencia (§3.2, §4.6) ──
+// ── Idempotencia ──
 
 /** Una operación que crea, cobra o dispara un efecto externo llegó sin `Idempotency-Key`. */
 export class IdempotencyKeyRequiredError extends AppError {

@@ -12,7 +12,7 @@ import { container } from '../../infrastructure/di/container.js';
 import { logger } from '../../infrastructure/logger/Logger.js';
 
 /**
- * Idempotencia con el encabezado `Idempotency-Key` (§3.2, §4.6).
+ * Idempotencia con el encabezado `Idempotency-Key`.
  *
  * El cliente genera una clave única por INTENCIÓN (un click en "pedir viaje") y la repite si reintenta porque se
  * cortó la red. El servidor:

@@ -6,7 +6,7 @@ import { createGracefulShutdown, GracefulShutdown } from '../../src/infrastructu
 import { logger } from '../../src/infrastructure/logger/Logger.js';
 
 /**
- * Apagado ordenado (Bloque 3, B3-05 y B3-06) con un servidor HTTP real y conexiones reales.
+ * Apagado ordenado (B3-05 y B3-06) con un servidor HTTP real y conexiones reales.
  * La señal se simula llamando al handler: en Windows no se le puede mandar SIGTERM a un proceso sin matarlo, y
  * lo que importa probar es qué hace el handler (server.ts solo lo conecta a SIGTERM/SIGINT).
  */

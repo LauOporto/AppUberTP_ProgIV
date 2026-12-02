@@ -1,23 +1,23 @@
 /**
- * DEMO NARRADA DEL RECUPERATORIO: "Un viernes de lluvia en Resistencia".
+ * DEMO NARRADA DE FALLAS: "Un viernes de lluvia en Resistencia".
  *
- * Recorre, contra la app CORRIENDO, la historia que cubre los 5 temas (guion completo: docs/recuperatorio/demo.md):
+ * Recorre, contra la app CORRIENDO, la historia completa (guion: docs/demo/demo.md):
  *
- *   Acto 1 · Un viaje normal              → Tema 1 (módulos), Tema 3 (comando vs evento, outbox), Tema 6 (saga)
- *   Acto 2 · Redis: caché y TTL           → Tema 4
- *   Acto 3 · Se cae la pasarela de pagos  → Temas 6 (reintento vs compensación), 7 (Circuit Breaker), 3 (reintentos)
- *   Acto 4 · Tarjeta rechazada            → Tema 6 (compensación)
- *   Acto 5 · El proveedor de rutas tarda 12 s → Tema 7 (timeout, breaker, bulkhead, degradación)
- *   Acto 6 · Se cae Redis                 → Temas 4 y 3 (el outbox guarda todo; nada se pierde)
- *   Acto 7 · Fallan las notificaciones    → Temas 3 y 6 (solo reintento, sin compensar)
+ *   Acto 1 · Un viaje normal              → módulos, comando vs evento y outbox, saga
+ *   Acto 2 · Redis: caché y TTL           → caché
+ *   Acto 3 · Se cae la pasarela de pagos  → saga (reintento vs compensación), Circuit Breaker, reintentos
+ *   Acto 4 · Tarjeta rechazada            → saga (compensación)
+ *   Acto 5 · El proveedor de rutas tarda 12 s → resiliencia (timeout, breaker, bulkhead, degradación)
+ *   Acto 6 · Se cae Redis                 → caché y colas (el outbox guarda todo; nada se pierde)
+ *   Acto 7 · Fallan las notificaciones    → colas y saga (solo reintento, sin compensar)
  *
  * Uso (con el backend y el seed listos; ver el guion):
- *   npm run demo:recuperatorio                 todos los actos, con pausa (Enter) entre uno y otro
- *   npm run demo:recuperatorio -- 3 5          solo esos actos
- *   npm run demo:recuperatorio -- --sin-pausa  sin esperar Enter
- *   npm run demo:recuperatorio -- --docker     ejecuta él mismo `docker compose stop/start` (si no, te lo pide)
+ *   npm run demo:fallas                 todos los actos, con pausa (Enter) entre uno y otro
+ *   npm run demo:fallas -- 3 5          solo esos actos
+ *   npm run demo:fallas -- --sin-pausa  sin esperar Enter
+ *   npm run demo:fallas -- --docker     ejecuta él mismo `docker compose stop/start` (si no, te lo pide)
  *
- * Es también el "plan B" de la defensa: si algo de la interfaz falla, esto muestra lo mismo por consola.
+ * Es también el "plan B" de una demo en vivo: si algo de la interfaz falla, esto muestra lo mismo por consola.
  */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -200,11 +200,11 @@ async function act1() {
   const receipt = await waitFor(() => api<{ number: number; amountCents: number }>('GET', `/rides/${done.id}/receipt`, tokens.passenger), r => r.status === 200, 10_000);
   ok(`Comprobante N.º ${String(receipt.data.number).padStart(6, '0')} emitido por el módulo de notificaciones.`);
   await printTimeline(done.id);
-  topic('Tema 1: viajes no conoce la pasarela ni la tabla payments; se entera del cobro por eventos (test de arquitectura).');
+  topic('Módulos: viajes no conoce la pasarela ni la tabla payments; se entera del cobro por eventos (test de arquitectura).');
 }
 
 async function act2() {
-  title('ACTO 2 · Redis: caché de tarifa y posiciones con vencimiento  (Tema 4)');
+  title('ACTO 2 · Redis: caché de tarifa y posiciones con vencimiento ');
   const before = (await system()).cache;
   say(`Caché de tarifa en ${c.bold}${before.backend}${c.reset}. Cotizo 5 veces el mismo viaje…`);
   for (let i = 0; i < 5; i++) await api('POST', '/rides/estimate', tokens.passenger, { originLocation: UTN, destinationLocation: TERMINAL });
@@ -263,7 +263,7 @@ async function act3() {
 }
 
 async function act4() {
-  title('ACTO 4 · Tarjeta rechazada  (Tema 6: compensación)');
+  title('ACTO 4 · Tarjeta rechazada  (compensación)');
   await api('POST', '/admin/system/payments/decline', tokens.admin, { enabled: true });
   say('El admin activa "rechazar tarjetas" en la pasarela.');
   const created = await requestRide();
@@ -278,7 +278,7 @@ async function act4() {
 const somewhereNearTerminal = () => ({ latitude: TERMINAL.latitude + Math.random() * 0.01, longitude: TERMINAL.longitude + Math.random() * 0.01 });
 
 async function act5() {
-  title('ACTO 5 · El proveedor de rutas tarda 12 segundos  (Tema 7)');
+  title('ACTO 5 · El proveedor de rutas tarda 12 segundos ');
   const probe = await api<{ route: { source: string } }>('POST', '/rides/estimate', tokens.passenger, { originLocation: UTN, destinationLocation: somewhereNearTerminal() });
   if (probe.data?.route?.source !== 'osrm') {
     warn('El backend no está usando OSRM (ROUTING_PROVIDER=straight-line o sin internet): este acto necesita ROUTING_PROVIDER=osrm.');
@@ -356,7 +356,7 @@ async function act7() {
 
 // ───────────────────────── main ─────────────────────────
 async function main() {
-  title('Un viernes de lluvia en Resistencia · demo del recuperatorio');
+  title('Un viernes de lluvia en Resistencia · demo de fallas');
   tokens = {
     passenger: await login('pasajero1@demo.local'),
     passenger2: await login('pasajero2@demo.local'),

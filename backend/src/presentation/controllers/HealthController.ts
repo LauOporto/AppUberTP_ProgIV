@@ -3,7 +3,7 @@ import { container } from '../../infrastructure/di/container.js';
 import { config } from '../../config/environment.js';
 
 /**
- * Bloque 3: dos preguntas distintas, dos endpoints.
+ * Dos preguntas distintas, dos endpoints.
  *
  * - GET /health (liveness): ¿el proceso está vivo y el event loop responde? No consulta NADA externo. Si la base
  *   se cae, /health sigue en 200: reiniciar el proceso no arregla la base, y un orquestador que reinicia ante

@@ -1,7 +1,7 @@
 import { DomainErrorCode } from '../../domain/errors/DomainError.js';
 
 /**
- * Único lugar donde un error de dominio se convierte en status HTTP (Bloque 4).
+ * Único lugar donde un error de dominio se convierte en status HTTP.
  * El `Record` obliga a TypeScript a exigir una entrada por cada código nuevo del dominio.
  */
 export const DOMAIN_ERROR_HTTP_STATUS: Record<DomainErrorCode, number> = {

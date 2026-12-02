@@ -6,10 +6,10 @@
 
 ## Contexto
 
-El enunciado exige una base relacional (recomienda PostgreSQL), prohíbe persistir en memoria o en archivos JSON,
-deja libre el acceso a datos (SQL directo, query builder u ORM) y exige que podamos **mostrar el SQL que se ejecuta** (§2.2, §11.4).
+Las restricciones del proyecto: base relacional (preferentemente PostgreSQL), nada persistido en memoria ni en archivos JSON,
+deja libre el acceso a datos (SQL directo, query builder u ORM) y la necesidad de poder **mostrar el SQL que se ejecuta**.
 
-El problema central (§6.3) necesita garantías fuertes de la base:
+El problema central (un viaje con un solo chofer y un chofer con un solo viaje activo) necesita garantías fuertes de la base:
 - bloquear filas (`SELECT … FOR UPDATE`) dentro de transacciones;
 - restricciones que hagan imposible el estado inválido, en particular **índices únicos parciales**
   ("un viaje activo por chofer" = único por `driver_id` *solo* entre los viajes en estados activos);
@@ -23,7 +23,7 @@ El scaffold inicial decía usar SQLite, pero en realidad guardaba todo en `Map` 
 
 #### PostgreSQL
 - Ventajas: índices únicos parciales (`CREATE UNIQUE INDEX … WHERE …`), `SELECT … FOR UPDATE` / `SKIP LOCKED`, `CHECK`,
-  `timestamptz`, advisory locks, extensión PostGIS si la elegimos para la búsqueda geográfica; es la recomendada por la cátedra.
+  `timestamptz`, advisory locks, extensión PostGIS si la elegimos para la búsqueda geográfica.
 - Desventajas: un servicio más para levantar (Docker); más configuración que una base embebida.
 
 #### MySQL
@@ -37,12 +37,12 @@ El scaffold inicial decía usar SQLite, pero en realidad guardaba todo en `Map` 
 ### Acceso a datos
 
 #### `pg` (node-postgres) con SQL escrito a mano
-- Ventajas: el SQL que se ejecuta es exactamente el que está en el código (lo pide la defensa); acceso directo a `FOR UPDATE`, índices parciales, `RETURNING`, advisory locks y códigos de error (`23505`, `40P01`); una sola dependencia chica.
+- Ventajas: el SQL que se ejecuta es exactamente el que está en el código (hay que poder mostrarlo); acceso directo a `FOR UPDATE`, índices parciales, `RETURNING`, advisory locks y códigos de error (`23505`, `40P01`); una sola dependencia chica.
 - Desventajas: mapear filas a objetos es manual y repetitivo; sin tipado automático de los resultados; los filtros dinámicos se arman a mano (con cuidado de parametrizar siempre).
 
 #### Knex (query builder)
 - Ventajas: arma consultas de forma programática, tiene `.forUpdate()` y una herramienta de migraciones.
-- Desventajas: los índices parciales y algunos detalles igual requieren SQL crudo; agrega una capa que hay que saber traducir a SQL en la defensa.
+- Desventajas: los índices parciales y algunos detalles igual requieren SQL crudo; agrega una capa que hay que saber traducir a SQL.
 
 #### Prisma (ORM)
 - Ventajas: tipado automático, migraciones generadas, productividad alta en CRUD.

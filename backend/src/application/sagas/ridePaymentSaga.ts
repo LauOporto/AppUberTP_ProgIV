@@ -1,7 +1,7 @@
 import { MessageEnvelope, MessageType, PayloadOf } from '../../shared/messaging/contracts.js';
 
 /**
- * SAGA ORQUESTADA del cobro de un viaje (Tema 6 del parcial, ADR 0013) — LA LÓGICA, sin base de datos ni colas.
+ * SAGA ORQUESTADA del cobro de un viaje (ADR 0013) — LA LÓGICA, sin base de datos ni colas.
  * Es una función pura: (estado actual, mensaje recibido) → (estado nuevo, órdenes a enviar). Se prueba sin
  * infraestructura (tests/unit/ridePaymentSaga.test.ts). Quien la ejecuta, guarda el estado y envía las órdenes por el
  * outbox es infrastructure/sagas/RidePaymentSaga.ts.

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 import { COMMAND_TYPES, EVENT_TYPES, ROUTES } from '../../src/shared/messaging/contracts.js';
 
 /**
- * MONOLITO MODULAR (Tema 1 del parcial, ADR 0012): reglas de frontera verificadas en cada corrida de tests (y en
+ * MONOLITO MODULAR (ADR 0012): reglas de frontera verificadas en cada corrida de tests (y en
  * CI). Si alguien "toma un atajo" (importa el interior de otro módulo o consulta su tabla), el build se rompe.
  *
  *  1. Desde afuera, un módulo se usa SOLO por su index.ts (API pública).

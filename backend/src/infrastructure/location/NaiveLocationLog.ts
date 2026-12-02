@@ -2,13 +2,13 @@ import { DriverLocationIndex, DriverPosition, NearbyDriver, NearbyQuery } from '
 import { Coordinates, haversineDistanceMeters } from '../../domain/rides/fare.js';
 
 /**
- * VERSIÓN INGENUA de la tarea pesada (HT-02, Bloque 7). Escrita así A PROPÓSITO, para tener con qué comparar.
+ * VERSIÓN INGENUA de la tarea pesada (HT-02). Escrita así A PROPÓSITO, para tener con qué comparar.
  *
  * - `record`: agrega cada reporte a un arreglo que solo crece (nunca se purga).
  * - `findNearby`: recorre TODO el arreglo para reconstruir la última posición de cada chofer, calcula la
  *   distancia a todos en JavaScript y ordena la lista completa.
  *
- * Problemas que se esperan (ver docs/mediciones.md §1.2):
+ * Problemas que se esperan (ver docs/mediciones.md, sección 1.2):
  * - Costo de cada búsqueda O(reportes recibidos), no O(choferes): con 500 choferes cada 2 s son ~250 entradas/s,
  *   ~15 000 por minuto. Todo ese recorrido es código SINCRÓNICO: mientras dura, el event loop no atiende a nadie.
  * - Memoria que crece sin límite.

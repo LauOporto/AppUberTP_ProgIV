@@ -22,7 +22,7 @@ adminRouter.get('/fare-config', validateRequest({ query: FareConfigQuerySchema }
 // Crea una versión nueva de la tarifa: un doble click no tiene que dejar dos versiones (Idempotency-Key obligatoria).
 adminRouter.post('/fare-config', validateRequest({ body: FareConfigSchema }), requireIdempotencyKey, adminController.setFare);
 
-// Panel "Sistema" (temas del recuperatorio): mensajería, saga, resiliencia, caché e inyección de fallas.
+// Panel "Sistema": mensajería, saga, resiliencia, caché e inyección de fallas.
 // Los POST fijan un estado (no crean nada): repetirlos da el mismo resultado, por eso no piden Idempotency-Key.
 adminRouter.get('/system', validateRequest(), systemController.overview);
 adminRouter.get('/system/rides/:rideId', validateRequest({ params: RideIdParamsSchema }), systemController.rideTimeline);

@@ -83,7 +83,7 @@
   ],
   "title": "Rumbo — Servicio",
   "uid": "rumbo-servicio",
-  "description": "Backend de Rumbo: tráfico HTTP, proceso Node.js, métricas de negocio, logs y trazas (TP Programación IV, Tema 6).",
+  "description": "Backend de Rumbo: tráfico HTTP, proceso Node.js, métricas de negocio, logs y trazas.",
   "tags": [
     "rumbo",
     "nodejs",

@@ -3,7 +3,6 @@
 - **Estado:** aceptado. **Reemplaza parcialmente al ADR 0008.**
 - **Fecha:** 27/11/2026
 - **Participantes:** Lautaro Oporto
-- **Tema del recuperatorio:** 4 (pregunta 4 del parcial: Redis, caducidad de datos y modelos de lectura)
 
 ## Contexto
 
@@ -121,5 +120,5 @@ sola réplica sin colas, el ADR 0008 volvería a ser suficiente.
 - Métricas: `rumbo_cache_requests_total{cache,result}` (`hit`, `miss`, `error`) para la tasa de aciertos;
   `rumbo_location_index_entries`.
 - Experimento: `redis-cli TTL rumbo:drivers:pos:<id>` muestra el vencimiento bajando; panel Sistema → "Redis y caché".
-- Demo: `npm run demo:recuperatorio -- 2` (caché, invalidación, TTL) y `-- 6` (Redis caído: la app sigue, el outbox
+- Demo: `npm run demo:fallas -- 2` (caché, invalidación, TTL) y `-- 6` (Redis caído: la app sigue, el outbox
   acumula y se vacía al volver).

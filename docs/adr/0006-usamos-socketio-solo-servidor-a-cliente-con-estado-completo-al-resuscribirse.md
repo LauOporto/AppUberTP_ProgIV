@@ -6,9 +6,9 @@
 
 ## Contexto
 
-§6.5 pide que el estado del viaje y la posición del chofer lleguen al pasajero en tiempo real, por WebSocket o
-Server-Sent Events, justificando la elección, y que esté definido **qué pasa cuando la conexión se corta y se
-reconecta**: el cliente tiene que recuperar el estado actual sin quedar desincronizado. §6.4 agrega que la ubicación del
+El estado del viaje y la posición del chofer tienen que llegar al pasajero en tiempo real, por WebSocket o
+Server-Sent Events, y tiene que estar definido **qué pasa cuando la conexión se corta y se
+reconecta**: el cliente tiene que recuperar el estado actual sin quedar desincronizado. Además, la ubicación del
 chofer no puede llegarle a quien no es su pasajero.
 
 Lo que hay que mandar:

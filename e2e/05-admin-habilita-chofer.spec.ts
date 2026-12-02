@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 
 /**
- * Flujo 5 (§6.2): un chofer recién registrado no puede trabajar hasta que un administrador lo habilita.
+ * Flujo 5: un chofer recién registrado no puede trabajar hasta que un administrador lo habilita.
  * Se ve de los dos lados: primero el backend le rechaza la conexión (403); el admin lo habilita; ahora sí se conecta.
  */
 test('el admin habilita a un chofer pendiente y ese chofer ya puede conectarse', async ({ openAs }) => {

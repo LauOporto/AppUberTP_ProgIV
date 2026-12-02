@@ -3,7 +3,6 @@
 - **Estado:** aceptado
 - **Fecha:** 27/11/2026
 - **Participantes:** Lautaro Oporto
-- **Tema del recuperatorio:** 6 (pregunta 6 del parcial: Saga y reproducción controlada de fallos)
 
 ## Contexto
 
@@ -111,5 +110,5 @@ retener el estimado, la saga se reduciría a un único comando de cobro.
 - `backend/tests/integration/paymentSaga.test.ts`: camino feliz, tarjeta rechazada, cancelación con pago autorizado,
   proveedor caído un rato (reintento), proveedor caído siempre (compensación), proveedor caído al cobrar (punto de no
   retorno + reintento manual sin doble cobro), notificación que falla (solo reintento).
-- Demo: `npm run demo:recuperatorio -- 1`, `-- 3` (con `--docker` apaga y levanta la pasarela) y `-- 4`.
+- Demo: `npm run demo:fallas -- 1`, `-- 3` (con `--docker` apaga y levanta la pasarela) y `-- 4`.
 - Panel Sistema → "Sagas de cobro" y la línea de tiempo de cada viaje.

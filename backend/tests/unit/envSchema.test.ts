@@ -80,7 +80,7 @@ describe('Validación de variables de entorno (B3-01, B3-02)', () => {
     expect(issuesFor({ ...VALID_ENV, METRICS_TOKEN: 'corto' })[0].variable).toBe('METRICS_TOKEN');
   });
 
-  it('trazas (Tema 6): deshabilitadas por defecto o con endpoint vacío, habilitadas con un endpoint OTLP válido', () => {
+  it('trazas: deshabilitadas por defecto o con endpoint vacío, habilitadas con un endpoint OTLP válido', () => {
     expect(parseEnvironment(VALID_ENV).tracing).toEqual({ enabled: false, endpoint: undefined, serviceName: 'rumbo-backend' });
     expect(parseEnvironment({ ...VALID_ENV, OTEL_EXPORTER_OTLP_ENDPOINT: '  ' }).tracing.enabled).toBe(false);
 

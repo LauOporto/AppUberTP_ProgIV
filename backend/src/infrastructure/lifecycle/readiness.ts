@@ -29,7 +29,7 @@ function withTimeout(promise: Promise<void>, timeoutMs: number): Promise<void> {
 }
 
 /**
- * Readiness (Bloque 3, B3-04): ¿puede este proceso atender tráfico AHORA? Es distinto de /health (¿el proceso
+ * Readiness (B3-04): ¿puede este proceso atender tráfico AHORA? Es distinto de /health (¿el proceso
  * está vivo?). Con la base caída el proceso sigue vivo —no hay que reiniciarlo—, pero no debería recibir pedidos.
  *
  * - Corre todos los chequeos en paralelo, cada uno con su timeout.

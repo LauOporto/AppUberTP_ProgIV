@@ -4,7 +4,7 @@ import { currentRequestContext } from '../observability/requestContext.js';
 export type LogLevel = 'info' | 'warn' | 'error' | 'debug';
 
 /**
- * Una línea JSON por evento (Bloque 4, B4-06). Si el evento ocurre durante un pedido HTTP, la línea lleva el
+ * Una línea JSON por evento (B4-06). Si el evento ocurre durante un pedido HTTP, la línea lleva el
  * `requestId` (y el `userId` si el pedido está autenticado), sin que quien llama al logger tenga que pasarlos:
  * los toma del contexto del pedido (AsyncLocalStorage, B4-07).
  */
@@ -15,7 +15,7 @@ export interface StructuredLog {
   requestId?: string;
   userId?: string;
   /**
-   * Trazas (Tema 6): si hay un span de OpenTelemetry activo, su traza. Con esto, desde una línea de log en Loki se
+   * Trazas: si hay un span de OpenTelemetry activo, su traza. Con esto, desde una línea de log en Loki se
    * salta a la traza completa en Tempo (y al revés). Con las trazas deshabilitadas no hay span y el campo no aparece.
    */
   traceId?: string;

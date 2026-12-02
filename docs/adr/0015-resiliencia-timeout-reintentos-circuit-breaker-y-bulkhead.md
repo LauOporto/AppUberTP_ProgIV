@@ -3,13 +3,12 @@
 - **Estado:** aceptado
 - **Fecha:** 27/11/2026
 - **Participantes:** Lautaro Oporto
-- **Tema del recuperatorio:** 7 (pregunta 7 del parcial: resiliencia frente a lentitud y sobrecarga)
 
 ## Contexto
 
 El backend depende de servicios externos que no controlamos: OSRM (rutas, ADR 0009), Photon (direcciones, ADR 0011),
-la pasarela de pagos (ADR 0013) y Redis (ADR 0016). Antes cada adaptador tenía solo un timeout suelto. El caso de la
-pregunta 7 —un proveedor que pasa de milisegundos a 12 s— dejaba cada cotización colgada hasta el timeout, una por
+la pasarela de pagos (ADR 0013) y Redis (ADR 0016). Antes cada adaptador tenía solo un timeout suelto. El caso de referencia
+—un proveedor que pasa de milisegundos a 12 s— dejaba cada cotización colgada hasta el timeout, una por
 una, y los reintentos de los clientes multiplicaban la carga.
 
 ## Opciones consideradas
@@ -29,7 +28,7 @@ una, y los reintentos de los clientes multiplicaban la carga.
 ### C. Librerías externas (por ejemplo, opossum para el breaker y p-limit para la concurrencia)
 
 - A favor: código probado por otros, menos líneas propias.
-- En contra: el mecanismo quedaría oculto en dependencias que igual hay que poder explicar (§1.2); combinar capas de
+- En contra: el mecanismo quedaría oculto en dependencias que igual hay que poder explicar; combinar capas de
   librerías distintas con un orden fijo, las mismas métricas y la misma inyección de fallas es más difícil que
   escribirlas juntas.
 
@@ -118,7 +117,7 @@ multiplicaran y el código propio creciera, migraríamos a una librería probada
 
 ## Evidencia verificable
 
-Medido en la máquina de desarrollo, con `npm run demo:recuperatorio -- 5` (OSRM con +12 s inyectados):
+Medido en la máquina de desarrollo, con `npm run demo:fallas -- 5` (OSRM con +12 s inyectados):
 
 | Escenario | Resultado |
 |---|---|
@@ -128,7 +127,7 @@ Medido en la máquina de desarrollo, con `npm run demo:recuperatorio -- 5` (OSRM
 | Historial del pasajero (no usa rutas) durante la falla | ~4 ms |
 
 Con carga, `load/k6/resilience.js` (40 s, 10 cotizaciones/s + 5 lecturas de historial/s, OSRM con +12 s; resultados
-completos en `docs/recuperatorio/evidencias.md`):
+completos en `docs/demo/evidencias.md`):
 
 | | Sin protecciones (`-e PROTECTION=off`) | Con protecciones (`-e PROTECTION=on`) |
 |---|---|---|

@@ -77,7 +77,7 @@ export const rideController = {
 
   async cancel(req: Request, res: Response): Promise<void> {
     const { reason } = req.body as CancelRideDto;
-    // §6.1: el operador cancela "con motivo". Para pasajero y chofer el motivo es opcional.
+    // El operador cancela "con motivo". Para pasajero y chofer el motivo es opcional.
     if (req.user!.role === 'OPERATOR' && !reason) {
       throw new ValidationError('Datos de la petición inválidos', [
         { name: 'body.reason', reason: 'El operador tiene que indicar el motivo de la cancelación' }

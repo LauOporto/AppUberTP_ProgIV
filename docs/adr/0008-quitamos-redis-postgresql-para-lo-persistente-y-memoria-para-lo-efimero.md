@@ -7,8 +7,8 @@
 ## Contexto
 
 El scaffold inicial traía Redis en `docker-compose.yml` y un adaptador `RedisOrMemoryPresenceStore` para la presencia y
-el seguimiento de choferes, que a pesar del nombre guardaba todo en memoria (ADR 0005). §2.2 permite agregar Redis u
-otro almacén "para cache o colas, justificándolo", y exige que la base y todo servicio auxiliar levanten con un solo
+el seguimiento de choferes, que a pesar del nombre guardaba todo en memoria (ADR 0005). Agregar Redis u otro almacén
+para caché o colas es válido si se justifica, y el proyecto exige que la base y todo servicio auxiliar levanten con un solo
 comando.
 
 Al rehacer la API sobre PostgreSQL (ADR 0002) quedó a la vista qué estado tiene el sistema y dónde tiene que vivir:
@@ -30,13 +30,13 @@ límite de tasa y una cola de trabajos (BullMQ).
   horizontalmente; los contadores de límite de tasa sobrevivirían a un reinicio del backend; Socket.IO y
   `express-rate-limit` tienen adaptadores listos; una cola con trabajos diferidos quedaría disponible.
 - Desventajas: hoy ningún dato pasa por Redis, así que habría que escribir los adaptadores para justificarlo; un servicio
-  más en la secuencia de §2.4 y en `/ready`; un viaje de red por reporte de ubicación y por búsqueda; más piezas que
-  explicar en la defensa; cuando se decidió la búsqueda geográfica no se podía levantar en la máquina de desarrollo
+  más en la secuencia de arranque y en `/ready`; un viaje de red por reporte de ubicación y por búsqueda; más piezas que
+  explicar; cuando se decidió la búsqueda geográfica no se podía levantar en la máquina de desarrollo
   para medirlo (ADR 0005).
 
 ### Opción B — Quitarlo: PostgreSQL para lo persistente, memoria del proceso para lo efímero
 - Ventajas: una sola dependencia de infraestructura (`docker compose` levanta solo PostgreSQL para el backend); la
-  secuencia de §2.4 y `/ready` quedan más simples; todo lo que está en memoria se reconstruye solo en segundos y no hace
+  secuencia de arranque y `/ready` quedan más simples; todo lo que está en memoria se reconstruye solo en segundos y no hace
   falta para la consistencia (las invariantes están en PostgreSQL); el índice en memoria ya demostró ser el más rápido
   (ADR 0005).
 - Desventajas: **una sola instancia** del backend: con dos, cada una vería la mitad de las posiciones, tendría sus propias
