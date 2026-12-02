@@ -1,0 +1,12 @@
+# Configuración de CodeQL (Tema 4). Se analiza el código que llega a producción: backend/src y frontend/src.
+# Quedan afuera los scripts de carga (k6), los scripts de medición y demo, los tests y los E2E: no se despliegan y
+# usan a propósito cosas que en producción serían un problema (azar no criptográfico para generar viajes de prueba,
+# timers con duraciones que vienen del pedido en un test de apagado, escribir resultados a disco).
+# Semgrep (ci.yml) sigue revisando el repositorio entero.
+name: utndrive-codeql
+
+paths-ignore:
+  - load/**
+  - backend/scripts/**
+  - backend/tests/**
+  - e2e/**
