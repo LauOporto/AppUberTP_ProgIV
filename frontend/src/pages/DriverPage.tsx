@@ -160,14 +160,15 @@ export function DriverPage() {
     }
   };
 
-  // Simulación de movimiento: sin viaje da vueltas cerca; con viaje sigue las CALLES hasta el origen y después hasta
-  // el destino. El recorrido se pide una vez por tramo al backend (OSRM) y se avanza SIM_STEP_METERS por reporte.
+  // Simulación de movimiento: sin viaje da vueltas cerca; con viaje aceptado se queda quieto hasta que el chofer toca
+  // "Voy en camino"; ahí sigue las CALLES hasta el origen y, con "Pasajero a bordo", hasta el destino. El recorrido se
+  // pide una vez por tramo al backend (OSRM) y se avanza SIM_STEP_METERS por reporte.
   usePolling(
     async () => {
       const current = rideRef.current;
       const here = positionRef.current;
       const leg =
-        current?.status === 'ASSIGNED' || current?.status === 'DRIVER_EN_ROUTE'
+        current?.status === 'DRIVER_EN_ROUTE'
           ? { key: `${current.id}:pickup`, target: current.origin }
           : current?.status === 'IN_PROGRESS'
             ? { key: `${current.id}:dropoff`, target: current.destination }
@@ -191,7 +192,8 @@ export function DriverPage() {
       } else {
         pathRef.current = null;
         setLegPath(null);
-        next = jitter(here, 40);
+        // Aceptado pero sin "Voy en camino": espera donde está (sigue reportando la posición).
+        next = current?.status === 'ASSIGNED' ? here : jitter(here, 40);
       }
       setPosition(next);
       await sendLocation(next);

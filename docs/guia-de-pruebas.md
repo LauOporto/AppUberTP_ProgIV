@@ -180,11 +180,13 @@ app sigue funcionando).
 8. En la pestaña del chofer, tocá **Aceptar**.
 
 **Resultado esperado:** el chofer pasa a **"Estado: en un viaje"**; la pasajera, sin recargar, ve **"Tu chofer aceptó
-el viaje"** con el nombre del chofer, el vehículo y la patente, y el auto moviéndose en el mapa hacia ella.
+el viaje"** con el nombre del chofer, el vehículo y la patente, y el auto en el mapa, **quieto** hasta que el chofer
+salga.
 
 9. El chofer avanza el viaje con el botón de abajo del panel. Se confirma **deslizando la perilla hacia la derecha**
    (un clic o Enter también confirman):
-   - **"Voy en camino"** → la pasajera ve **"Tu chofer está en camino"**.
+   - **"Voy en camino"** → la pasajera ve **"Tu chofer está en camino"** y recién ahí el auto empieza a moverse hacia
+     ella por las calles.
    - **"Pasajero a bordo: iniciar"** → la pasajera ve el viaje **"En curso"** (ya no puede cancelarlo: con el pasajero
      a bordo solo cancela soporte).
    - **"Finalizar viaje"** → la pasajera ve **"Llegaste"** / **"Finalizado"**.
