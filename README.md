@@ -1,7 +1,7 @@
 # RUMBO: plataforma de viajes
 
-[![CI](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/ci.yml/badge.svg)](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/codeql.yml/badge.svg)](https://github.com/LauOporto/AppUberTP_ProgIV/actions/workflows/codeql.yml)
+[![CI](https://github.com/LauOporto/RUMBO-APP/actions/workflows/ci.yml/badge.svg)](https://github.com/LauOporto/RUMBO-APP/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/LauOporto/RUMBO-APP/actions/workflows/codeql.yml/badge.svg)](https://github.com/LauOporto/RUMBO-APP/actions/workflows/codeql.yml)
 
 Plataforma de viajes tipo Uber para toda la Argentina: pasajeros que piden viajes en auto o moto, choferes que
 los aceptan desde su panel, seguimiento en tiempo real, soporte y administración.
@@ -32,8 +32,8 @@ No hace falta instalar Node.js ni PostgreSQL: todo corre en contenedores.
 ### Levantarla
 
 ```bash
-git clone https://github.com/LauOporto/AppUberTP_ProgIV.git
-cd AppUberTP_ProgIV
+git clone https://github.com/LauOporto/RUMBO-APP.git
+cd RUMBO-APP
 cp .env.example .env                          # en Windows (PowerShell o cmd): copy .env.example .env
 docker compose --profile app up -d --build
 ```
@@ -378,7 +378,7 @@ backend/
   tests/             domain/, integration/, security/, concurrency/, unit/
   openapi.yaml
 frontend/            React + Vite
-docs/                guía de pruebas, ADR, modelo, API, mediciones, ataque, colección de la demo
+docs/                guía de pruebas, ADR, modelo, API, mediciones, colección de la demo
 docker-compose.yml   PostgreSQL, Redis y pasarela de pagos; perfil app: migrate + backend + frontend; perfil observability: Grafana Alloy
 .env.example         todas las variables con valores de ejemplo
 ```
