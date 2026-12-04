@@ -178,12 +178,16 @@ npm run setup
 # 5. Tests: un solo comando corre dominio, integración, seguridad y concurrencia
 npm test
 
-# 6. Servidor
+# 6. Tests E2E (Playwright): levantan su propio backend (:3201) y frontend (:5273); necesitan PostgreSQL (paso 2)
+npx playwright install chromium   # solo la primera vez: descarga el navegador
+npm run test:e2e                  # headless; o npm run test:e2e:ui para el modo interactivo
+
+# 7. Servidor
 npm run dev                  # backend en :3000 y frontend en :5173, con recarga
 #   o, en modo producción:
 npm run build && npm start   # solo el backend, compilado, en :3000
 
-# 7. Demo: abrir docs/demo.http (extensión REST Client de VS Code) y ejecutar los bloques en orden
+# 8. Demo: abrir docs/demo.http (extensión REST Client de VS Code) y ejecutar los bloques en orden
 ```
 
 Notas:
